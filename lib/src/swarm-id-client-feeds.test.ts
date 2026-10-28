@@ -321,7 +321,7 @@ describe("SwarmIdClient feed readers and writers", () => {
       const result = await writer.uploadReference(ENCRYPTED_REF, {
         at: AT,
         hints: HINTS,
-        batchID: BATCH,
+        driveId: BATCH,
       })
       expect(result).toEqual({
         socAddress: SOC_ADDRESS,
@@ -339,7 +339,7 @@ describe("SwarmIdClient feed readers and writers", () => {
           reference: ENCRYPTED_REF,
           encryptionKey: ENCRYPTED_REF.slice(64),
           hints: HINTS,
-          batchID: BATCH,
+          driveId: BATCH,
         },
       ])
     })
@@ -349,7 +349,7 @@ describe("SwarmIdClient feed readers and writers", () => {
       const result = await writer.uploadReference(REF, {
         at: AT,
         encryptionKey: KEY,
-        uploadOptions: { batchID: OTHER_BATCH },
+        uploadOptions: { driveId: OTHER_BATCH },
       })
       expect(result.encryptionKey).toBeUndefined()
       expect(sent()).toEqual([
@@ -359,7 +359,7 @@ describe("SwarmIdClient feed readers and writers", () => {
           at: AT.toString(),
           reference: REF,
           encryptionKey: KEY,
-          batchID: OTHER_BATCH,
+          driveId: OTHER_BATCH,
         },
       ])
     })
@@ -371,7 +371,7 @@ describe("SwarmIdClient feed readers and writers", () => {
       })
       const result = await writer.uploadPayload(DATA, {
         at: AT,
-        batchID: BATCH,
+        driveId: BATCH,
       })
       expect(result).toEqual({
         socAddress: SOC_ADDRESS,
@@ -384,7 +384,7 @@ describe("SwarmIdClient feed readers and writers", () => {
         {
           type: "uploadData",
           data: DATA,
-          options: { encrypt: true, batchID: BATCH },
+          options: { encrypt: true, driveId: BATCH },
           enableProgress: false,
         },
         {
@@ -394,7 +394,7 @@ describe("SwarmIdClient feed readers and writers", () => {
           at: AT.toString(),
           reference: ENCRYPTED_REF,
           encryptionKey: ENCRYPTED_REF.slice(64),
-          batchID: BATCH,
+          driveId: BATCH,
         },
       ])
     })
@@ -433,7 +433,7 @@ describe("SwarmIdClient feed readers and writers", () => {
       const result = await writer.uploadRawReference(ENCRYPTED_REF, {
         at: AT,
         hints: HINTS,
-        batchID: BATCH,
+        driveId: BATCH,
       })
       expect(result).toEqual({
         socAddress: SOC_ADDRESS,
@@ -450,7 +450,7 @@ describe("SwarmIdClient feed readers and writers", () => {
           at: AT.toString(),
           reference: ENCRYPTED_REF,
           hints: HINTS,
-          batchID: BATCH,
+          driveId: BATCH,
         },
       ])
     })
@@ -460,14 +460,14 @@ describe("SwarmIdClient feed readers and writers", () => {
       const writer = client.makeEpochFeedWriter({ topic: TOPIC })
       const result = await writer.uploadRawPayload(DATA, {
         at: AT,
-        uploadOptions: { batchID: OTHER_BATCH },
+        uploadOptions: { driveId: OTHER_BATCH },
       })
       expect(result.encryptionKey).toBeUndefined()
       expect(sent()).toEqual([
         {
           type: "uploadData",
           data: DATA,
-          options: { encrypt: false, batchID: OTHER_BATCH },
+          options: { encrypt: false, driveId: OTHER_BATCH },
           enableProgress: false,
         },
         {
@@ -475,7 +475,7 @@ describe("SwarmIdClient feed readers and writers", () => {
           topic: TOPIC,
           at: AT.toString(),
           reference: REF,
-          batchID: OTHER_BATCH,
+          driveId: OTHER_BATCH,
         },
       ])
     })

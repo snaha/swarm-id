@@ -267,7 +267,11 @@ function toBatchId(hex: string): BatchId {
 // The sharing switches (#885)
 // ----------------------------------------------------------------------------
 
-export const PERMISSION_NAMES: readonly PermissionName[] = ['dataSharing', 'writeAccess']
+export const PERMISSION_NAMES: readonly PermissionName[] = [
+  'dataSharing',
+  'writeAccess',
+  'revealSecrets',
+]
 
 /**
  * The heading the two switches sit under. Not "data sharing": that reads as
@@ -287,6 +291,10 @@ export const SWITCH_COPY: Record<PermissionName, { label: string; description: s
   writeAccess: {
     label: 'Write',
     description: 'Allow this app to share data with other apps',
+  },
+  revealSecrets: {
+    label: 'Key export',
+    description: 'Allow this app to read its keys and postage batches as raw values',
   },
 }
 
@@ -309,6 +317,7 @@ export function switchesToAsk(
   const names: PermissionName[] = []
   if (requested?.dataSharing || requested?.writeAccess) names.push('dataSharing')
   if (requested?.writeAccess) names.push('writeAccess')
+  if (requested?.revealSecrets) names.push('revealSecrets')
   return names.filter((name) => !current[name])
 }
 
@@ -324,10 +333,13 @@ export function askedPatch(
   initial: AppPermissions,
   shown: AppPermissions,
   asked: readonly PermissionName[],
-): Partial<Pick<ConnectedApp, 'dataSharing' | 'writeAccess'>> {
-  const patch: Partial<Pick<ConnectedApp, 'dataSharing' | 'writeAccess'>> = {}
+): Partial<Pick<ConnectedApp, PermissionName>> {
+  const patch: Partial<Pick<ConnectedApp, PermissionName>> = {}
   if (asked.includes('dataSharing') && shown.dataSharing !== initial.dataSharing) {
     patch.dataSharing = shown.dataSharing
+  }
+  if (asked.includes('revealSecrets') && shown.revealSecrets !== initial.revealSecrets) {
+    patch.revealSecrets = shown.revealSecrets
   }
   const writeAsked = asked.includes('writeAccess') && shown.dataSharing
   const writeAccess = writeAsked && shown.writeAccess
