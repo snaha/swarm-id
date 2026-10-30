@@ -6951,7 +6951,7 @@ export class SwarmIdProxy {
       usable:
         details?.usable ??
         (stamp.usable && this.blocksUntilUsable(stamp) === 0),
-      label: "", // PostageStamp doesn't store label
+      label: stamp.name ?? "",
       depth: stamp.depth,
       amount: stamp.amount.toString(),
       bucketDepth: stamp.bucketDepth,
