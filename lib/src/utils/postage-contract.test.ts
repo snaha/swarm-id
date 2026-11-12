@@ -320,11 +320,21 @@ describe("fetchAuthoritativeBatchTTL", () => {
 
     const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
 
-    expect(ttl).toEqual({
+    expect(ttl).toMatchObject({
       batchTTL: EXPECTED_TTL_SECONDS,
       source: "chain",
       gone: false,
     })
+  })
+
+  it("carries the batch's depth with a contract reading", async () => {
+    fetchSpy.mockImplementation(() =>
+      Promise.resolve(batchResponse(FULL_RESPONSE)),
+    )
+
+    const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
+
+    expect(ttl?.depth).toBe(decodeBatches(BATCHES_RESULT).depth)
   })
 
   it("falls back to the Bee node batchTTL when the contract read fails", async () => {
