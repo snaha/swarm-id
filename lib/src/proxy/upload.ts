@@ -48,6 +48,7 @@ import {
 } from "@ethersphere/core-sdk"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
+import { yieldToEventLoop } from "../utils/promise"
 import { createTagIfSupported, tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
@@ -273,6 +274,71 @@ function makeStampFn(
     if (counter) counter.chunks++
     return envelope
   }
+}
+
+// ============================================================================
+// Encrypted Chunk Helpers
+// ============================================================================
+
+interface EncryptedChunkRef {
+  address: Uint8Array
+  key: Uint8Array
+  span: bigint
+}
+
+/**
+ * Encrypt all payloads into EncryptedChunks and collect their references.
+ *
+ * An explicit key is only valid for a single payload: every chunk of a
+ * multi-chunk upload carries its own key, so honouring one shared key is
+ * impossible and substituting random keys would silently break the caller's
+ * expectation of a key-addressed reference.
+ */
+/**
+ * How long chunk preparation runs before it gives way. Encrypting and
+ * addressing a chunk is over a millisecond of CPU, so a large payload in one
+ * stretch keeps the thread from answering anything for seconds: a write-path
+ * holder that cannot confirm its connection for six loses its partition.
+ */
+const PREPARE_SLICE_MS = 30
+
+/** `make` for every payload, giving way to other tasks between slices. */
+async function prepareChunks<T>(
+  payloads: Uint8Array[],
+  make: (payload: Uint8Array) => T,
+): Promise<T[]> {
+  const prepared: T[] = []
+  let sliceStartedAt = performance.now()
+  for (const payload of payloads) {
+    prepared.push(make(payload))
+    if (performance.now() - sliceStartedAt >= PREPARE_SLICE_MS) {
+      await yieldToEventLoop()
+      sliceStartedAt = performance.now()
+    }
+  }
+  return prepared
+}
+
+async function encryptChunkPayloads(
+  payloads: Uint8Array[],
+  encryptionKey?: Uint8Array,
+): Promise<{ chunks: EncryptedChunk[]; refs: EncryptedChunkRef[] }> {
+  if (encryptionKey && payloads.length > 1) {
+    throw new Error(
+      `Explicit encryption key is only supported for single-chunk data (up to ${CHUNK_SIZE} bytes), got ${payloads.length} chunks — pass encryptionKey: true to auto-generate per-chunk keys`,
+    )
+  }
+
+  const chunks = await prepareChunks(payloads, (payload) =>
+    makeEncryptedContentAddressedChunk(payload, encryptionKey),
+  )
+  const refs = chunks.map((chunk, i) => ({
+    address: chunk.address.toUint8Array(),
+    key: chunk.encryptionKey,
+    span: BigInt(payloads[i].length),
+  }))
+
+  return { chunks, refs }
 }
 
 // ============================================================================
@@ -795,7 +861,133 @@ export async function uploadDataStream(
   source: AsyncIterable<Uint8Array>,
   options?: UploadDataStreamOptions,
 ): Promise<UploadDataResult> {
-  return writeTree(target, source, options, { size: options?.size })
+  const chunkPayloads = splitDataIntoChunks(data)
+
+  // Create CAC for each payload
+  const chunks = await prepareChunks(chunkPayloads, makeContentAddressedChunk)
+  const chunkRefs: ChunkReference[] = chunks.map((chunk, i) => ({
+    address: chunk.address.toUint8Array(),
+    span: BigInt(chunkPayloads[i].length),
+  }))
+
+  // Progress tracking
+  let totalChunks = chunks.length
+  let processedChunks = 0
+  const reportProgress = () =>
+    options?.onProgress?.({ total: totalChunks, processed: processedChunks })
+
+  if (isSubsidisedTarget(target)) {
+    // Subsidised gateway mode
+    const uploadOptions = {
+      deferred: options?.deferred,
+      signal: target.signal,
+    }
+
+    for (const chunk of chunks) {
+      await uploadChunkViaSubsidisedGatewayInternal(
+        target.gatewayUrl,
+        chunk.data,
+        uploadOptions,
+        target.counter,
+      )
+      processedChunks++
+      reportProgress()
+    }
+
+    // Build merkle tree if multiple chunks
+    let rootReference: Reference
+
+    if (chunkRefs.length === 1) {
+      rootReference = new Reference(chunkRefs[0].address)
+    } else {
+      rootReference = await buildPlainMerkleTree(chunkRefs, async (chunk) => {
+        await uploadChunkViaSubsidisedGatewayInternal(
+          target.gatewayUrl,
+          chunk.data,
+          uploadOptions,
+          target.counter,
+        )
+        totalChunks++
+        processedChunks++
+        reportProgress()
+      })
+    }
+
+    return { reference: rootReference.toHex() }
+  } else {
+    // Stamper mode
+    const { bee, stamper, workerPool } = target
+    const stamp = makeStampFn(
+      stamper,
+      workerPool,
+      target.counter,
+      target.signal,
+    )
+    const requestOptions = withSignal(options?.requestOptions, target.signal)
+    const { tag, stream } = await prepareStamperUpload(target, options)
+    const uploadOptions = {
+      ...options,
+      tag,
+      deferred: options?.deferred ?? false,
+    }
+
+    const sendChunk = (data: Uint8Array, address: Uint8Array) =>
+      stream
+        ? uploadStampedChunkViaWebSocket(stamp, stream, data, address)
+        : uploadStampedChunkViaHttp(
+            bee,
+            stamp,
+            data,
+            address,
+            uploadOptions,
+            requestOptions,
+          )
+    const onLeafUploaded = () => {
+      processedChunks++
+      reportProgress()
+    }
+
+    try {
+      // Upload leaf chunks
+      const leaves = chunks.map((chunk) => ({
+        data: chunk.data,
+        address: chunk.address.toUint8Array(),
+      }))
+      if (stream) {
+        await uploadChunksViaWebSocket(stamp, stream, leaves, onLeafUploaded)
+      } else {
+        await uploadChunksViaHttp(
+          bee,
+          stamp,
+          leaves,
+          uploadOptions,
+          requestOptions,
+          onLeafUploaded,
+          /* concurrency */ 1,
+        )
+      }
+
+      // Build merkle tree if multiple chunks
+      let rootReference: Reference
+
+      if (chunkRefs.length === 1) {
+        rootReference = new Reference(chunkRefs[0].address)
+      } else {
+        rootReference = await buildPlainMerkleTree(chunkRefs, async (chunk) => {
+          await sendChunk(chunk.data, chunk.address.toUint8Array())
+          totalChunks++
+          processedChunks++
+          reportProgress()
+        })
+      }
+
+      await stream?.close()
+      return { reference: rootReference.toHex(), tagUid: tag }
+    } catch (error) {
+      stream?.abandon()
+      throw error
+    }
+  }
 }
 
 async function writeTree(
@@ -807,15 +999,10 @@ async function writeTree(
   const { signal } = target
   if (signal?.aborted) throw abortedError(signal)
 
-  if (options?.encryptionKey === undefined) {
-    return writeTreeIn(PLAIN_MODE, target, source, options, known)
-  }
-  const explicitKey =
-    options.encryptionKey instanceof Uint8Array
-      ? options.encryptionKey
-      : undefined
-  return writeTreeIn(encryptedMode(explicitKey), target, source, options, known)
-}
+  // Split and encrypt
+  const payloads = splitDataIntoChunks(data)
+  const { chunks: encryptedChunks, refs: encryptedChunkRefs } =
+    await encryptChunkPayloads(payloads, encryptionKey)
 
 async function writeTreeIn<R extends PlainRef>(
   mode: TreeMode<R>,
