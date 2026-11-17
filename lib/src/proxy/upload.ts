@@ -102,6 +102,12 @@ export type UploadTarget =
       workerPool?: StampWorkerPool
       counter?: ChunkCounter
       signal?: AbortSignal
+      /**
+       * Awaited before every stamp. For a write path that may have to wait
+       * before it is allowed to stamp again (a partition whose holder has
+       * not heard from the signaling server for too long).
+       */
+      ready?: () => Promise<void>
     }
   | {
       mode: "subsidised"
@@ -264,12 +270,14 @@ function makeStampFn(
   workerPool?: StampWorkerPool,
   counter?: ChunkCounter,
   signal?: AbortSignal,
+  ready?: () => Promise<void>,
 ): StampChunkFn {
   const stamp: StampChunkFn = workerPool
     ? (address) => workerPool.stampChunkData(address)
     : (address) => Promise.resolve(stamper.stamp(address))
   return async (address) => {
     if (signal?.aborted) throw abortedError(signal)
+    await ready?.()
     const envelope = await stamp(address)
     if (counter) counter.chunks++
     return envelope
@@ -922,6 +930,7 @@ export async function uploadDataStream(
       workerPool,
       target.counter,
       target.signal,
+      target.ready,
     )
     const requestOptions = withSignal(options?.requestOptions, target.signal)
     const { tag, stream } = await prepareStamperUpload(target, options)
@@ -1064,9 +1073,94 @@ async function writeTreeIn<R extends PlainRef>(
     if (estimated !== processed) reportProgress(processed)
 
     return {
-      reference: new Reference(mode.rootBytes(root)).toHex(),
-      tagUid: sender.tagUid,
-      chunkAddresses,
+      reference: rootReference.toHex(),
+      chunkAddresses: uploadedChunkAddresses,
+    }
+  } else {
+    // Stamper mode
+    const { bee, stamper, workerPool } = target
+    const stamp = makeStampFn(
+      stamper,
+      workerPool,
+      target.counter,
+      target.signal,
+      target.ready,
+    )
+    const requestOptions = withSignal(options?.requestOptions, target.signal)
+    const { tag, stream: wsStream } = await prepareStamperUpload(
+      target,
+      options,
+    )
+    const uploadOptions = {
+      ...options,
+      tag,
+      deferred: options?.deferred ?? false,
+    }
+
+    try {
+      // Upload chunks
+      if (wsStream) {
+        await uploadChunksViaWebSocket(
+          stamp,
+          wsStream,
+          chunksToUpload,
+          onChunkUploaded,
+        )
+      } else {
+        await uploadChunksViaHttp(
+          bee,
+          stamp,
+          chunksToUpload,
+          uploadOptions,
+          requestOptions,
+          onChunkUploaded,
+          options?.httpConcurrency,
+        )
+      }
+
+      // Build merkle tree
+      const rootReference = await buildEncryptedMerkleTree(
+        encryptedChunkRefs,
+        async (chunkData) => {
+          const address = await calculateChunkAddress(chunkData)
+          uploadedChunkAddresses.push(address.toUint8Array())
+
+          if (wsStream) {
+            await uploadStampedChunkViaWebSocket(
+              stamp,
+              wsStream,
+              chunkData,
+              address.toUint8Array(),
+            )
+          } else {
+            await uploadStampedChunkViaHttp(
+              bee,
+              stamp,
+              chunkData,
+              address.toUint8Array(),
+              uploadOptions,
+              requestOptions,
+            )
+          }
+
+          totalChunks++
+          processedChunks++
+          options?.onProgress?.({
+            total: totalChunks,
+            processed: processedChunks,
+          })
+        },
+      )
+
+      await wsStream?.close()
+      return {
+        reference: rootReference.toHex(),
+        tagUid: tag,
+        chunkAddresses: uploadedChunkAddresses,
+      }
+    } catch (error) {
+      wsStream?.abandon()
+      throw error
     }
   } finally {
     // Not awaited: it queues behind a `next()` the source may never answer.
@@ -1253,7 +1347,13 @@ export async function uploadChunk(
   } else {
     const { bee, stamper } = target
     const address = await calculateChunkAddress(chunkData)
-    const stamp = makeStampFn(stamper, undefined, target.counter, target.signal)
+    const stamp = makeStampFn(
+      stamper,
+      undefined,
+      target.counter,
+      target.signal,
+      target.ready,
+    )
     const requestOptions = withSignal(options?.requestOptions, target.signal)
 
     await uploadStampedChunkViaHttp(
