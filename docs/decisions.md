@@ -7,204 +7,116 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
-## 2026-12-01 The workspace runs on Node 24 alone
+## 2026-11-18 A room is one protocol version, and the server holds every member to its ticks
 
-**Context.** `engines.node` was `>=22`. DigitalOcean's buildpack takes the Node version
-from it, not from `NODE_VERSION`, and its builds began failing with `corepack: command
-not found`: Node 25 and later ship without Corepack, which the build commands use to get
-pnpm.
+**Context.** A claimant waits for every member of its room. A page left open on a build
+that answers no lane claim sat in the same room and blocked every lane of its account. The
+server was also told to keep a member that never pinged, so that such a page was not
+dropped and reconnected every ten seconds, which kept it in the room for good.
 
-**Decision.** The root and the private packages say `24.x`. The published library keeps
-`>=22`: its range is for the people who install it.
+**Decision.** The room topic's label names the room's protocol (`bus-context.ts`), and a
+build whose members must answer lane claims is `v2`. The server drops any member that
+leaves `MAX_SILENT_TICKS` ticks unanswered, with no exemption.
 
-**Why.** An open range lets the platform pick the major, and the major changes without a
-commit of ours. `24.x` is what `.nvmrc` and CI use, and `engineStrict` holds every
-install to it. Moving to a later Node means replacing Corepack in the deploy commands.
+**Why.** A room in which one member cannot be waited for is a room in which nothing can be
+taken. A page on an older build keeps syncing with its own kind in the `v1` room; the
+server reconnects it every ten seconds there, which costs a handshake and breaks nothing
+that worked. Before `1.0` there is nobody to keep (`AGENTS.md`).
 
-## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
+## 2026-11-18 A signaling server is required to write a shared drive
 
-**Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its
-Select was the browser's native `<select>`. A native list cannot draw anything but text on its
-options, and the drive type icons that explain regular and scratch drives could only appear on
-the closed select ([#902](https://github.com/snaha/swarm-id/issues/902)). The SwarmID-MVP Figma
-file is built from the shadcn kit: its Select, Switch, Alert, Separator and Button are shadcn's.
+**Context.** A context with no confirmed connection to the account's other devices cannot
+ask for a lane. A build with no signaling URL, or one whose server was unreachable, waited
+thirty seconds and failed with "all slots are held by other devices", while `canUpload`
+stayed true and the self-hosting page called the server optional.
 
-**Decision.** `ui/` depends on bits-ui, the headless library shadcn-svelte is built on. A Figma
-component is implemented as the shadcn-svelte component of the same name, copied from its registry
-with the nova style's classes (the style whose button, select and radii match the Figma kit), and
-composed or wrapped rather than rewritten. The Select is the first: `ui/select/` holds
-shadcn-svelte's parts, and `options-select.svelte` drives them from a list of options for the
-identity UI's callers. The demo keeps its own components.
+**Decision.** There is no fallback to writing alone. A build with no signaling URL reports
+`canUpload: false` with `uploadUnavailableReason: no-account-bus` for a split batch, and a
+write that could not ask fails as `upload-unavailable` with that reason
+(`AccountBusUnavailableError`).
 
-**Why.** Following the designs exactly is cheapest when the code is built from the same parts as
-the designs; a hand-written stand-in drifts, and some, like the select, cannot do what the design
-shows at all. bits-ui brings the keyboard, focus and screen-reader behaviour a popover-based control
-needs, which a hand-written one would have to get right on its own.
+**Why.** Writing without asking is what the lanes exist to prevent: a second device of the
+account may be writing the same partition, and nothing on Swarm says so. A subsidised
+gateway, where one is configured, is still the fallback, as for any other reason.
 
-## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
+## 2026-11-18 Only Bee's own answer makes a pointer entry absent
 
-**Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and
-nothing said when a design was finished, so the issue stayed with the designer. `question` mixed
-design questions with technical ones, `bug`/`enhancement` repeated the org's issue types, and most
-open issues had no label at all ([#1063](https://github.com/snaha/swarm-id/issues/1063)).
+**Context.** The search for the newest state-pointer entry read any failure but its own
+timeout as "this entry does not exist". A dropped connection, a rate limit or a proxy's
+502 on one read made a lane resume from zero or from an older entry, and the slots of
+acknowledged uploads were issued again.
 
-**Decision.** The kind of issue is its issue type (Bug, Feature, Task), not a label. Its stage is at
-most one of `needs design`, `needs decision`, `ready for implementation` and `blocked`; no stage
-label means not yet triaged. A design is handed off by swapping `needs design` for
-`ready for implementation`, with the final Figma frames in a comment, and the designer unassigning.
-Checking the built UI against the design is a PR review the designer is requested on. `Design` and
-`question` were renamed in place; `bug`, `enhancement`, `help wanted`, `good first issue`,
-`duplicate`, `invalid` and `wontfix` were deleted. The state before the change, with a restore
-script, is in a comment on #1063.
+**Decision.** An entry is absent when Bee says so: `404`, or `500` with Bee's message
+`read chunk failed`. Every other failure leaves the entry unsettled, the lookup is
+inconclusive, and the lane is not written (`isChunkAbsent`).
 
-**Why.** "Ready for implementation" is the moment work changes hands, so it needs a signal of its
-own that anyone can filter on. One stage at a time keeps that filter honest. Types and GitHub's
-close reasons already say what the deleted labels said.
+**Why.** The `500` is included because it is how Bee reports a chunk nobody has when the
+node asked is itself the closest to the address and has no peer to ask (`no peer found`):
+always on the four-node local cluster, and occasionally on a real node. Treating it as
+unsettled would make a fresh partition untakeable there. Its cost: a node that is the
+closest and has not yet received an entry published elsewhere reads it as absent, as it
+would with a `404`.
 
-## 2026-11-23 A stamped SOC upload says it is direct
+## 2026-11-18 An upload is acknowledged under the hold it began with
 
-**Context.** Every stamped SOC upload carried a `Swarm-Tag`: `uploadSOC`
-created one when the caller passed none. Up to Bee 2.8.0 `/soc` ignored the
-tag and pushed directly. From 2.8.1 a tag alone makes the upload deferred
-(bee#5461), and a deferred write to an address the node already holds is
-answered 201 and never leaves it: Bee's upload store does not replace a chunk,
-only its reserve does. Measured on 2.8.3 (#1016): after a deferred overwrite
-all four nodes of the local cluster still served the first version; after a
-direct one all four served the second within two seconds. It showed first in
-the partition lease's writes, which passed no `deferred`.
+**Context.** The coordinator checked that some lane was held before it published an
+upload's counter, and not after. An upload was acknowledged when its connection was
+replaced or its write path rebuilt (a top-up, a dilute) while the publish ran, and when its
+lane was lost and taken again while it uploaded: the new hold starts from the published
+counter, which knows nothing of the first upload's stamps.
 
-**Decision.** A stamper-mode SOC upload always sends `Swarm-Deferred-Upload`,
-`false` unless the caller passes `deferred: true`. It makes a tag only for a
-deferred upload with none from the caller; a caller's tag is still sent. The
-subsidised path is unchanged.
+**Decision.** Each bind and each loss of the bound lane is a hold of its own. An upload
+remembers the hold it began with, and is acknowledged only if that hold stands before the
+publish and after it. The publish asks once more just before it writes the pointer entry.
 
-**Why.** A SOC is the one chunk that is written again at its address, and only
-a direct push replaces it. The case that matters is a dApp's SOC writer
-(`makeSOCWriter`): the proxy forwards the dApp's `deferred`, which is usually
-unset, so each rewrite after the first was silently lost to every reader. The
-feed updaters rewrite addresses too and now rely on this default rather than
-passing `false` themselves. Stating the mode keeps the behaviour independent
-of what a Bee version infers from the other headers. The tag is what makes Bee
-defer, and a direct single chunk has no progress to track, so making one per
-write cost a `POST /tags` for nothing. The caller's `true` is still passed
-through, as for data and chunks (2026-09-21).
+**Why.** The pointer entry is the one write the next holder acts on. An entry written
+after the lane went can land after the next holder read the lane, which then resumes below
+an acknowledged upload. The window that remains is the pointer upload itself, inside the
+two seconds between `LEASE_STOP_MS` and `LEASE_WAIT_MS`, and an upload caught in it is
+reported failed.
 
-**Not covered.** A node that holds no reserve copy and read the SOC with
-caching on keeps serving that version until its cache evicts it. A read with
-`Swarm-Cache: false` avoids it, but Bee's CORS policy does not allow that
-header, so a browser cannot send it. Dev mode was not run: the docs say a
-dev-mode node serves only deferred uploads, and SOC writes generally pass no
-`deferred`, so against such a node they would wait out their timeout as any
-direct upload does. Before 2.8.1 `/soc` was always direct, so this restores
-that behaviour rather than introducing it.
+## 2026-11-18 A lane message counts its sender as present, on every path
 
-## 2026-11-23 `immutableFlag` is recorded, never checked
+**Context.** Hearing from a peer the room view does not contain restarts that peer's
+absence clock (`ResetOnContact` in `models/bus-lease`). The rule was applied only where the
+transport names the sender. `BroadcastChannel` names none, so a tab whose stream from the
+server had stalled for a moment answered a claim from another tab of the same browser,
+still saw the room as empty, and took the lane the other tab then took too.
 
-**Context.** Three places decided on a batch's on-chain `immutableFlag`. "Use existing batch"
-refused a batch that has it set ([#862](https://github.com/snaha/swarm-id/issues/862), the
-immutable-import check of #864), on the reasoning that a partition's lock and state chunks overstamp their slots and a
-scratch drive reuses its data slots. Resize refused it, and delete-time dilution skipped it,
-because Bee's handling of a diluted immutable batch was undefined.
-[#1056](https://github.com/snaha/swarm-id/issues/1056) asks for such batches to be usable.
+**Decision.** A lane message says who sent it, and that sender is noted on every transport
+whichever path the message came by. An answer of "held" withdraws the sender's earlier
+"free". Answers go to the claimant alone, and a context that stood down for a lower id
+does not ask again before its next confirmation.
 
-**Decision.** Nothing in Swarm ID decides on `immutableFlag`: import, resize and delete-time
-dilution treat an immutable batch like any other. The flag is still recorded on the stamp, as
-the chain reports it. This reverses the mutable-only rule of #862; Swarm ID's own purchases
-keep passing `false`.
+**Why.** The model had no stream that stalls and recovers on the same connection: its room
+view moved in step with the server. With that added (`Stall`), `Exclusion` holds only with
+the reset on every path (1,168,225 states) and `NoContactReset.cfg` shows the two-tab
+trace. The last two rules are about load, not safety: answers sent to the whole room and
+losers asking again within 250 ms passed the server's message budget from about six
+contexts on the relay, and the server then disconnected holders.
 
-**Why.** The flag's semantics are unclear and it is slated for removal from the contract
-([storage-incentives#317](https://github.com/ethersphere/storage-incentives/issues/317)).
-Whether data is immutable is then the application's choice, not a property of the batch, and
-the contract enforces nothing on it today either. Refusing on it locks out batches a user
-already paid for, on the strength of a property that may stop existing.
+## 2026-11-18 The account sync writes no counter rows to Swarm
 
-## 2026-11-18 The live Relay suite runs where a Relay change can show
+**Context.** After its upload the SwarmID tab's sync wrote the changed rows of the local
+counter cache to Swarm, through a stamper bound to no lane. Those stamps went to partition
+0's reserved slot whoever held that lane, and could land on another device's published
+state. Nothing read the rows back.
 
-**Context.** `relay.live.test.ts` quotes Relay's real API and ran as a job of
-`ci.yml` on every PR. Relay changes without a commit of ours, so a bad hour
-there turned every open PR red whatever it touched (#843), and runs that
-started together were answered with HTTP 429 (#1049).
+**Decision.** The rows are not written. The counters travel as the lane's published state
+(`partition-state.ts`), and a chunk stamped at a reserved slot names the slot.
 
-**Decision.** The suite has its own workflow, `live-contracts.yml`. It runs on
-a PR that touches the payment code, the suite's config, the lib's timeout
-helpers or the lockfile, on every push to `main`, nightly, and on demand. Its
-runs share no concurrency group.
+**Why.** A second copy nobody reads bought nothing and put the copy that is read at risk.
 
-**Why.** A red check on a PR should mean the PR broke something. `main` and the
-nightly run still date a change on Relay's side to a day, though a failed
-nightly run notifies only whoever last edited its `cron` line, so it is seen by
-opening the Actions tab. A workflow of its own takes a `paths` filter and a
-schedule without either applying to the rest of CI. The filter alone removes
-almost all the overlap behind the 429s: every one recorded in #1049 came from a
-PR that no longer runs the suite. A shared concurrency group was rejected:
-GitHub holds one pending run per group, so a queued PR run would be dropped for
-a later run on another ref, and the nightly run tests `main`, never that PR's
-head. The 429s that remain are the suite's to handle (#1049).
+## 2026-11-18 Open: a signaling deploy that overlaps
 
-## 2026-11-18 A request's timeout does not count the wait for its drive
-
-**Context.** Writes to one drive run one at a time, under its cross-tab lock
-and its partition lease, and the client's timeout ran from the moment a
-request was posted. A write behind a long upload therefore timed out while
-nothing was wrong, and then ran anyway once the drive was free, spending
-stamps for a caller already told it had failed.
-
-**Decision.** Once a write has waited a second for its drive the proxy says
-`requestQueued`, then on a 5-second beat; the client waits the longer of the
-request's timeout and 90 seconds between beats, and `requestStarted`, said
-only after `requestQueued`, resumes the timeout with what the write's active
-time before the wait left of it: the timeout bounds the time a write is not
-queued, however often it queues, and the client ignores a `requestStarted`
-that follows no `requestQueued`. A write
-that gets its drive within the second says neither. A request that expires on
-that silence says so, and how long it waited. Nothing caps the queue, the
-request's timeout included: a write's time queued behind another write on the
-same drive is unbounded, and `requestOptions.signal` is how a caller caps it.
-Only the waits themselves beat: the queue for the drive's cross-tab lock and
-the sleeps between partition-slot scans, which end within 45 seconds. The
-timeout still covers everything else: the work before the write queues (its
-tag, ACT keys), that first second, and, resumed by `requestStarted`, the
-drive's setup, the lease scan and the upload, so a hung step anywhere times
-out.
-On the local cluster an encrypted upload moves about 1.8 MiB a second, so a
-file of a few GiB holds its drive for hours. Every request that expires on the
-client is aborted in the proxy, and a write aborted while it queues for the
-lock, or waits for a partition slot, stops waiting at once and claims none.
-This narrows "A per-call timeout bounds the whole round trip" below. An
-upload's progress is posted at most every 250 ms, the last report always.
-(#1042)
-
-**Why.** A lone write is most writes, and saying nothing for it costs no
-messages and shows an older client, which knows neither, nothing it would
-reject; a second is short enough that a caller's timeout does not run out
-before the client hears the write is queued. The beat is what tells a long
-queue from a proxy that has died: a dead one says nothing and is still caught
-within 90 seconds, or the request's timeout when that is longer. A browser may
-run a hidden page's repeating timers only once a minute, so a live proxy's
-beats can arrive a minute apart: 90 seconds is that minute plus slack. No
-fixed cap fits both a small write and one behind a multi-hour upload, and the
-holder is ended by its own deadlines; a caller who will not wait passes
-`requestOptions.signal`. A report per chunk is hundreds of thousands of
-messages for a large file, each parsed on the dApp's main thread.
-
-## 2026-11-18 Every upload builds its Merkle tree as the chunks are sent
-
-**Context.** A plain upload and an encrypted one each had a pipeline of their
-own. Both cut the whole input into chunks first and built the tree a level at
-a time over every reference, so memory grew with the input, and a plain upload
-sent its chunks one after another whatever `concurrency` said.
-
-**Decision.** One pipeline serves both. It reads the input as a sequence of
-pieces, sends each 4096-byte chunk through a window of at most `concurrency`
-sends, and keeps one partial intermediate chunk per tree level, wrapping a
-level the moment it is full. Plain uploads honour `concurrency`; left unset
-they still go one at a time. References are unchanged. (#1041)
-
-**Why.** A chunk's reference follows from its bytes, so the tree never has to
-wait for the node, and what an upload holds is then bounded by the window
-rather than by the input. That bound is what lets an input larger than memory
-be uploaded at all, and waiting for a free slot in the window is the
-backpressure such an input needs.
+The signaling server closes every connection on `SIGTERM`, so a context is not left
+confirmed by an instance that is being replaced. What is not decided: while the platform
+runs the old and the new instance side by side, a context that joins the new one sees an
+empty room and may take a lane after `LEASE_WAIT_MS` that a context on the old instance
+still holds. Closing it needs the new instance to answer no ping for longer than the
+overlap, which stops every write for that long after each deploy. The same holds for one
+account reached through two signaling URLs (a signaling PR's preview and the `main` build
+share an origin and storage, and sit in different rooms).
 
 ## 2026-11-18 Previews use production's signaling server; a PR that changes the server gets a Render instance
 
