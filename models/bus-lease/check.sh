@@ -3,6 +3,9 @@
 # Safe3.cfg, which TLC cannot finish (see the README).
 #
 #   TLA2TOOLS=/path/to/tla2tools.jar APALACHE=/path/to/apalache-mc ./check.sh
+#
+# Add FULL=1 for TLC's search of Safe.cfg (a few minutes); the induction
+# covers it.
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -39,25 +42,35 @@ tlc() { java -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -workers auto \
 induct() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \
   --next=Next --inv="${2:-Inv}" --length=1 ApaInd.tla; }
 
-# Breadth-first search of the reachable states, as in the README's table.
-expect pass Safe tlc Safe
+# Breadth-first search of the reachable states, as in the README's table:
+# each variant that drops a rule has a real counterexample.
+if [ "${FULL:-}" = 1 ]; then expect pass Safe tlc Safe; fi
 expect fail Reachable tlc Reachable
 expect fail ShortWait tlc ShortWait
 expect fail NoRoundMatch tlc NoRoundMatch
 expect fail NoContactReset tlc NoContactReset
 expect fail ShortWait3 tlc ShortWait3
+expect fail DriftShort tlc DriftShort
+expect fail NoAckCheck tlc NoAckCheck
 
-# Induction, for each device count: Init satisfies Inv, Inv implies
-# Exclusion, Next keeps Inv, and Inv admits a holder (so it is not vacuous).
-for c in Two TwoRound4 Three Four; do
+# Does Inv imply the goals (Exclusion, AckedExclusive) under `$1`?
+goals() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \
+  --inv=Goals --length=0 ApaInd.tla; }
+
+# Induction, for each device count, round bound and drift: Init satisfies
+# Inv, Inv implies the goals, Next keeps Inv, and Inv admits a holder and an
+# acknowledged write (so neither goal is vacuous).
+for c in Two TwoRound4 Three Four TwoDrift ThreeDrift FourDrift; do
   expect pass "base-case-$c" "$APALACHE" check --out-dir="$out/apa" --cinit=$c \
     --init=Init --inv=Inv --length=0 ApaInd.tla
-  expect pass "strong-enough-$c" "$APALACHE" check --out-dir="$out/apa" \
-    --cinit=$c --init=IndInit --inv=Exclusion --length=0 ApaInd.tla
+  expect pass "strong-enough-$c" goals $c
   expect pass "induction-$c" induct $c
   expect fail "non-vacuous-$c" induct $c NobodyPotent
+  expect fail "non-vacuous-ack-$c" induct $c NobodyAcks
 done
 expect fail induction-ShortWait induct ShortWait
+expect fail induction-ShortWaitDrift induct ShortWaitDrift
+expect fail strong-enough-NoAckCheck goals NoAckCheck
 expect fail induction-NoRoundMatch induct NoRoundMatch
 expect fail induction-NoContactReset induct NoContactReset
 expect fail induction-NoSessionAge induct NoSessionAge
