@@ -4,7 +4,7 @@ import staticAdapter from '@sveltejs/adapter-static'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
@@ -99,6 +99,15 @@ export default defineConfig(({ command }) => ({
             '@snaha/swarm-id': fileURLToPath(new URL('../lib/src/index.ts', import.meta.url)),
           }
         : undefined,
+  },
+  server: {
+    fs: {
+      // The repo, plus hoverfly's wasm: it is a `link:` to a build outside it.
+      allow: [
+        fileURLToPath(new URL('..', import.meta.url)),
+        realpathSync(fileURLToPath(new URL('./node_modules/@omnipin/hoverfly', import.meta.url))),
+      ],
+    },
   },
   optimizeDeps: {
     // hoverfly finds its wasm next to itself, which pre-bundling would move.
