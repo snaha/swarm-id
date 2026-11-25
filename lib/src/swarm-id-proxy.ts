@@ -228,6 +228,7 @@ import { PERMISSIONS_POPUP_MAX_MS, untilPopupClosed } from "./utils/popup"
 import { effectivePermissions } from "./permissions"
 import type { ActKeyCandidate } from "./proxy/act"
 import { buildAuthUrl } from "./utils/url"
+import { createHoverflyBee, type HoverflyNode } from "./proxy/hoverfly-bee"
 import {
   createActForContent,
   decryptActReference,
@@ -420,6 +421,10 @@ export class SwarmIdProxy {
   private pendingLaneUpdates = new Map<string, Map<number, number>>()
   private utilizationStore: UtilizationStoreDB | undefined
   private beeApiUrl: string
+  /** Experimental (#306): route the configured node's traffic through hoverfly. */
+  private useHoverfly: boolean
+  private hoverflyBee: Bee | undefined
+  private startHoverfly: (() => Promise<HoverflyNode>) | undefined
   private gnosisRpcUrl: string
   private postageStampContractAddress: string
   private signalingUrl: string | undefined
@@ -479,6 +484,11 @@ export class SwarmIdProxy {
 
   /** A client for `url`, rebuilt only when the URL differs from the last. */
   private beeClientFor(url: string): Bee {
+    if (this.useHoverfly && url === this.beeApiUrl && this.startHoverfly) {
+      // Started on first use, then kept: the node is expensive to bring up.
+      this.hoverflyBee ??= createHoverflyBee(this.startHoverfly())
+      return this.hoverflyBee
+    }
     if (this.beeClient?.url !== url) {
       this.beeClient = { url, bee: new Bee(url) }
     }
@@ -516,6 +526,8 @@ export class SwarmIdProxy {
     // Load Bee API URL from network settings, falling back to default
     const networkSettings = createNetworkSettingsStorageManager().load()
     this.beeApiUrl = networkSettings?.beeNodeUrl || DEFAULT_BEE_NODE_URL
+    this.useHoverfly = networkSettings?.useHoverfly ?? false
+    this.startHoverfly = config?.startHoverfly
     this.gnosisRpcUrl = networkSettings?.gnosisRpcUrl || DEFAULT_GNOSIS_RPC_URL
     // PostageStamp contract address for on-chain TTL reads. The host app
     // supplies this from a build-time env so local dev can point at the
@@ -652,6 +664,11 @@ export class SwarmIdProxy {
     settings: NetworkSettings | undefined,
   ): void {
     this.gnosisRpcUrl = settings?.gnosisRpcUrl || DEFAULT_GNOSIS_RPC_URL
+    this.useHoverfly = settings?.useHoverfly ?? false
+    // hoverfly is a node of its own, so a dApp's gateway would bypass it.
+    if (this.useHoverfly) {
+      this.subsidisedGatewayUrl = undefined
+    }
 
     const beeNodeUrl = settings?.beeNodeUrl || DEFAULT_BEE_NODE_URL
     if (beeNodeUrl === this.beeApiUrl) {
@@ -2424,7 +2441,10 @@ export class SwarmIdProxy {
     }
 
     // Override: disable subsidised gateway when using custom Bee API URL
-    if (this.beeApiUrl !== DEFAULT_BEE_NODE_URL && this.subsidisedGatewayUrl) {
+    if (
+      (this.beeApiUrl !== DEFAULT_BEE_NODE_URL || this.useHoverfly) &&
+      this.subsidisedGatewayUrl
+    ) {
       this.subsidisedGatewayUrl = undefined
     }
 
@@ -6577,6 +6597,12 @@ export interface ProxyConfig {
    * cross-device bus transport (docs/Account-Bus.md).
    */
   signalingUrl?: string
+  /**
+   * Experimental (#306): boots a hoverfly node, used instead of the Bee node when
+   * the network settings say `useHoverfly`. Injected so the library does not ship
+   * hoverfly's wasm to every dApp.
+   */
+  startHoverfly?: () => Promise<HoverflyNode>
 }
 
 /**

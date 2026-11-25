@@ -321,6 +321,9 @@ importers:
       '@ethersphere/bee-js':
         specifier: 13.0.0
         version: 13.0.0
+      '@omnipin/hoverfly':
+        specifier: link:../../hoverfly/apps/upload/pkg
+        version: link:../../hoverfly/apps/upload/pkg
       '@relayprotocol/relay-sdk':
         specifier: 7.0.2
         version: 7.0.2(viem@2.55.13(typescript@6.0.3)(zod@3.25.76))

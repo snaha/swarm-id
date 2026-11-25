@@ -51,6 +51,7 @@ import { yieldToEventLoop } from "../utils/promise"
 import { createTagIfSupported, tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
+import { hoverflyPush } from "./hoverfly-bee"
 
 // ============================================================================
 // Errors
@@ -1154,6 +1155,20 @@ export async function uploadSOC(
     await target.ready?.()
     const envelope = stamper.stamp(socAddressBytes)
     if (target.counter) target.counter.chunks++
+
+    const push = hoverflyPush(bee)
+    if (push) {
+      await push(
+        Binary.concatBytes(
+          identifier.toUint8Array(),
+          signature.toUint8Array(),
+          socBody,
+        ),
+        socAddressBytes,
+        envelope,
+      )
+      return { socAddress: socAddressBytes, encryptionKey: encryptionKeyResult }
+    }
 
     const stampHex = convertEnvelopeToMarshaledStamp(envelope).toHex()
     const url = `${bee.url}/soc/${owner.toHex()}/${identifier.toHex()}?sig=${signature.toHex()}`

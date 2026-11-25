@@ -101,7 +101,8 @@ export default defineConfig(({ command }) => ({
         : undefined,
   },
   optimizeDeps: {
-    exclude: ['@snaha/swarm-id', '@snaha/swarm-id/internal'],
+    // hoverfly finds its wasm next to itself, which pre-bundling would move.
+    exclude: ['@snaha/swarm-id', '@snaha/swarm-id/internal', '@omnipin/hoverfly'],
   },
   test: {
     include: ['src/**/*.{test,spec}.{js,ts}'],
