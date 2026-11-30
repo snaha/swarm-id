@@ -1216,23 +1216,23 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 
 **Returns (`upload`):** `Promise<SocUploadResult>`
 
-| Property        | Type                  | Description                                   |
-| --------------- | --------------------- | --------------------------------------------- |
-| `reference`     | `string`              | SOC chunk reference                           |
-| `owner`         | `string`              | SOC owner address                             |
-| `encryptionKey` | `string`              | Encryption key for decrypting the SOC         |
-| `tagUid`        | `number`              | Upload tag UID, if provided                   |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()` |
+| Property        | Type                  | Description                                                                                                                  |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `reference`     | `string`              | SOC chunk reference                                                                                                          |
+| `owner`         | `string`              | SOC owner address                                                                                                            |
+| `encryptionKey` | `string`              | Encryption key for decrypting the SOC                                                                                        |
+| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload; `undefined` for a direct upload with no `tag` |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                |
 
 **Returns (`rawUpload`):** `Promise<SocRawUploadResult>`
 
-| Property        | Type                  | Description                                   |
-| --------------- | --------------------- | --------------------------------------------- |
-| `reference`     | `string`              | SOC chunk reference                           |
-| `owner`         | `string`              | SOC owner address                             |
-| `encryptionKey` | `string`              | Optional; present only if returned by proxy   |
-| `tagUid`        | `number`              | Upload tag UID, if provided                   |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()` |
+| Property        | Type                  | Description                                                                                                                  |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `reference`     | `string`              | SOC chunk reference                                                                                                          |
+| `owner`         | `string`              | SOC owner address                                                                                                            |
+| `encryptionKey` | `string`              | Optional; present only if returned by proxy                                                                                  |
+| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload; `undefined` for a direct upload with no `tag` |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                |
 
 **Throws:**
 
@@ -1471,16 +1471,16 @@ Creates a sequential feed writer for updating and reading a topic. If `signer` i
 
 **Sequential upload options (`options`):**
 
-| Option            | Type                         | Required | Description                                                           |
-| ----------------- | ---------------------------- | -------- | --------------------------------------------------------------------- |
-| `index`           | `number \| string \| bigint` | No       | Feed index to write (0..2^64-1); defaults to next index               |
-| `at`              | `number \| string \| bigint` | No       | Unix timestamp (seconds); used when `hasTimestamp` is true            |
-| `hasTimestamp`    | `boolean`                    | No       | Whether payloads include a timestamp prefix (default `true`)          |
-| `lookupTimeoutMs` | `number`                     | No       | Timeout (ms) for sequential index lookups (default 2000)              |
-| `pin`             | `boolean`                    | No       | Whether to pin the data locally (ignored on a subsidised gateway)     |
-| `encrypt`         | `boolean`                    | No       | Whether to encrypt the data                                           |
-| `tag`             | `number`                     | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway) |
-| `deferred`        | `boolean`                    | No       | Whether to use deferred upload                                        |
+| Option            | Type                         | Required | Description                                                                          |
+| ----------------- | ---------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `index`           | `number \| string \| bigint` | No       | Feed index to write (0..2^64-1); defaults to next index                              |
+| `at`              | `number \| string \| bigint` | No       | Unix timestamp (seconds); used when `hasTimestamp` is true                           |
+| `hasTimestamp`    | `boolean`                    | No       | Whether payloads include a timestamp prefix (default `true`)                         |
+| `lookupTimeoutMs` | `number`                     | No       | Timeout (ms) for sequential index lookups (default 2000)                             |
+| `pin`             | `boolean`                    | No       | Whether to pin the data locally (ignored on a subsidised gateway)                    |
+| `encrypt`         | `boolean`                    | No       | Whether to encrypt the data                                                          |
+| `tag`             | `number`                     | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                |
+| `deferred`        | `boolean`                    | No       | Whether to use deferred upload (defaults to `false`); `true` against a dev-mode node |
 
 **Example:**
 
@@ -1605,7 +1605,7 @@ Use the signer obtained from `gsocMine()` to send messages that will be routed t
 | `requestOptions.endlesslyRetry` | `boolean`                | No       | Whether to retry endlessly                                                                                                                                                                                                                                                                |
 | `requestOptions.signal`         | `AbortSignal`            | No       | Stops the call: the promise rejects at once with code `aborted`, and the proxy aborts its Bee requests and stops stamping                                                                                                                                                                 |
 
-**Returns:** `Promise<UploadResult>` - Contains the `reference` of the uploaded chunk
+**Returns:** `Promise<UploadResult>` - Contains the `reference` of the uploaded chunk, and `tagUid` only when you passed a `tag` or `deferred: true`: a direct send makes no tag
 
 **Throws:**
 
