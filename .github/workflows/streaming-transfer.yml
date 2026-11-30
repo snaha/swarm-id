@@ -39,10 +39,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# Cancel superseded runs on the same ref.
+# Only a superseded PR run is cancelled; a release, nightly or manual run never
+# is, so a release run always reaches its verdict.
 concurrency:
-  group: streaming-transfer-${{ github.ref }}
-  cancel-in-progress: true
+  group: streaming-transfer-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   streaming-transfer:
