@@ -4,8 +4,9 @@
 # needs one device and a funded drive, not the device rig's three, so it runs
 # apart from `three-devices.yml` and on the streaming code alone:
 #
-#   - on a PR that touches the streaming modules, the client, or the suite
-#     and its rig,
+#   - on a PR that touches the streaming modules, the client, the proxy's
+#     half of a transfer, the demo cards the suite clicks, or the suite and
+#     its rig,
 #   - nightly on main, so a regression is dated to a day,
 #   - before every npm publish (`release.yml` calls it beside the device
 #     suites; a red run stops the publish),
@@ -24,8 +25,16 @@ on:
       - 'lib/src/utils/inbox.ts'
       - 'lib/src/proxy/collection.ts'
       - 'lib/src/proxy/download-data.ts'
+      - 'lib/src/swarm-id-proxy.ts'
+      - 'lib/src/types.ts'
+      - 'lib/src/proxy/upload.ts'
+      - 'lib/src/proxy/chunking.ts'
       - 'demo/src/lib/utils/bridge-traffic.ts'
       - 'demo/src/lib/utils/save-stream.ts'
+      - 'demo/src/lib/components/upload-section.svelte'
+      - 'demo/src/lib/components/file-upload-section.svelte'
+      - 'demo/src/lib/components/file-download-section.svelte'
+      - 'demo/src/lib/components/folder-upload-section.svelte'
       - 'ui/tests/streaming-transfer.test.ts'
       - 'ui/tests/devices-rig.ts'
       - 'ui/tests/global-setup-devices.ts'
