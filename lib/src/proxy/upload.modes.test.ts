@@ -314,6 +314,35 @@ describe("stamper uploads honour deferred", () => {
       expect(options).toMatchObject({ deferred: false })
     }
   })
+
+  it("on a SOC", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(
+      stamperTarget(new MockBee()),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { tag: TAG_UID, deferred: true },
+    )
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "true" })
+  })
+
+  // Bee's /soc handler takes a tagged upload without the header as deferred,
+  // and for a deferred SOC the node keeps the first chunk it stored at the
+  // address, so a feed update or a dApp's rewrite there never reads back.
+  it("sends a SOC direct when the caller does not say", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(
+      stamperTarget(new MockBee()),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { tag: TAG_UID },
+    )
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "false" })
+  })
 })
 
 /**
