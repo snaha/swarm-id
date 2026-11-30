@@ -1,1 +1,0 @@
-import{r as e}from"../chunks/DLMaRju-.js";import"../chunks/DLAPimam.js";import"../chunks/C6ZBzpOq.js";import{t}from"../chunks/B_bbw_n8.js";var n=e({prerender:()=>!1});function r(e){t(e,{status:404})}export{r as component,n as universal};
