@@ -24,7 +24,7 @@ function fakeNode() {
       const data = store.get(address)
       if (data) return data
       const error = new Error(`chunk ${address}: not found`)
-      error.name = "NotFoundError"
+      error.name = "NotFound"
       throw error
     },
     peerCount() {
@@ -53,6 +53,8 @@ describe("createHoverflyBee", () => {
     const bee = createHoverflyBee(Promise.resolve(fakeNode().node))
     const error = await bee.chunk.download("bb".repeat(32)).catch((e) => e)
     expect(isNotFoundError(error)).toBe(true)
+    // Not from the message: the error's name decides, as hoverfly documents.
+    expect(error.status).toBe(404)
   })
 
   it("keeps any other failure inconclusive", async () => {

@@ -86,7 +86,7 @@ export function createHoverflyBee(node: Promise<HoverflyNode>): Bee {
     try {
       return await (await node).fetchChunk(hex, MAX_RETRIES)
     } catch (error) {
-      if (error instanceof Error && error.name === "NotFoundError") {
+      if (error instanceof Error && error.name === "NotFound") {
         // Shaped like `BeeResponseError`, so `isNotFoundError` reads a miss.
         throw Object.assign(error, { status: NOT_FOUND })
       }

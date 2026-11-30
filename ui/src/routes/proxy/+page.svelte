@@ -12,6 +12,7 @@
   import { onMount } from 'svelte'
 
   import init, { HoverflyClient } from '@omnipin/hoverfly'
+  import { withTimeout } from '@snaha/swarm-id'
   import { initProxy } from '@snaha/swarm-id/internal'
 
   import { busSignalingUrl } from '$lib/bus-signaling-url'
@@ -32,6 +33,7 @@
   const HOVERFLY_DISCOVER_WAIT_SECS = 8
   const HOVERFLY_WARM_POOL = 8
   const HOVERFLY_TIMEOUT_SECS = 30
+  const HOVERFLY_START_WAIT_MS = 30_000
   const MAINNET = 1n
 
   /** Experimental (#306), started only when the network settings ask for it. */
@@ -51,10 +53,10 @@
     } catch (error) {
       console.warn('[hoverfly] peer seed unavailable', error)
     }
-    // Not awaited: a cold discovery round takes minutes, and every read and
-    // push dials on demand from the seeded peers anyway.
+    // Reads time out until some sessions are open, so wait for them; but not for
+    // long, as peers can also be dialed on demand from the seed.
     const started = performance.now()
-    void node
+    const ready = node
       .start(
         HOVERFLY_BOOTSTRAP,
         HOVERFLY_MAINTENANCE_SECS,
@@ -68,6 +70,9 @@
         localStorage.setItem(HOVERFLY_PEERS_KEY, node.exportPeers())
       })
       .catch((error) => console.warn('[hoverfly] discovery failed', error))
+    await withTimeout(ready, HOVERFLY_START_WAIT_MS, '[hoverfly] discovery still running').catch(
+      (error) => console.warn(error.message),
+    )
     return node
   }
 
