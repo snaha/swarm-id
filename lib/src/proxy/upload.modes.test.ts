@@ -346,6 +346,72 @@ describe("stamper uploads honour deferred", () => {
 })
 
 /**
+ * A tag is what makes Bee defer a SOC upload, and a single direct chunk has no
+ * progress to track, so a stamped SOC upload makes one only when it is
+ * deferred and the caller passed none.
+ */
+describe("stamper SOC uploads make a tag only when deferred", () => {
+  function spiedTagBee(): {
+    bee: MockBee
+    tagCreate: ReturnType<typeof vi.fn>
+  } {
+    const bee = new MockBee()
+    const tagCreate = vi.fn(bee.tag.create)
+    bee.tag.create = tagCreate
+    return { bee, tagCreate }
+  }
+
+  it("makes no tag for a direct upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    const result = await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+    )
+    expect(tagCreate).not.toHaveBeenCalled()
+    expect(sentHeaders(fetchMock)).not.toContain("swarm-tag")
+    expect(result.tagUid).toBeUndefined()
+  })
+
+  it("makes and sends a tag for a deferred upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    const result = await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { deferred: true },
+    )
+    expect(tagCreate).toHaveBeenCalledOnce()
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({
+      "swarm-tag": String(result.tagUid),
+    })
+    expect(result.tagUid).toBeDefined()
+  })
+
+  it("sends the caller's tag on a direct upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      {
+        tag: TAG_UID,
+      },
+    )
+    expect(tagCreate).not.toHaveBeenCalled()
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-tag": String(TAG_UID) })
+  })
+})
+
+/**
  * The stamper-mode SOC POST is a hand-rolled `fetch`, so it must carry the
  * headers `bee.chunk.upload` would: the `Bee` instance's own and the call's
  * `requestOptions` (#819). Without them an authenticated node answers 401,

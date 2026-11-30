@@ -992,7 +992,10 @@ export async function uploadSOC(
   } else {
     // Stamper mode
     const { bee, stamper } = target
-    const tag = options?.tag ?? (await tryCreateTag(bee))
+    // A tag is what makes Bee defer a SOC upload, and a single direct chunk
+    // has no progress to track, so one is made only for a deferred upload.
+    const tag =
+      options?.tag ?? (options?.deferred ? await tryCreateTag(bee) : undefined)
 
     const { signal } = withSignal(options?.requestOptions, target.signal) ?? {}
     if (signal?.aborted) throw abortedError(signal)
