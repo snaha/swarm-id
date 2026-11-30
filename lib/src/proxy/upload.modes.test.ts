@@ -89,6 +89,13 @@ describe("subsidised uploads omit swarm-pin", () => {
       sentHeaders(fetchMock).filter((name) => name === "swarm-deferred-upload"),
     ).toHaveLength(3)
   })
+
+  it("send a SOC direct when the caller does not say", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(TARGET, signer, identifier, new Uint8Array(16))
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "false" })
+  })
 })
 
 describe("stamper uploads keep swarm-pin", () => {
@@ -313,6 +320,101 @@ describe("stamper uploads honour deferred", () => {
     for (const [, , options] of chunkUpload.mock.calls) {
       expect(options).toMatchObject({ deferred: false })
     }
+  })
+
+  it("on a SOC", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(
+      stamperTarget(new MockBee()),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { tag: TAG_UID, deferred: true },
+    )
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "true" })
+  })
+
+  // Bee's /soc handler takes a tagged upload without the header as deferred,
+  // and for a deferred SOC the node keeps the first chunk it stored at the
+  // address, so a feed update or a dApp's rewrite there never reads back.
+  it("sends a SOC direct when the caller does not say", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(
+      stamperTarget(new MockBee()),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { tag: TAG_UID },
+    )
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "false" })
+  })
+})
+
+/**
+ * A tag is what makes Bee defer a SOC upload, and a single direct chunk has no
+ * progress to track, so a stamped SOC upload makes one only when it is
+ * deferred and the caller passed none.
+ */
+describe("stamper SOC uploads make a tag only when deferred", () => {
+  function spiedTagBee(): {
+    bee: MockBee
+    tagCreate: ReturnType<typeof vi.fn>
+  } {
+    const bee = new MockBee()
+    const tagCreate = vi.fn(bee.tag.create)
+    bee.tag.create = tagCreate
+    return { bee, tagCreate }
+  }
+
+  it("makes no tag for a direct upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    const result = await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+    )
+    expect(tagCreate).not.toHaveBeenCalled()
+    expect(sentHeaders(fetchMock)).not.toContain("swarm-tag")
+    expect(result.tagUid).toBeUndefined()
+  })
+
+  it("makes and sends a tag for a deferred upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    const result = await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      { deferred: true },
+    )
+    expect(tagCreate).toHaveBeenCalledOnce()
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({
+      "swarm-tag": String(result.tagUid),
+    })
+    expect(result.tagUid).toBeDefined()
+  })
+
+  it("sends the caller's tag on a direct upload", async () => {
+    const fetchMock = stubFetch()
+    const { bee, tagCreate } = spiedTagBee()
+    await uploadSOC(
+      stamperTarget(bee),
+      signer,
+      identifier,
+      new Uint8Array(16),
+      {
+        tag: TAG_UID,
+      },
+    )
+    expect(tagCreate).not.toHaveBeenCalled()
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-tag": String(TAG_UID) })
   })
 })
 

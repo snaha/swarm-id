@@ -195,7 +195,8 @@ export interface UploadSOCOptions {
   encryptionKey?: Uint8Array | true
   /** Pin the uploaded SOC (stamper mode only; a subsidised gateway never sees it, #752) */
   pin?: boolean
-  /** Use deferred upload mode */
+  /** Use deferred upload mode. Stamper mode sends `false` when unset; a
+   *  subsidised gateway is left to its own default. */
   deferred?: boolean
   /** Tag for tracking */
   tag?: number
@@ -959,12 +960,10 @@ export async function uploadSOC(
     // Subsidised gateway mode - no stamp needed
     const url = `${normalizeUrl(target.gatewayUrl)}/soc/${owner.toHex()}/${identifier.toHex()}?sig=${signature.toHex()}`
 
+    // Direct unless the caller asks otherwise, as in stamper mode below.
     const headers: Record<string, string> = {
       "content-type": "application/octet-stream",
-    }
-
-    if (options?.deferred !== undefined) {
-      headers["swarm-deferred-upload"] = options.deferred.toString()
+      "swarm-deferred-upload": (options?.deferred ?? false).toString(),
     }
 
     const response = await fetch(url, {
@@ -991,7 +990,10 @@ export async function uploadSOC(
   } else {
     // Stamper mode
     const { bee, stamper } = target
-    const tag = options?.tag ?? (await tryCreateTag(bee))
+    // A tag is what makes Bee defer a SOC upload, and a single direct chunk
+    // has no progress to track, so one is made only for a deferred upload.
+    const tag =
+      options?.tag ?? (options?.deferred ? await tryCreateTag(bee) : undefined)
 
     const { signal } = withSignal(options?.requestOptions, target.signal) ?? {}
     if (signal?.aborted) throw abortedError(signal)
@@ -1007,9 +1009,12 @@ export async function uploadSOC(
       "swarm-postage-stamp": stampHex,
     }
     if (tag) headers["swarm-tag"] = tag.toString()
-    if (options?.deferred !== undefined) {
-      headers["swarm-deferred-upload"] = options.deferred.toString()
-    }
+    // Always sent, direct unless the caller asks otherwise, as a chunk upload
+    // is. Bee takes a tagged SOC upload as deferred unless this header says
+    // otherwise. A deferred SOC cannot be rewritten: the node keeps serving
+    // the first chunk it stored at the address, so a feed update or a write
+    // from a dApp's SOC writer would never read back.
+    headers["swarm-deferred-upload"] = (options?.deferred ?? false).toString()
     if (options?.pin !== undefined) {
       headers["swarm-pin"] = options.pin.toString()
     }
