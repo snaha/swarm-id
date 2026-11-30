@@ -30,6 +30,7 @@ allowBuilds:
 # and a devDependency that never ships. Delete once the release has aged out.
 minimumReleaseAgeExclude:
   - '@snaha/bee-compose@0.3.0'
+  - '@omnipin/hoverfly@0.3.3'
 
 # Security fixes for transitive dependencies (`pnpm audit --prod`), each the
 # newest release at least a week old that clears the advisories. An exact target

@@ -283,6 +283,7 @@ export function serializeNetworkSettings(
   return {
     beeNodeUrl: settings.beeNodeUrl,
     gnosisRpcUrl: settings.gnosisRpcUrl,
+    useHoverfly: settings.useHoverfly,
   }
 }
 

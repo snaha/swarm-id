@@ -7,6 +7,22 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-11-30 A browser node is an experimental switch, and hoverfly is the one behind it
+
+**Context.** An app reaches Swarm through a Bee node, which most visitors do not run (#306).
+hoverfly is a Swarm light client in wasm, and since 0.3.3 it fetches one chunk and pushes one
+already stamped chunk.
+
+**Decision.** A network setting, off by default, sends the proxy's chunk and single-owner
+chunk traffic through hoverfly. Stamping, partitions, encryption and manifests stay ours. The
+identity UI starts the node and hands it to the proxy, so the library does not depend on it.
+Only hoverfly's `NotFound` counts as absent; a timeout or any other failure does not.
+
+**Why.** Pushing chunks we stamped ourselves keeps one owner for the slot counters. Taking a
+slow read for an absent entry would make more uploads start, but it can resume a partition
+from a stale counter and overwrite chunks. An experiment that refuses an upload is better
+than one that loses data.
+
 ## 2026-11-23 The bus lease has one model, in TLA+
 
 **Context.** `models/bus-lease` held the model twice, in TLA+ and in Quint. The Quint copy
