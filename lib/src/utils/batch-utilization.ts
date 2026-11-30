@@ -922,10 +922,10 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   private leaseStale: boolean = false
 
   /**
-   * Wall-clock ms until which this context may stamp on its lane (pushed by
-   * the coordinator on bind and on every confirmation of the context's
-   * connection). While a multi-chunk upload runs, each `stamp()` re-checks it
-   * locally (no network) and throws once `Date.now()` passes it, so a holder
+   * `performance.now()` ms until which this context may stamp on its lane
+   * (pushed by the coordinator on bind and on every confirmation of the
+   * context's connection). While a multi-chunk upload runs, each `stamp()`
+   * re-checks it locally (no network) and throws once `now()` passes it, so a holder
    * whose connection went unconfirmed stops writing mid-op
    * (Postage-Batch-Partitioning.md §12). `undefined` = not fenced (legacy mode,
    * or between bind and the coordinator's first push).
@@ -934,8 +934,9 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
 
   /**
    * This device's clock, injectable for tests (#385). The local-lapse fence
-   * compares it against `leaseValidUntil`. Defaults to `Date.now()`, which is
-   * what the coordinator that sets the deadline reads.
+   * compares it against `leaseValidUntil`. Defaults to `performance.now()`,
+   * which is what the coordinator that sets the deadline reads: monotonic, so
+   * a wall clock set back cannot extend the deadline.
    */
   private readonly now: () => number
 
@@ -1158,7 +1159,7 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   }
 
   /**
-   * Record the wall-clock ms until which this context may stamp on its lane.
+   * Record the `performance.now()` ms until which this context may stamp on its lane.
    * The coordinator pushes it on bind and on every confirmation of the
    * context's connection; `undefined` disables the fence. See `leaseValidUntil`.
    */
@@ -1216,7 +1217,7 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     cache: UtilizationStoreDB,
     owner: EthAddress,
     encryptionKey: Uint8Array,
-    now: () => number = () => Date.now(),
+    now: () => number = () => performance.now(),
     options: { scratch?: boolean } = {},
   ): Promise<UtilizationAwareStamper> {
     const scratch = options.scratch === true

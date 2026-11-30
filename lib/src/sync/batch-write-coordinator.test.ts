@@ -43,7 +43,11 @@ vi.mock("./lane-state", () => ({
 // where the runtime has Web Locks, one context's upload in flight would
 // otherwise hold up another's on a different lane.
 vi.mock("../utils/batch-write-lock", () => ({
-  withBatchWriteLock: <T>(_batchId: string, op: () => Promise<T>) => op(),
+  withBatchWriteLock: <T>(
+    _batchId: string,
+    _signal: unknown,
+    op: () => Promise<T>,
+  ) => op(),
 }))
 
 import {
@@ -68,6 +72,7 @@ const ACCOUNT_ID = "aa".repeat(20)
 const PARTITION_COUNT = 2
 const HOME = 0
 const OTHER = 1
+const WALL_CLOCK_STEP_MS = 60_000
 
 /** A controllable stand-in for the bound stamper, recording call order. */
 function makeStamper(calls: string[]) {
@@ -615,7 +620,22 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     a.liveness.confirm()
 
     expect(a.stamper.setLeaseValidUntil).toHaveBeenCalledWith(
-      Date.now() + LEASE_STOP_MS,
+      performance.now() + LEASE_STOP_MS,
+    )
+  })
+
+  // The stamper compares the deadline with its own monotonic clock: a wall
+  // clock set back must not let it stamp past the hold.
+  it("does not move the stamper's deadline with the wall clock", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    a.stamper.setLeaseValidUntil.mockClear()
+
+    vi.setSystemTime(Date.now() - WALL_CLOCK_STEP_MS)
+    a.liveness.confirm()
+
+    expect(a.stamper.setLeaseValidUntil).toHaveBeenCalledWith(
+      performance.now() + LEASE_STOP_MS,
     )
   })
 
@@ -668,6 +688,46 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     a.liveness.confirm(LEASE_STOP_MS)
     expect(await write).toBe("y")
     expect(stamped).toBe(true)
+  })
+
+  // The write lock is held for as long as the op runs: a stamp that waits
+  // forever keeps every other writer of the batch in this browser waiting.
+  it("lets go of a stamp held back for a confirmation when it is torn down", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+
+    const write = a.coordinator.withWrite(async (target) => {
+      a.liveness.confirmedAgo = LEASE_STOP_MS
+      if (target.mode === "stamper") await target.ready?.()
+      return "y"
+    })
+    const failure = expect(write).rejects.toThrow()
+    await advance(1000)
+
+    a.coordinator.teardown()
+    await advance(0)
+    await failure
+  })
+
+  it("lets go of a stamp held back for a confirmation when the write is aborted", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+
+    const abort = new AbortController()
+    const write = a.coordinator.withWrite(
+      async (target) => {
+        a.liveness.confirmedAgo = LEASE_STOP_MS
+        if (target.mode === "stamper") await target.ready?.()
+        return "y"
+      },
+      { signal: abort.signal },
+    )
+    const failure = expect(write).rejects.toThrow(/abort/i)
+    await advance(1000)
+
+    abort.abort()
+    await advance(0)
+    await failure
   })
 
   it("acknowledges an upload that ended with the confirmation overdue, once it arrives", async () => {
@@ -738,6 +798,24 @@ describe("BatchWriteCoordinator — teardown", () => {
 
     await failure
     expect(a.stamper.bindPartition).not.toHaveBeenCalled()
+  })
+
+  it("stops an aborted write that was waiting for a lane", async () => {
+    const a = makeContext("a")
+    a.liveness.absentFor = 0
+    const abort = new AbortController()
+    let ran = false
+    const write = a.coordinator.withWrite(async () => (ran = true), {
+      signal: abort.signal,
+    })
+    const failure = expect(write).rejects.toThrow(/abort/i)
+    await advance(500)
+
+    abort.abort()
+    await advance(0)
+
+    await failure
+    expect(ran).toBe(false)
   })
 
   it("can open the same lanes again in a new coordinator", async () => {

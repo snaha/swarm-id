@@ -134,7 +134,10 @@ export interface WithWriteOptions {
   workerCount?: number
   /** Override the mode default: persistent → "block", oneshot → "skip". */
   wait?: "block" | "skip"
-  /** A write aborted while it waited stops there. */
+  /**
+   * A write aborted while it waited (for a lane, the write lock or a
+   * confirmation) stops there. A lane being taken for it is still taken.
+   */
   signal?: AbortSignal
 }
 
@@ -181,6 +184,22 @@ export function deviceHomePartition(
   return n % partitionCount
 }
 
+/**
+ * `work`, or a rejection as soon as `signal` aborts. `work` goes on: it may be
+ * shared with other callers.
+ */
+function orAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work
+  if (signal.aborted) return Promise.reject(abortedError(signal))
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortedError(signal))
+    signal.addEventListener("abort", onAbort, { once: true })
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort))
+  })
+}
+
 /** A write found its lane gone once it had the lock: ask again. */
 const LANE_GONE = Symbol("lane-gone")
 
@@ -212,6 +231,8 @@ export class BatchWriteCoordinator {
   /** Set by `teardown()`. A disposed coordinator never takes a lane again: an
    *  in-flight `withWrite` can outlive a disconnect or sign-out. */
   private disposed: boolean = false
+  /** Ends every wait for a confirmation: teardown, an abort, a lost lane. */
+  private confirmWaiters = new Set<() => void>()
 
   constructor(deps: BatchWriteCoordinatorDeps) {
     this.deps = deps
@@ -262,8 +283,8 @@ export class BatchWriteCoordinator {
       if (opts?.signal?.aborted) throw abortedError(opts.signal)
       // Outside the lock: waiting for a lane can take seconds, and the lock is
       // shared with every other context of this browser.
-      await this.ensureLane(wait)
-      const outcome = await this.lockAndFlush(async () => {
+      await orAbort(this.ensureLane(wait), opts?.signal)
+      const outcome = await this.lockAndFlush(opts?.signal, async () => {
         if (opts?.signal?.aborted) throw abortedError(opts.signal)
         if (!this.mayWrite()) return LANE_GONE
         // Counted with no await since the check above: from here a claim is
@@ -310,12 +331,7 @@ export class BatchWriteCoordinator {
   private async commit(hold: number): Promise<void> {
     if (this.deps.partitionCount <= 1) return
     const stillHeld = () => this.hold === hold && this.mayWrite()
-    const confirmed = () =>
-      withTimeout(
-        this.confirmedAgain(),
-        LANE_ACQUIRE_TIMEOUT_MS,
-        "The connection to the account's other devices was not confirmed",
-      )
+    const confirmed = () => this.confirmed()
     if (this.hold !== hold) throw new PartitionLeaseLostError()
     await confirmed()
     const partition = this.held
@@ -373,6 +389,7 @@ export class BatchWriteCoordinator {
     this.dropHeld()
     this.readOnly = false
     this.wakeClaim?.()
+    this.wakeConfirmWaiters()
     this.emitLeaseChange()
   }
 
@@ -406,6 +423,7 @@ export class BatchWriteCoordinator {
             )
             this.dropHeld()
             this.emitLeaseChange()
+            this.wakeConfirmWaiters()
           }
           this.wakeClaim?.()
         },
@@ -462,8 +480,10 @@ export class BatchWriteCoordinator {
   private syncStampDeadline(): void {
     const lanes = this.deps.lanes
     if (this.held === undefined || !lanes) return
+    // Monotonic, as the stamper's own clock is: a wall clock set back would
+    // otherwise let it stamp past the hold.
     this.deps.stamper.setLeaseValidUntil(
-      Date.now() - lanes.confirmedAgoMs() + LEASE_STOP_MS,
+      performance.now() - lanes.confirmedAgoMs() + LEASE_STOP_MS,
     )
   }
 
@@ -492,23 +512,43 @@ export class BatchWriteCoordinator {
   /**
    * The held lane's confirmation is overdue (a busy tab answers the server
    * late): wait for the next one. It keeps the lane, or the connection turns
-   * out to be a new one and the lane is gone.
+   * out to be a new one and the lane is gone. Ends early on teardown, on a
+   * lost lane and on `signal`, so a caller must check what it may do after.
    */
-  private async confirmedAgain(): Promise<void> {
+  private async confirmedAgain(signal?: AbortSignal): Promise<void> {
     const lanes = this.deps.lanes
     while (
       lanes &&
       !this.disposed &&
+      !signal?.aborted &&
       this.held !== undefined &&
       this.lanes.get(this.held)?.suspended
     ) {
       await new Promise<void>((resolve) => {
-        const stop = lanes.onConfirmed(() => {
+        const done = () => {
           stop()
+          this.confirmWaiters.delete(done)
+          signal?.removeEventListener("abort", done)
           resolve()
-        })
+        }
+        const stop = lanes.onConfirmed(done)
+        this.confirmWaiters.add(done)
+        signal?.addEventListener("abort", done)
       })
     }
+  }
+
+  /** `confirmedAgain`, bounded: a confirmation that never comes fails. */
+  private confirmed(signal?: AbortSignal): Promise<void> {
+    return withTimeout(
+      this.confirmedAgain(signal),
+      LANE_ACQUIRE_TIMEOUT_MS,
+      "The connection to the account's other devices was not confirmed",
+    )
+  }
+
+  private wakeConfirmWaiters(): void {
+    for (const wake of [...this.confirmWaiters]) wake()
   }
 
   /** Take a lane, read its published counter and bind it on the stamper. */
@@ -663,17 +703,26 @@ export class BatchWriteCoordinator {
       workerPool,
       // A stamp that is due while the confirmation is overdue waits for it:
       // the stamper would refuse, and the upload fail, with the lane kept.
+      // It runs under the write lock, so the wait is bounded and ends on
+      // teardown and abort.
       ready: async () => {
-        if (this.held !== undefined && this.lanes.get(this.held)?.suspended) {
-          await this.confirmedAgain()
+        if (this.held === undefined || !this.lanes.get(this.held)?.suspended) {
+          return
         }
+        const { signal } = opts ?? {}
+        await this.confirmed(signal)
+        if (signal?.aborted) throw abortedError(signal)
+        if (!this.mayWrite()) throw new PartitionLeaseLostError()
       },
     }
   }
 
   /** Take the cross-tab Web Lock, run `op`, then flush stamper state. */
-  private async lockAndFlush<T>(op: () => Promise<T>): Promise<T> {
-    return withBatchWriteLock(this.deps.batchId, async () => {
+  private async lockAndFlush<T>(
+    signal: AbortSignal | undefined,
+    op: () => Promise<T>,
+  ): Promise<T> {
+    return withBatchWriteLock(this.deps.batchId, signal, async () => {
       try {
         return await op()
       } finally {

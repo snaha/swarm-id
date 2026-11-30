@@ -759,7 +759,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
     // A holder whose connection went unconfirmed must stop writing when its
     // OWN clock passes the deadline — otherwise a mid-op chunk lands in a
     // slot someone else legitimately took over. Local, no-network fence:
-    // `stamp()` throws once `Date.now()` reaches `leaseValidUntil`.
+    // `stamp()` throws once `performance.now()` reaches `leaseValidUntil`.
     const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
@@ -774,7 +774,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
       localCounter: new Uint32Array(NUM_BUCKETS),
     })
 
-    stamper.setLeaseValidUntil(Date.now())
+    stamper.setLeaseValidUntil(performance.now())
 
     expect(() => stamper.stamp(makeAddressInBucket(0xa1, 0))).toThrow(
       PartitionLeaseLostError,
@@ -798,7 +798,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
       localCounter: new Uint32Array(NUM_BUCKETS),
     })
 
-    stamper.setLeaseValidUntil(Date.now() + 30_000)
+    stamper.setLeaseValidUntil(performance.now() + 30_000)
 
     expect(() => stamper.stamp(makeAddressInBucket(0xa2, 0))).not.toThrow()
   })
@@ -819,7 +819,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
       partitionCount: PARTITION_COUNT,
       localCounter: new Uint32Array(NUM_BUCKETS),
     })
-    stamper.setLeaseValidUntil(Date.now() - 1) // already lapsed
+    stamper.setLeaseValidUntil(performance.now() - 1) // already lapsed
     expect(() => stamper.stamp(makeAddressInBucket(0xa3, 0))).toThrow(
       PartitionLeaseLostError,
     )
