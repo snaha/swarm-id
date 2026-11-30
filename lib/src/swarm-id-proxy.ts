@@ -2214,7 +2214,9 @@ export class SwarmIdProxy {
   /**
    * Post an upload's progress to the parent, at most once per
    * {@link PROGRESS_INTERVAL_MS}, and a report held back once the interval is
-   * up. Undefined if progress reporting is disabled.
+   * up. Undefined if progress reporting is disabled. The interval is timed on
+   * the monotonic clock: a wall-clock step back would otherwise hold every
+   * report until the upload ends.
    */
   private createProgressReporter(
     event: MessageEvent,
@@ -2228,7 +2230,7 @@ export class SwarmIdProxy {
     const post = (progress: UploadProgress) => {
       clearTimeout(trailing)
       trailing = undefined
-      lastPostedAt = Date.now()
+      lastPostedAt = performance.now()
       heldBack = undefined
       this.postMessage(event, {
         type: "uploadProgress",
@@ -2240,7 +2242,9 @@ export class SwarmIdProxy {
     return {
       report: (progress) => {
         const elapsed =
-          lastPostedAt === undefined ? Infinity : Date.now() - lastPostedAt
+          lastPostedAt === undefined
+            ? Infinity
+            : performance.now() - lastPostedAt
         if (elapsed >= PROGRESS_INTERVAL_MS) {
           post(progress)
           return

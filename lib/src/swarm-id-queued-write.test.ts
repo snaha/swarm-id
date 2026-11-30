@@ -265,7 +265,9 @@ describe("a write across the bridge", () => {
      * advances them, so how fast the machine runs the upload changes nothing.
      */
     const fakeTheThrottle = () =>
-      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] })
+      vi.useFakeTimers({
+        toFake: ["Date", "performance", "setTimeout", "clearTimeout"],
+      })
 
     it("is posted once an interval at most, and the last report always", async () => {
       fakeTheThrottle()
@@ -287,6 +289,38 @@ describe("a write across the bridge", () => {
       let release: () => void = () => {}
       const stalled = new Promise<void>((r) => (release = r))
       bridge.gateway.hold = (chunkNumber) => {
+        if (chunkNumber !== STALL_AT_CHUNK) return
+        reachStall()
+        return stalled
+      }
+
+      const upload = bridge.client.uploadData(makeData(CHUNK_SIZE * LEAVES), {
+        onProgress: (p) => progress.push(p),
+      })
+      await stallReached
+      await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS + SETTLE_MS)
+
+      expect(progress.length).toBe(2)
+      expect(progress[1].processed).toBe(STALL_AT_CHUNK - 1)
+      release()
+      await upload
+    })
+
+    it("keeps its interval when the wall clock steps back mid-upload", async () => {
+      fakeTheThrottle()
+      const CLOCK_STEP_BACK_MS = 60 * 60 * 1000
+      /** The first chunk has been reported, the second not yet stored. */
+      const STEP_AT_CHUNK = 2
+      const progress: Array<{ total: number; processed: number }> = []
+      let reachStall: () => void = () => {}
+      const stallReached = new Promise<void>((r) => (reachStall = r))
+      let release: () => void = () => {}
+      const stalled = new Promise<void>((r) => (release = r))
+      bridge.gateway.hold = (chunkNumber) => {
+        if (chunkNumber === STEP_AT_CHUNK) {
+          vi.setSystemTime(Date.now() - CLOCK_STEP_BACK_MS)
+          return
+        }
         if (chunkNumber !== STALL_AT_CHUNK) return
         reachStall()
         return stalled
