@@ -1603,6 +1603,33 @@ describe("the wait for a streaming upload", () => {
     })
   })
 
+  it("rejects with the error a piece's send throws, not as an unreadable source, and stops the proxy", async () => {
+    const UNCLONEABLE = new DOMException(
+      "The piece could not be cloned",
+      "DataCloneError",
+    )
+    postMessage.mockImplementation((message: { type: string }) => {
+      if (message.type === "uploadSourcePiece") throw UNCLONEABLE
+    })
+    const cancel = vi.fn()
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => controller.enqueue(makeData(8)),
+        cancel,
+      },
+      { highWaterMark: 0 },
+    )
+    const upload = client.uploadData(stream, undefined, { timeout: SHORT_MS })
+    const requestId = requestIdOf()
+
+    deliver({ type: "uploadSourcePull", requestId })
+
+    await expect(upload).rejects.toBe(UNCLONEABLE)
+    expect(posted().at(-1)).toEqual({ type: "abortRequest", requestId })
+    expect(cancel).toHaveBeenCalledWith(UNCLONEABLE)
+    expect((client as unknown as ClientInternals).pendingRequests.size).toBe(0)
+  })
+
   it("rejects with timeout after the proxy goes silent, stops it, and cancels the source", async () => {
     const cancel = vi.fn()
     const stream = new ReadableStream<Uint8Array>(

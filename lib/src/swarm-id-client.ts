@@ -947,21 +947,19 @@ export class SwarmIdClient {
     const source = pending?.sources[index ?? 0]
     if (!pending || !source) return
     const isStillWaiting = () => this.pendingRequests.get(requestId) === pending
+    const fail = (error: Error) => {
+      this.pendingRequests.delete(requestId)
+      pending.reject(error)
+      this.sendAbort(requestId)
+    }
     pending.readingSource = true
     pending.readSource()
+    let data: Uint8Array<ArrayBuffer> | undefined
     try {
-      const data = await source.next()
-      if (!isStillWaiting()) return
-      this.sendMessage(
-        { type: "uploadSourcePiece", requestId, index, data },
-        data ? [data.buffer] : undefined,
-      )
-      pending.readingSource = false
-      pending.rearm()
+      data = await source.next()
     } catch (error) {
       if (!isStillWaiting()) return
-      this.pendingRequests.delete(requestId)
-      pending.reject(
+      fail(
         error instanceof SwarmIdError
           ? error
           : new SwarmIdError(
@@ -970,8 +968,25 @@ export class SwarmIdClient {
               { cause: error },
             ),
       )
-      this.sendAbort(requestId)
+      return
     }
+    if (!isStillWaiting()) return
+    try {
+      this.sendMessage(
+        { type: "uploadSourcePiece", requestId, index, data },
+        data ? [data.buffer] : undefined,
+      )
+    } catch (error) {
+      // The piece was read; it is the bridge that failed, so say that.
+      fail(
+        error instanceof Error
+          ? error
+          : new SwarmIdError("internal", String(error), { cause: error }),
+      )
+      return
+    }
+    pending.readingSource = false
+    pending.rearm()
   }
 
   /** The bytes for the wire, and the source when they are to be pulled. */
