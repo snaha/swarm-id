@@ -31,7 +31,9 @@ way).
   serves only deferred uploads and never answers a direct one.
 
 **Fix.** For the first, pass a longer timeout in the call's `requestOptions` — the third argument
-of `uploadData`, the fourth of `uploadFile`:
+of `uploadData`, the fourth of `uploadFile`. For a `Uint8Array` it bounds the whole upload, so the
+10 minutes below are all the upload gets; for a `File`, `Blob` or stream it is how long the
+identity iframe may stay silent, and the upload itself may take longer:
 
 ```typescript
 await client.uploadData(data, {}, { timeout: 600_000 })
