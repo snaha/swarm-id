@@ -58,7 +58,7 @@ export interface SignalingTransportOptions {
 
 /**
  * The server asks every two seconds and drops a member that has not answered
- * five times running. A socket that has delivered nothing for this long is
+ * four times running. A socket that has delivered nothing for this long is
  * one the server no longer has, whether or not its close arrived.
  */
 const SERVER_SILENCE_LIMIT_MS = 12_000

@@ -39,7 +39,10 @@ export const LEASE_STOP_MS = 6000
 /**
  * How long everyone else must have been absent before a lane is taken without
  * their answer (`Wait`). The model needs `Wait >= TStop`; the margin covers
- * two clocks that do not tick at quite the same rate.
+ * two clocks that do not tick at quite the same rate, and is all the time a
+ * pointer entry stamped just before `LEASE_STOP_MS` has to land in. Nothing
+ * enforces the second (`docs/decisions.md`, 2026-11-18, "An upload is
+ * acknowledged under the hold it began with").
  */
 export const LEASE_WAIT_MS = 8000
 

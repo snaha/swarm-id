@@ -28,12 +28,9 @@ Two distinct problems hid in "synchronized back":
   between SwarmID tabs, dApp proxy iframes, and devices. Swarm feed sync covers synced
   accounts, but **local (non-synced) accounts need a channel too**, so Swarm cannot be the only
   transport.
-- **P2 — batch-utilization coordination.** Uploads consume stamp slots; the partition-lease
-  protocol coordinates writers that cannot talk to each other, so its timeouts are
-  conservative (~10 s for a late device to acquire a partition). Treating every Safari dApp
-  partition as a separate device would multiply that contention. Live contexts deserved a fast
-  path. (Since then the bus has become the only path: who holds a partition is agreed on it
-  and stored nowhere — Message kinds, Coordination.)
+- **P2 — batch-utilization coordination.** Uploads consume stamp slots, and the contexts
+  writing one batch have to agree who writes which partition. The bus is where they agree:
+  who holds a partition is decided on it and stored nowhere (Message kinds, Coordination).
 
 Constraint carried through the whole design: Swarm's upcoming pub-sub
 ([SWIP-60](https://github.com/ethersphere/SWIPs/pull/104)) must be able to plug in later

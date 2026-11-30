@@ -162,9 +162,14 @@ publish and after it. The publish asks once more just before it writes the point
 
 **Why.** The pointer entry is the one write the next holder acts on. An entry written
 after the lane went can land after the next holder read the lane, which then resumes below
-an acknowledged upload. The window that remains is the pointer upload itself, inside the
-two seconds between `LEASE_STOP_MS` and `LEASE_WAIT_MS`, and an upload caught in it is
-reported failed.
+an acknowledged upload. The window that remains is the pointer upload itself, and it is
+open: the entry's stamp is refused past `LEASE_STOP_MS`, two seconds before anyone may take
+the lane at `LEASE_WAIT_MS`, but nothing bounds the request that carries it. One that reaches
+Bee later than that can land after the next holder read the lane; both then write entry
+S+1, at one address and one reserved slot, and if the old holder's lands last the new
+holder's acknowledged reservation is lost. A deadline on the request would not close it,
+since an aborted request may already have reached Bee. The same two seconds are the margin
+for two clocks that do not tick at quite the same rate.
 
 ## 2026-11-18 A lane message counts its sender as present, on every path
 

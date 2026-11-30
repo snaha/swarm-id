@@ -888,8 +888,9 @@ export type UploadMode = z.infer<typeof UploadModeSchema>
  *   refreshes the record from the chain (#765).
  * - `no-account-bus` — the drive is shared between the account's devices, and
  *   this session cannot reach them: the identity site was built with no
- *   signaling server, or the connection to it is down. Who writes where is
- *   agreed over that connection, so without it nothing is written.
+ *   signaling server. Who writes where is agreed over that connection, so
+ *   without it nothing is written. A server that cannot be reached is not
+ *   reported here in advance: the upload itself fails with this reason.
  */
 export const UploadUnavailableReasonSchema = z.enum([
   "no-stamp",

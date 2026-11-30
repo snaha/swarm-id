@@ -21,11 +21,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.test.ts",
-    "src/bridge-test-utils.ts",
-    "src/utils/fake-web-locks.ts"
-  ]
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*-test-utils.ts"]
 }

@@ -912,6 +912,9 @@ export async function writePartitionState(opts: {
     uploadChunk(target, refPicked.data, { deferred: false }),
   ])
   await opts.beforePointer?.()
+  // The entry's stamp is fenced at the hold's deadline; the request carrying
+  // it is not. One that lands after the next holder read the lane is an open
+  // risk (`docs/decisions.md`, 2026-11-18).
   await writeStatePointer({
     bee,
     stamper,

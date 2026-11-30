@@ -891,8 +891,7 @@ export class SwarmIdProxy {
 
   /** Tear one drive's write path down and forget it. */
   private teardownDrive(drive: DriveWritePath): void {
-    // Scheduled answers describe a lease we are about to drop anyway, and
-    // buffered lane deltas a lane we will not bind.
+    // Buffered lane deltas describe a lane we will not bind.
     this.dropBufferedLanes(drive.batchId)
     drive.teardown()
     this.drives.delete(drive.batchId)
@@ -2084,10 +2083,9 @@ export class SwarmIdProxy {
     // is no stamper is dropped, so one a peer broadcast after `create` read
     // the stored counters would end up in neither.
     // The callbacks below outlive this narrowing, and the batch they name has
-    // to be the one the coordinator serves, on both counts: its lease cache is
-    // keyed on it, so a snapshot filed under a batch we have since moved off
-    // hints at a lane nobody holds (#684), and a lease message naming that
-    // batch answers nobody (#589). `batchId` is the capture from the top.
+    // to be the one the coordinator serves: a lane is (batch, partition), so a
+    // lane message naming a batch we have since moved off answers nobody.
+    // `batchId` is the capture from the top.
     const coordinator = new BatchWriteCoordinator({
       bee: this.nodeBee,
       batchId,
@@ -3573,7 +3571,6 @@ export class SwarmIdProxy {
     this.authenticated = false
     this.authLoading = false
     this.appSecret = undefined
-    // Before dropping `deviceId` — the release announcement is sent as us.
     this.teardownDrives()
     this.deviceId = undefined
     this.cancelScheduledPublish()
@@ -3640,9 +3637,9 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Refuse a drive here, before its write coordinator: its first stamped
-   * write is the lease claim, and a refused claim reads as partition
-   * contention (#745).
+   * Refuse a drive here, before its write coordinator: the coordinator would
+   * first wait for a lane, and its failure would read as partition contention
+   * rather than as the drive's own problem (#745).
    */
   private refuseDrive(drive: DriveWritePath): void {
     const refusal = this.refusalOf(drive)
