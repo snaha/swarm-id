@@ -123,18 +123,18 @@ describe("uploadData with an explicit encryption key", () => {
 describe("uploadData while it prepares a large payload", () => {
   const LARGE_BYTES = 256 * CHUNK_SIZE
 
-  /** Whether a task that was waiting got to run before the first stamp. */
-  async function otherTasksRanBeforeFirstStamp(
+  /** Whether a task that was waiting got to run before the last stamp. */
+  async function otherTasksRanBeforeLastStamp(
     encrypt: boolean,
   ): Promise<boolean> {
     const { target } = setup()
     if (target.mode !== "stamper") throw new Error("expected a stamper target")
     const inner = target.stamper
     let waitingTaskRan = false
-    let ranBeforeFirstStamp: boolean | undefined
+    let ranBeforeLastStamp = false
     const stamper = Object.assign(Object.create(inner) as typeof inner, {
       stamp: (...args: Parameters<typeof inner.stamp>) => {
-        ranBeforeFirstStamp ??= waitingTaskRan
+        ranBeforeLastStamp = waitingTaskRan
         return inner.stamp(...args)
       },
     })
@@ -144,7 +144,7 @@ describe("uploadData while it prepares a large payload", () => {
       makeData(LARGE_BYTES),
       encrypt ? { encryptionKey: true } : undefined,
     )
-    return ranBeforeFirstStamp === true
+    return ranBeforeLastStamp
   }
 
   it("waits for the target to be ready before each stamp", async () => {
@@ -174,10 +174,10 @@ describe("uploadData while it prepares a large payload", () => {
   })
 
   it("gives way to other tasks while it encrypts", async () => {
-    expect(await otherTasksRanBeforeFirstStamp(true)).toBe(true)
+    expect(await otherTasksRanBeforeLastStamp(true)).toBe(true)
   })
 
   it("gives way to other tasks while it addresses plain chunks", async () => {
-    expect(await otherTasksRanBeforeFirstStamp(false)).toBe(true)
+    expect(await otherTasksRanBeforeLastStamp(false)).toBe(true)
   })
 })

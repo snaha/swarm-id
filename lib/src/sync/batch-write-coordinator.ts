@@ -35,7 +35,7 @@
  */
 
 import { Bee, BatchId, PrivateKey } from "@ethersphere/bee-js"
-import { Binary } from "cafe-utility"
+import { keccak256 } from "@ethersphere/core-sdk"
 import {
   PartitionLeaseLostError,
   UtilizationAwareStamper,
@@ -176,7 +176,7 @@ export function deviceHomePartition(
   deviceId: string,
   partitionCount: number,
 ): number {
-  const hash = Binary.keccak256(new TextEncoder().encode(deviceId))
+  const hash = keccak256(new TextEncoder().encode(deviceId))
   const n = ((hash[0] << 24) | (hash[1] << 16) | (hash[2] << 8) | hash[3]) >>> 0
   return n % partitionCount
 }

@@ -8,7 +8,8 @@
  */
 
 import { describe, expect, it } from "vitest"
-import { Binary } from "cafe-utility"
+import { Bytes, keccak256 } from "@ethersphere/core-sdk"
+import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import { NUM_BUCKETS } from "../utils/batch-utilization"
 import {
   MAX_DELTA_WIDTH,
@@ -50,10 +51,10 @@ describe("counter-codec — SBU1 golden vector", () => {
 
   it("packs deltas MSB-first with no gaps", () => {
     const encoded = encodeCounters(goldenCounters(), { base: 100, width: 6 })
-    expect(Binary.uint8ArrayToHex(encoded.leaves[0].slice(0, 8))).toBe(
+    expect(uint8ArrayToHex(encoded.leaves[0].slice(0, 8))).toBe(
       "0010831051872092",
     )
-    expect(Binary.uint8ArrayToHex(encoded.leaves[12])).toBe("8218a3")
+    expect(uint8ArrayToHex(encoded.leaves[12])).toBe("8218a3")
   })
 
   it("writes all ones into an exception bucket's field", () => {
@@ -126,19 +127,19 @@ describe("counter-codec — SBU1 §12 root vector", () => {
   function snapshotChunkBucket(n: number): number {
     const index = new Uint8Array(2)
     new DataView(index.buffer).setUint16(0, n, false)
-    const id = Binary.keccak256(
-      Binary.concatBytes(
+    const id = keccak256(
+      Bytes.concat(
         new TextEncoder().encode("swarm-batch-usage"),
         SPEC_BATCH_ID,
         index,
       ),
     )
-    const address = Binary.keccak256(Binary.concatBytes(id, SPEC_OWNER))
+    const address = keccak256(Bytes.concat(id, SPEC_OWNER))
     return (address[0] << 8) | address[1]
   }
 
   it("encodes every leaf to the digest the spec's root commits to", () => {
-    const root = Binary.hexToUint8Array(SPEC_LARGE_ROOT_HEX)
+    const root = hexToUint8Array(SPEC_LARGE_ROOT_HEX)
     const view = new DataView(root.buffer, root.byteOffset, root.byteLength)
     expect(new TextDecoder().decode(root.slice(0, 4))).toBe("SBU1")
     expect(root.slice(4, 36)).toEqual(SPEC_BATCH_ID)
@@ -192,9 +193,9 @@ describe("counter-codec — SBU1 §12 root vector", () => {
     expect(encoded.leaves).toHaveLength(leafCountInRoot)
     for (let i = 0; i < leafCountInRoot; i++) {
       expect(
-        Binary.uint8ArrayToHex(Binary.keccak256(encoded.leaves[i])),
+        uint8ArrayToHex(keccak256(encoded.leaves[i])),
         `leaf ${i} digest`,
-      ).toBe(Binary.uint8ArrayToHex(digests[i]))
+      ).toBe(uint8ArrayToHex(digests[i]))
     }
   })
 })

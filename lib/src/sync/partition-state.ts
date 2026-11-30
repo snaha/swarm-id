@@ -274,9 +274,7 @@ function statePointerEntries(
     const view = new DataView(tail.buffer)
     view.setBigUint64(0, BigInt(seq), false)
     view.setUint8(UINT64_BYTES, salt)
-    return new Identifier(
-      Binary.keccak256(Binary.concatBytes(topic.toUint8Array(), tail)),
-    )
+    return new Identifier(keccak256(Bytes.concat(topic.toUint8Array(), tail)))
   }
   const buckets = new Map<string, number>()
   const bucketOf = (seq: number, salt: number): number => {
@@ -801,7 +799,7 @@ export async function writePartitionState(opts: {
     previous && previousLeaves
       ? allIndices.filter(
           (i) =>
-            !bytesEqual(encoded.leaves[i], previousLeaves[i]) ||
+            !equals(encoded.leaves[i], previousLeaves[i]) ||
             (!bytesAllZero(previous.references[i]) &&
               onPointerPath.has(toBucket(previous.references[i].slice(0, 32)))),
         )

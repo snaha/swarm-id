@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
+
+**Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and
+nothing said when a design was finished, so the issue stayed with the designer. `question` mixed
+design questions with technical ones, `bug`/`enhancement` repeated the org's issue types, and most
+open issues had no label at all ([#1063](https://github.com/snaha/swarm-id/issues/1063)).
+
+**Decision.** The kind of issue is its issue type (Bug, Feature, Task), not a label. Its stage is at
+most one of `needs design`, `needs decision`, `ready for implementation` and `blocked`; no stage
+label means not yet triaged. A design is handed off by swapping `needs design` for
+`ready for implementation`, with the final Figma frames in a comment, and the designer unassigning.
+Checking the built UI against the design is a PR review the designer is requested on. `Design` and
+`question` were renamed in place; `bug`, `enhancement`, `help wanted`, `good first issue`,
+`duplicate`, `invalid` and `wontfix` were deleted. The state before the change, with a restore
+script, is in a comment on #1063.
+
+**Why.** "Ready for implementation" is the moment work changes hands, so it needs a signal of its
+own that anyone can filter on. One stage at a time keeps that filter honest. Types and GitHub's
+close reasons already say what the deleted labels said.
+
 ## 2026-11-23 The bus lease has one model, in TLA+
 
 **Context.** `models/bus-lease` held the model twice, in TLA+ and in Quint. The Quint copy
@@ -34,6 +54,26 @@ Everything else keeps using the channel.
 messages should share: either both work or the context is not confirmed. Lane traffic was
 already sized for contexts with no channel at all, and answers go to the claimant alone,
 so the server's message budget holds.
+
+## 2026-11-23 `immutableFlag` is recorded, never checked
+
+**Context.** Three places decided on a batch's on-chain `immutableFlag`. "Use existing batch"
+refused a batch that has it set ([#862](https://github.com/snaha/swarm-id/issues/862), the
+immutable-import check of #864), on the reasoning that a partition's lock and state chunks overstamp their slots and a
+scratch drive reuses its data slots. Resize refused it, and delete-time dilution skipped it,
+because Bee's handling of a diluted immutable batch was undefined.
+[#1056](https://github.com/snaha/swarm-id/issues/1056) asks for such batches to be usable.
+
+**Decision.** Nothing in Swarm ID decides on `immutableFlag`: import, resize and delete-time
+dilution treat an immutable batch like any other. The flag is still recorded on the stamp, as
+the chain reports it. This reverses the mutable-only rule of #862; Swarm ID's own purchases
+keep passing `false`.
+
+**Why.** The flag's semantics are unclear and it is slated for removal from the contract
+([storage-incentives#317](https://github.com/ethersphere/storage-incentives/issues/317)).
+Whether data is immutable is then the application's choice, not a property of the batch, and
+the contract enforces nothing on it today either. Refusing on it locks out batches a user
+already paid for, on the strength of a property that may stop existing.
 
 ## 2026-11-18 An entry a context knows of is never taken for absent
 
@@ -168,6 +208,48 @@ still holds. Closing it needs the new instance to answer no ping for longer than
 overlap, which stops every write for that long after each deploy. The same holds for one
 account reached through two signaling URLs (a signaling PR's preview and the `main` build
 share an origin and storage, and sit in different rooms).
+
+## 2026-11-18 The live Relay suite runs where a Relay change can show
+
+**Context.** `relay.live.test.ts` quotes Relay's real API and ran as a job of
+`ci.yml` on every PR. Relay changes without a commit of ours, so a bad hour
+there turned every open PR red whatever it touched (#843), and runs that
+started together were answered with HTTP 429 (#1049).
+
+**Decision.** The suite has its own workflow, `live-contracts.yml`. It runs on
+a PR that touches the payment code, the suite's config, the lib's timeout
+helpers or the lockfile, on every push to `main`, nightly, and on demand. Its
+runs share no concurrency group.
+
+**Why.** A red check on a PR should mean the PR broke something. `main` and the
+nightly run still date a change on Relay's side to a day, though a failed
+nightly run notifies only whoever last edited its `cron` line, so it is seen by
+opening the Actions tab. A workflow of its own takes a `paths` filter and a
+schedule without either applying to the rest of CI. The filter alone removes
+almost all the overlap behind the 429s: every one recorded in #1049 came from a
+PR that no longer runs the suite. A shared concurrency group was rejected:
+GitHub holds one pending run per group, so a queued PR run would be dropped for
+a later run on another ref, and the nightly run tests `main`, never that PR's
+head. The 429s that remain are the suite's to handle (#1049).
+
+## 2026-11-18 Every upload builds its Merkle tree as the chunks are sent
+
+**Context.** A plain upload and an encrypted one each had a pipeline of their
+own. Both cut the whole input into chunks first and built the tree a level at
+a time over every reference, so memory grew with the input, and a plain upload
+sent its chunks one after another whatever `concurrency` said.
+
+**Decision.** One pipeline serves both. It reads the input as a sequence of
+pieces, sends each 4096-byte chunk through a window of at most `concurrency`
+sends, and keeps one partial intermediate chunk per tree level, wrapping a
+level the moment it is full. Plain uploads honour `concurrency`; left unset
+they still go one at a time. References are unchanged. (#1041)
+
+**Why.** A chunk's reference follows from its bytes, so the tree never has to
+wait for the node, and what an upload holds is then bounded by the window
+rather than by the input. That bound is what lets an input larger than memory
+be uploaded at all, and waiting for a free slot in the window is the
+backpressure such an input needs.
 
 ## 2026-11-18 Previews use production's signaling server; a PR that changes the server gets a Render instance
 

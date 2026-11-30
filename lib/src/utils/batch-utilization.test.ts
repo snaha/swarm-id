@@ -28,6 +28,7 @@ import {
   serializeUint32Array,
 } from "./batch-utilization"
 import { EthAddress, PrivateKey } from "@ethersphere/bee-js"
+import { uint8ArrayToHex } from "./hex"
 import type {
   BatchMetadata,
   ChunkCacheEntry,

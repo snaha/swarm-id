@@ -30,9 +30,9 @@ import {
   makeEncryptedContentAddressedChunk,
   type ContentAddressedChunk,
 } from "../chunk"
-import { stamp as stampAtSlot, Bytes, equals } from "@ethersphere/core-sdk"
+import { stamp as stampAtSlot, Bytes } from "@ethersphere/core-sdk"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
-import { uint8ArrayToHex, webBytes } from "./hex"
+import { uint8ArrayToHex, webBytes, hexToUint8Array } from "./hex"
 
 // ============================================================================
 // Errors

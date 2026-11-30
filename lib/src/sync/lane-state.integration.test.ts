@@ -9,7 +9,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
-import { Binary } from "cafe-utility"
+import { Bytes } from "@ethersphere/core-sdk"
+import { uint8ArrayToHex } from "../utils/hex"
 
 import { LaneState } from "./lane-state"
 import * as partitionState from "./partition-state"
@@ -333,7 +334,7 @@ describe("readPartitionState / writePartitionState round-trip", () => {
     // resolves to nothing (evicted/corrupt). A pointer EXISTS, so the partition
     // has a real resume point we failed to learn — readPartitionState must NOT
     // zero-seed (that would re-issue every used slot); it reports readFailed.
-    const danglingRef = Binary.uint8ArrayToHex(new Uint8Array(64).fill(0x99))
+    const danglingRef = uint8ArrayToHex(new Uint8Array(64).fill(0x99))
     await partitionState.writeStatePointer({
       bee: bee,
       stamper: createMockStamper(),
@@ -415,7 +416,7 @@ describe("readPartitionState / writePartitionState round-trip", () => {
   it("finds the newest of many published states, with or without a starting point", async () => {
     const LATEST = 70
     const referenceOf = (seq: number): string =>
-      Binary.uint8ArrayToHex(new Uint8Array(64).fill(seq))
+      uint8ArrayToHex(new Uint8Array(64).fill(seq))
     const stamper = createMockStamper()
     for (let seq = 1; seq <= LATEST; seq++) {
       await partitionState.writeStatePointer({
@@ -619,9 +620,7 @@ describe("LaneState — a holder's resume and publish", () => {
 
   it("does not resume a lane whose published state cannot be read", async () => {
     // Partition 0's state pointer names an unreadable reference.
-    await seedStatePointer(
-      Binary.uint8ArrayToHex(new Uint8Array(64).fill(0x99)),
-    )
+    await seedStatePointer(uint8ArrayToHex(new Uint8Array(64).fill(0x99)))
 
     expect(await makeLaneState().resume()).toBeUndefined()
   })
@@ -948,7 +947,7 @@ describe("readPartitionState — a state that cannot be read", () => {
       target,
       new Uint8Array(32).fill(7),
     )
-    await seedStatePointer(Binary.uint8ArrayToHex(malformedRef))
+    await seedStatePointer(uint8ArrayToHex(malformedRef))
 
     const result = await partitionState.readPartitionState({
       bee: bee,
@@ -980,13 +979,13 @@ describe("readPartitionState — a state that cannot be read", () => {
       new Uint8Array(100).fill(1),
     )
     const WIDTH_ONE_HEADER = new Uint8Array([1, 0, 0, 0, 0, 0, 0])
-    const referenceChunk = Binary.concatBytes(
+    const referenceChunk = Bytes.concat(
       WIDTH_ONE_HEADER,
       shortLeafRef,
       shortLeafRef,
     )
     const referenceChunkRef = await uploadEncryptedBlob(target, referenceChunk)
-    await seedStatePointer(Binary.uint8ArrayToHex(referenceChunkRef))
+    await seedStatePointer(uint8ArrayToHex(referenceChunkRef))
 
     const result = await partitionState.readPartitionState({
       bee: bee,
@@ -1245,8 +1244,8 @@ describe("writePartitionState — incremental", () => {
     // incremental guarantee — only the changed leaves hit the network.
     for (let i = 0; i < LEAFY_LEAVES; i++) {
       const retained =
-        Binary.uint8ArrayToHex(second.references[i]) ===
-        Binary.uint8ArrayToHex(first.references[i])
+        uint8ArrayToHex(second.references[i]) ===
+        uint8ArrayToHex(first.references[i])
       expect(retained, `leaf ${i} retained?`).toBe(!changed.has(i))
     }
 
