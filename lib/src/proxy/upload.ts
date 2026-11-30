@@ -960,12 +960,10 @@ export async function uploadSOC(
     // Subsidised gateway mode - no stamp needed
     const url = `${normalizeUrl(target.gatewayUrl)}/soc/${owner.toHex()}/${identifier.toHex()}?sig=${signature.toHex()}`
 
+    // Direct unless the caller asks otherwise, as in stamper mode below.
     const headers: Record<string, string> = {
       "content-type": "application/octet-stream",
-    }
-
-    if (options?.deferred !== undefined) {
-      headers["swarm-deferred-upload"] = options.deferred.toString()
+      "swarm-deferred-upload": (options?.deferred ?? false).toString(),
     }
 
     const response = await fetch(url, {

@@ -89,6 +89,13 @@ describe("subsidised uploads omit swarm-pin", () => {
       sentHeaders(fetchMock).filter((name) => name === "swarm-deferred-upload"),
     ).toHaveLength(3)
   })
+
+  it("send a SOC direct when the caller does not say", async () => {
+    const fetchMock = stubFetch()
+    await uploadSOC(TARGET, signer, identifier, new Uint8Array(16))
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({ "swarm-deferred-upload": "false" })
+  })
 })
 
 describe("stamper uploads keep swarm-pin", () => {
