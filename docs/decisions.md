@@ -27,6 +27,43 @@ script, is in a comment on #1063.
 own that anyone can filter on. One stage at a time keeps that filter honest. Types and GitHub's
 close reasons already say what the deleted labels said.
 
+## 2026-11-23 A stamped SOC upload says it is direct
+
+**Context.** Every stamped SOC upload carried a `Swarm-Tag`: `uploadSOC`
+created one when the caller passed none. Up to Bee 2.8.0 `/soc` ignored the
+tag and pushed directly. From 2.8.1 a tag alone makes the upload deferred
+(bee#5461), and a deferred write to an address the node already holds is
+answered 201 and never leaves it: Bee's upload store does not replace a chunk,
+only its reserve does. Measured on 2.8.3 (#1016): after a deferred overwrite
+all four nodes of the local cluster still served the first version; after a
+direct one all four served the second within two seconds. It showed first in
+the partition lease's writes, which passed no `deferred`.
+
+**Decision.** A stamper-mode SOC upload always sends `Swarm-Deferred-Upload`,
+`false` unless the caller passes `deferred: true`. It makes a tag only for a
+deferred upload with none from the caller; a caller's tag is still sent. The
+subsidised path is unchanged.
+
+**Why.** A SOC is the one chunk that is written again at its address, and only
+a direct push replaces it. The case that matters is a dApp's SOC writer
+(`makeSOCWriter`): the proxy forwards the dApp's `deferred`, which is usually
+unset, so each rewrite after the first was silently lost to every reader. The
+feed updaters rewrite addresses too and now rely on this default rather than
+passing `false` themselves. Stating the mode keeps the behaviour independent
+of what a Bee version infers from the other headers. The tag is what makes Bee
+defer, and a direct single chunk has no progress to track, so making one per
+write cost a `POST /tags` for nothing. The caller's `true` is still passed
+through, as for data and chunks (2026-09-21).
+
+**Not covered.** A node that holds no reserve copy and read the SOC with
+caching on keeps serving that version until its cache evicts it. A read with
+`Swarm-Cache: false` avoids it, but Bee's CORS policy does not allow that
+header, so a browser cannot send it. Dev mode was not run: the docs say a
+dev-mode node serves only deferred uploads, and SOC writes generally pass no
+`deferred`, so against such a node they would wait out their timeout as any
+direct upload does. Before 2.8.1 `/soc` was always direct, so this restores
+that behaviour rather than introducing it.
+
 ## 2026-11-23 `immutableFlag` is recorded, never checked
 
 **Context.** Three places decided on a batch's on-chain `immutableFlag`. "Use existing batch"
