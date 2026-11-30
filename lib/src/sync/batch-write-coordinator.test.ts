@@ -281,6 +281,16 @@ type Internals = {
   acquire: () => Promise<void>
   acquireWithSlotWait: () => Promise<void>
   pauseLeaseBackgroundWork: () => void
+  sleepUntilWoken: (
+    state: {
+      wake?: () => void
+      maybeFree: boolean
+      rescansLeft: number
+      rescanWindowUsed: boolean
+    },
+    ms: number,
+    signal: AbortSignal | undefined,
+  ) => Promise<void>
   slotWait:
     | {
         wake?: () => void
@@ -434,6 +444,74 @@ describe("BatchWriteCoordinator.withWrite — aborted while queued", () => {
     await expect(write).rejects.toMatchObject({ code: "aborted" })
     expect(stamper.bindPartition).toHaveBeenCalledTimes(1)
     expect(op).not.toHaveBeenCalled()
+  })
+
+  it("stops at once when the abort lands during a scan that finds every slot held", async () => {
+    vi.useFakeTimers()
+    try {
+      const lease = makeLease()
+      let finishScan: () => void = () => {}
+      lease.acquire.mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => (finishScan = resolve))
+        return { partition: undefined, partitionCount: 4, isReadOnly: true }
+      })
+      leaseController.lease = lease
+      const onSlotWait = vi.fn()
+      const coordinator = new BatchWriteCoordinator(
+        makeDeps({
+          stamper: makeStamper(
+            [],
+          ) as unknown as BatchWriteCoordinatorDeps["stamper"],
+          mode: "oneshot",
+          onSlotWait,
+        }),
+      )
+      const controller = new AbortController()
+      const op = vi.fn(async () => "ok")
+      const outcome = vi.fn()
+      coordinator
+        .withWrite(op, { wait: "block", signal: controller.signal })
+        .then(outcome, outcome)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(lease.acquire).toHaveBeenCalledTimes(1)
+
+      controller.abort()
+      finishScan()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(outcome).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "aborted" }),
+      )
+      expect(onSlotWait).not.toHaveBeenCalled()
+      expect(lease.acquire).toHaveBeenCalledTimes(1)
+      expect(op).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("does not sleep out the poll interval on a signal that is already aborted", async () => {
+    vi.useFakeTimers()
+    try {
+      const coordinator = new BatchWriteCoordinator(
+        makeDeps({ mode: "oneshot" }),
+      )
+      const state = {
+        maybeFree: false,
+        rescansLeft: 0,
+        rescanWindowUsed: false,
+      }
+      const woke = vi.fn()
+      ;(coordinator as unknown as Internals)
+        .sleepUntilWoken(state, LEASE_REFRESH_MS, AbortSignal.abort())
+        .then(woke)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(woke).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

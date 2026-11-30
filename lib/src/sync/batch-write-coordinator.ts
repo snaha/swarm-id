@@ -720,7 +720,8 @@ export class BatchWriteCoordinator {
    * read-only (every partition held by a live foreign holder), poll every
    * `LEASE_REFRESH_MS` up to `SLOT_WAIT_TIMEOUT_MS`. `signal` wakes the poll's
    * sleep and ends the wait with `aborted` before the next acquire, never
-   * during one: a claim is not left half-written.
+   * during one: a claim is not left half-written. An abort landing during an
+   * acquire that claims nothing ends the wait as soon as it returns.
    */
   private async acquireWithSlotWait(signal?: AbortSignal): Promise<void> {
     const deadline = Date.now() + SLOT_WAIT_TIMEOUT_MS
@@ -762,6 +763,9 @@ export class BatchWriteCoordinator {
       // slot we'd never be able to use.
       if (this.disposed) return
       if (!this.readOnly) return
+      // Aborted during that scan: it claimed nothing, so stop here rather than
+      // ask holders to yield and sleep for a write nobody is waiting on.
+      if (signal?.aborted) throw abortedError(signal)
       const scanPredatesAnnouncement = state.maybeFree
       state.maybeFree = false
       // Headroom is the step that comes next, not always a full poll: an
@@ -804,12 +808,16 @@ export class BatchWriteCoordinator {
     }
   }
 
-  /** Sleep `ms`, or until a peer's announcement or `signal`'s abort wakes it. */
+  /**
+   * Sleep `ms`, or until a peer's announcement or `signal`'s abort wakes it.
+   * An already-aborted signal never fires `abort`, so it resolves at once.
+   */
   private sleepUntilWoken(
     state: SlotWaitState,
     ms: number,
     signal: AbortSignal | undefined,
   ): Promise<void> {
+    if (signal?.aborted) return Promise.resolve()
     return new Promise<void>((resolve) => {
       const wake = () => {
         clearTimeout(timer)
