@@ -895,6 +895,7 @@ const result = await client.uploadFile(data, 'document.pdf')
 
 // From a stream, read as it arrives
 const response = await fetch(url)
+if (!response.body) throw new Error(`No body in the response from ${url}`)
 const result = await client.uploadFile(response.body, 'video.mp4')
 ```
 
