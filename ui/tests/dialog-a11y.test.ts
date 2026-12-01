@@ -87,7 +87,7 @@ test('initial focus skips invisible controls', async ({ page }) => {
   await openNetworkSettings(page)
 
   const dialog = page.getByRole('dialog', { name: 'Network settings' })
-  await expect(dialog.locator('#bee-node-url')).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'OK' })).toBeFocused()
 })
 
 test('a hidden data-autofocus mark is skipped', async ({ page }) => {

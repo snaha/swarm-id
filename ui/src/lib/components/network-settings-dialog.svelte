@@ -4,6 +4,7 @@
 -->
 
 <script lang="ts">
+  import CircleAlert from '@lucide/svelte/icons/circle-alert'
   import { DEFAULT_BEE_NODE_URL } from '@snaha/swarm-id'
   import { DEFAULT_GNOSIS_RPC_URL, isHttpUrl } from '@snaha/swarm-id/internal'
 
@@ -22,6 +23,9 @@
   }
 
   let { onclose }: Props = $props()
+
+  // Dismissed until the dialog is next opened: it is mounted per opening (#1077).
+  let warningVisible = $state(true)
 
   let beeNodeUrl = $state(networkSettingsStore.beeNodeUrl)
   let gnosisRpcUrl = $state(networkSettingsStore.gnosisRpcUrl)
@@ -122,6 +126,17 @@
 </script>
 
 <Dialog title="Network settings" {onclose}>
+  {#if warningVisible}
+    <div role="alert" class="bg-muted flex w-full items-start gap-2 rounded-md px-3 py-2 text-sm">
+      <CircleAlert class="mt-0.5 size-4 shrink-0" />
+      <p class="flex-1">
+        Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
+        you know what you're doing.
+      </p>
+      <Button variant="outline" size="sm" onclick={() => (warningVisible = false)}>OK</Button>
+    </div>
+  {/if}
+
   <div class="flex w-full flex-col gap-2">
     <label for="bee-node-url" class="text-sm font-medium">Bee address</label>
     <Input
