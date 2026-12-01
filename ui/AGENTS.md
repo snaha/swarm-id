@@ -3,8 +3,13 @@
 The identity UI is a SvelteKit SPA.
 
 - **Stack**: SvelteKit (Svelte 5 runes) + `@sveltejs/adapter-static` (pure SPA, `ssr = false`),
-  Tailwind CSS v4 via `@tailwindcss/vite`, shadcn-svelte-style components (hand-written, no bits-ui)
-- **Components**: shadcn-style primitives live in `src/lib/components/ui/`; app-level components
+  Tailwind CSS v4 via `@tailwindcss/vite`, shadcn-svelte components on bits-ui
+- **Figma → shadcn**: the SwarmID-MVP Figma file is built from the shadcn kit, so a Figma
+  component (Select, Switch, Alert, Separator, Button, …) is implemented as the shadcn-svelte
+  component of the same name: copied from its registry with the **nova** style's classes (the
+  style matching the kit's sizes and radii), then composed or wrapped, not rewritten. Some
+  primitives predate this and are still hand-written; replace one when its design next changes
+- **Components**: shadcn primitives live in `src/lib/components/ui/`; app-level components
   in `src/lib/components/`; stores in `src/lib/stores/` (e.g. theming: `auto`/`light`/`dark`
   preference persisted in localStorage, applied as a `dark` class on `<html>`)
 - **License headers**: enforced by eslint via `@swarm-id/eslint-rules` (`license/header` for
