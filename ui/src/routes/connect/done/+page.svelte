@@ -34,6 +34,7 @@
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
 
+  import { appStorageOffered } from '$lib/app-storage'
   import AccountAvatar from '$lib/components/account-avatar.svelte'
   import AppHeader from '$lib/components/app-header.svelte'
   import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
@@ -78,6 +79,15 @@
 
   let rows = $state<PickerRow[]>([])
   let grantAll = $state(false)
+  /**
+   * The app offers storage of its own and asks for a regular drive: one switch
+   * stands in for the regular rows (SwarmID-MVP, "Subsidised storage", #1009).
+   * On by default only for an account with no regular drive to use instead.
+   */
+  const offersStorage = $derived(
+    appStorageOffered(request?.appStorage === true) && rows.some((row) => row.kind === 'regular'),
+  )
+  let useAppStorage = $state(false)
   /** The sharing switches (#885): what was in effect at load, and what they show now. */
   let initialSharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
   let sharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
@@ -144,6 +154,8 @@
     const added = drives.find((drive) => !batchesBeforeAdd.has(drive.batchID.toHex()))
     if (addingFor !== undefined && added) {
       rows[addingFor] = { ...rows[addingFor], chosen: added.batchID.toHex(), picked: true }
+      // A drive of their own, set up from here, is the user choosing it.
+      if (rows[addingFor].kind === 'regular') useAppStorage = false
     }
   }
 
@@ -155,6 +167,7 @@
     if (Array.isArray(requested)) {
       rows = pickerRows(requested, drives, defaultBatchHex)
     }
+    useAppStorage = offersStorage && regularDrives.length === 0
     // A reconnect starts from what the app already holds.
     initialSharing = effectivePermissions(
       account.connectedApps.find((app) => app.appUrl === request.appOrigin),
@@ -180,7 +193,10 @@
       return { drives: grantAll ? 'all' : [] }
     }
     if (Array.isArray(requested)) {
-      return { drives: rowsGrant(rows).map((batchHex) => new BatchId(batchHex)) }
+      // On the app's storage, the regular rows grant nothing: with no stamp
+      // of the user's to write with, the session writes through the gateway.
+      const granted = useAppStorage ? rows.filter((row) => row.kind !== 'regular') : rows
+      return { drives: rowsGrant(granted).map((batchHex) => new BatchId(batchHex)) }
     }
     return undefined
   }
@@ -241,25 +257,57 @@
             </label>
           {:else if Array.isArray(requested)}
             {#each rows as row, index (index)}
-              <div class="flex w-full flex-col gap-2">
-                <div class="flex flex-col text-sm">
-                  <p>{row.kind === 'scratch' ? 'Scratch drive' : 'Drive'}</p>
-                  <p class="text-muted-foreground">{row.description}</p>
-                </div>
-                {#if rowChoices(rows, index, drives).length > 0}
-                  {#key selectEpoch}
-                    <Select
-                      options={optionsFor(index)}
-                      value={row.chosen}
-                      onchange={(value) => choose(index, value)}
+              {@const storageRow = offersStorage && row.kind === 'regular'}
+              {#if storageRow && index === 0}
+                <div class="flex w-full flex-col gap-2 text-sm">
+                  <div class="flex flex-col">
+                    <p>Drive</p>
+                    <p class="text-muted-foreground">{row.description}</p>
+                  </div>
+                  <label class="flex items-start gap-2">
+                    <Switch
+                      checked={useAppStorage}
+                      aria-label="Use storage provided by this app"
+                      onclick={() => (useAppStorage = !useAppStorage)}
                     />
-                  {/key}
-                {:else}
-                  <Button variant="outline" class="w-full" onclick={() => openAddDialog(index)}>
-                    Set up a drive
-                  </Button>
-                {/if}
-              </div>
+                    <span class="flex flex-col gap-0.5">
+                      <span>Use storage provided by this app</span>
+                      <span class="text-muted-foreground">
+                        This app offers storage on Swarm. Switch on to use it instead of your own
+                        drive. The app controls your data once it’s stored there.
+                      </span>
+                    </span>
+                  </label>
+                  {#if !useAppStorage}
+                    <p>or</p>
+                  {/if}
+                </div>
+              {/if}
+              {#if !(storageRow && useAppStorage)}
+                <div class="flex w-full flex-col gap-2">
+                  <div class="flex flex-col text-sm">
+                    {#if storageRow}
+                      <p>Use your own drive</p>
+                    {:else}
+                      <p>{row.kind === 'scratch' ? 'Scratch drive' : 'Drive'}</p>
+                      <p class="text-muted-foreground">{row.description}</p>
+                    {/if}
+                  </div>
+                  {#if rowChoices(rows, index, drives).length > 0}
+                    {#key selectEpoch}
+                      <Select
+                        options={optionsFor(index)}
+                        value={row.chosen}
+                        onchange={(value) => choose(index, value)}
+                      />
+                    {/key}
+                  {:else}
+                    <Button variant="outline" class="w-full" onclick={() => openAddDialog(index)}>
+                      Set up a drive
+                    </Button>
+                  {/if}
+                </div>
+              {/if}
             {/each}
           {/if}
           {#if switches.length > 0}
@@ -284,6 +332,19 @@
             <ArrowRight />
           </Button>
         </div>
+        {#if offersStorage && useAppStorage && regularDrives.length === 0}
+          <div class="bg-muted flex w-full flex-col gap-2 rounded-xl p-2 text-center text-sm">
+            <div class="flex flex-col">
+              <p class="font-bold">{request.appName} pays for your storage.</p>
+              <p>
+                Your data’s availability depends on the app, not you. Prefer to stay in control?
+              </p>
+            </div>
+            <Button variant="outline" class="w-full" onclick={() => openAddDialog(0)}>
+              Set up a drive
+            </Button>
+          </div>
+        {/if}
       </div>
     </main>
 

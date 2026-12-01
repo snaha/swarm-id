@@ -1377,6 +1377,7 @@ export class SwarmIdClient {
         // Opened here although the iframe could not see shared storage (its
         // own popup was blocked): the bus is the only way back to it.
         handOverViaBus: this.storageShared !== true,
+        appStorage: this.subsidisedGatewayUrl !== undefined,
       },
     )
     const popup =
@@ -1408,7 +1409,10 @@ export class SwarmIdClient {
       this.iframeOrigin + basePath,
       window.location.origin,
       this.metadata,
-      { permissions: this.permissions },
+      {
+        permissions: this.permissions,
+        appStorage: this.subsidisedGatewayUrl !== undefined,
+      },
     )
 
     const effectivePopupMode = options.popupMode ?? this.popupMode
