@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 Nothing on the connect screen is required
+
+**Context.** An app could mark a requested drive row as required (`optional` absent), and a
+required row kept "Go to app" disabled until it held a drive; a first connect with several drives
+also asked which one to use, and an account with none was pitched a drive. The design review on
+2026-11-30 settled on one kind of setup item, the ones the app suggests
+([#1009](https://github.com/snaha/swarm-id/issues/1009),
+[#1031](https://github.com/snaha/swarm-id/issues/1031)).
+
+**Decision.** What an app passes in `ClientOptions.permissions` is what it suggests, and none of it
+blocks: every drive row can be left on "None", and "Go to app" is always enabled. The `optional`
+flag is gone. An app that asks for no drive sees nothing about drives at connect and gets the
+account default; the drive pitch and the default-drive picker are removed. The docs tell app
+developers to ask at connect only for what the app cannot start without, and to ask for the rest
+with `requestPermissions()` when a feature needs it.
+
+**Why.** The user is in control either way: they can change or remove a drive on the app's page
+at any time, so an app has to check `getDrives()` and ask again regardless, and a required row only
+added friction to the step that decides whether they use the app at all.
+
 ## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
 
 **Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and

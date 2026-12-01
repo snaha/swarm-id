@@ -436,13 +436,15 @@ export type FitOptions = Pick<UploadOptions, "batchID" | "encrypt">
 const DRIVE_DESCRIPTION_MAX_LENGTH = 120
 const DRIVE_REQUEST_MAX_ROWS = 8
 
-/** One drive an app asks for at connect (#862), shown as a row of the picker */
+/**
+ * One drive an app suggests at connect (#862, #1009), shown as a row of the
+ * picker. The user may leave any row empty, or change the drive later: the
+ * app finds out from `getDrives()` and asks again with `requestPermissions()`.
+ */
 export const DriveRequirementSchema = z.object({
   kind: DriveKindSchema,
   /** Helper text under the row, e.g. "Used to store your messages" */
   description: z.string().max(DRIVE_DESCRIPTION_MAX_LENGTH).optional(),
-  /** The user may leave the row empty; the app finds out from `getDrives()` */
-  optional: z.boolean().optional(),
 })
 export type DriveRequirement = z.infer<typeof DriveRequirementSchema>
 
