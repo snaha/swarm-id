@@ -11,6 +11,7 @@ import {
   type Drive,
   type DriveRequest,
   type Permissions,
+  type SwitchRequest,
   type UploadUnavailableReason,
 } from '@snaha/swarm-id'
 import { resolveProxyOrigin } from '$lib/utils/environment'
@@ -64,14 +65,23 @@ export type DriveRequestPreset = keyof typeof DRIVE_REQUEST_PRESETS
 export interface SharingRequest {
   dataSharing: boolean
   writeAccess: boolean
+  /** The text under each switch in Swarm ID (#1031); empty asks with plain `true`. */
+  readDescription: string
+  writeDescription: string
 }
 const SHARING_REQUEST_STORAGE_KEY = 'swarm-id-demo-sharing-request'
 
-/** The switches as the demo asks for them, with what it does with each (#1031). */
-export const SWITCH_REQUESTS = {
-  dataSharing: { description: 'To show files other demo apps shared with you.' },
-  writeAccess: { description: 'To make your files available to other apps.' },
-} satisfies Pick<Permissions, 'dataSharing' | 'writeAccess'>
+/** What the demo says it does with each switch, until the user types something else. */
+export const DEFAULT_SWITCH_DESCRIPTIONS = {
+  read: 'To show files other demo apps shared with you.',
+  write: 'To make your files available to other apps.',
+}
+
+/** A switch as asked for: with the description typed, or plain `true` without one. */
+export function switchRequest(description: string): SwitchRequest {
+  const trimmed = description.trim()
+  return trimmed ? { description: trimmed } : true
+}
 
 /** What the next connect asks for: the drives preset and the switches ticked. */
 function requestedPermissions(
@@ -81,8 +91,8 @@ function requestedPermissions(
   const { request } = DRIVE_REQUEST_PRESETS[preset]
   const permissions: Permissions = {
     ...(request !== undefined && { drives: request }),
-    ...(sharing.dataSharing && { dataSharing: SWITCH_REQUESTS.dataSharing }),
-    ...(sharing.writeAccess && { writeAccess: SWITCH_REQUESTS.writeAccess }),
+    ...(sharing.dataSharing && { dataSharing: switchRequest(sharing.readDescription) }),
+    ...(sharing.writeAccess && { writeAccess: switchRequest(sharing.writeDescription) }),
   }
   return Object.keys(permissions).length > 0 ? permissions : undefined
 }
@@ -92,12 +102,28 @@ function loadSharingRequest(): SharingRequest {
     const stored = localStorage.getItem(SHARING_REQUEST_STORAGE_KEY)
     if (stored !== null) {
       const parsed = JSON.parse(stored) as Partial<SharingRequest>
-      return { dataSharing: parsed.dataSharing === true, writeAccess: parsed.writeAccess === true }
+      return {
+        dataSharing: parsed.dataSharing === true,
+        writeAccess: parsed.writeAccess === true,
+        readDescription:
+          typeof parsed.readDescription === 'string'
+            ? parsed.readDescription
+            : DEFAULT_SWITCH_DESCRIPTIONS.read,
+        writeDescription:
+          typeof parsed.writeDescription === 'string'
+            ? parsed.writeDescription
+            : DEFAULT_SWITCH_DESCRIPTIONS.write,
+      }
     }
   } catch {
     // localStorage unavailable, or an unreadable value
   }
-  return { dataSharing: false, writeAccess: false }
+  return {
+    dataSharing: false,
+    writeAccess: false,
+    readDescription: DEFAULT_SWITCH_DESCRIPTIONS.read,
+    writeDescription: DEFAULT_SWITCH_DESCRIPTIONS.write,
+  }
 }
 
 function loadDriveRequestPreset(): DriveRequestPreset {
