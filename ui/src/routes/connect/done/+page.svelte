@@ -171,7 +171,6 @@
     // A reconnect starts from what the app already holds.
     initialSharing = effectivePermissions(
       account.connectedApps.find((app) => app.appUrl === request.appOrigin),
-      account.settings,
     )
     sharing = { ...initialSharing }
     if (connectStore.verified) toastStore.show('Security verification successful')

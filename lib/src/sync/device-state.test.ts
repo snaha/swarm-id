@@ -97,7 +97,7 @@ describe("device-state serialization", () => {
       accountName: { value: "my account", at: 9 },
       defaultPostageStampBatchID: { value: "cc".repeat(32), at: 9 },
       // The sharing switches and their clocks (#885) ride the feed too.
-      settings: { value: { dataSharing: false, dataSharingAt: 3 }, at: 3 },
+      settings: { value: { appSessionDuration: 3 }, at: 3 },
     })
     const bytes = new TextEncoder().encode(
       JSON.stringify(serializeDeviceState(ACCOUNT_ID, "dev-1", view)),
@@ -109,7 +109,7 @@ describe("device-state serialization", () => {
     expect(back.connectedApps[0].revokedAt).toBe(5)
     expect(back.accountName).toEqual({ value: "my account", at: 9 })
     expect(back.settings).toEqual({
-      value: { dataSharing: false, dataSharingAt: 3 },
+      value: { appSessionDuration: 3 },
       at: 3,
     })
   })
@@ -321,9 +321,9 @@ describe("foldAccount — per-field scalar LWW", () => {
 
   // The switches inside `settings` ride their own clocks (#885): a stale
   // copy's newer session-length edit does not undo a data sharing "off".
-  it("folds the sharing switches per field, not with the settings object", () => {
+  it("folds the settings whole, the newer view winning", () => {
     const viewA = makeView({
-      settings: { value: { dataSharing: false, dataSharingAt: 10 }, at: 10 },
+      settings: { value: { appSessionDuration: 3 }, at: 10 },
     })
     const viewB = makeView({
       settings: { value: { appSessionDuration: 5 }, at: 20 },
@@ -332,11 +332,7 @@ describe("foldAccount — per-field scalar LWW", () => {
       [viewA, viewB] as unknown as DeviceStateSnapshot[],
       [],
     )
-    expect(folded.settings).toEqual({
-      appSessionDuration: 5,
-      dataSharing: false,
-      dataSharingAt: 10,
-    })
+    expect(folded.settings).toEqual({ appSessionDuration: 5 })
     expect(folded.settingsAt).toBe(20)
   })
 

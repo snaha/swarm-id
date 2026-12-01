@@ -9,10 +9,8 @@ import {
   type Device,
   GRANT_CLOCKS,
   type LocalVault,
-  type PermissionName,
   type PostageStamp,
   PostageStampSchemaV1,
-  SETTINGS_CLOCKS,
   type SyncedAccount,
   createAccountsStorageManager,
   isScratchDrive,
@@ -412,22 +410,10 @@ export class Account {
     this.#setSettings({ appSessionDuration: daysToMs(days) })
   }
 
-  /** The account-wide default of a sharing switch, every unpinned app follows (#885). */
-  setSharingDefault(permission: PermissionName, on: boolean) {
-    this.#setSettings({ [permission]: on })
-  }
-
-  /**
-   * Each switch on its own clock (`SETTINGS_CLOCKS`), the rest on `settingsAt`.
-   * A switch-only patch leaves `settingsAt` alone: bumping it would carry this
-   * copy's `appSessionDuration` over a newer one made elsewhere.
-   */
   #setSettings(patch: AccountSettings) {
     const now = Date.now()
-    this.settings = { ...this.settings, ...stampClocks(patch, SETTINGS_CLOCKS, now) }
-    if (Object.keys(patch).some((field) => !(field in SETTINGS_CLOCKS))) {
-      this.settingsAt = now
-    }
+    this.settings = { ...this.settings, ...patch }
+    this.settingsAt = now
     this.lastModified = now
     this.#commit()
   }
@@ -671,7 +657,7 @@ export class Account {
       this.defaultStampAt = fields.defaultStampAt
     }
     if (fields.settingsAt !== undefined) {
-      // Whole on `settingsAt`, each switch on its own clock (#885).
+      // Whole on `settingsAt`.
       const merged = mergeAccountSettings(
         { value: this.settings, at: this.settingsAt ?? this.createdAt },
         { value: fields.settings, at: fields.settingsAt },

@@ -108,7 +108,7 @@
       return
     }
     rows = Array.isArray(requested) ? requestRows(requested) : []
-    initialSharing = effectivePermissions(app, account?.settings)
+    initialSharing = effectivePermissions(app)
     sharing = { ...initialSharing }
   })
 

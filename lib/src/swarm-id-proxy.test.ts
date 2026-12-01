@@ -294,10 +294,9 @@ describe("SwarmIdProxy deriveAppSecret (#520)", () => {
     })
   })
 
-  // `effectivePermissions(undefined, undefined)` is on/on: without a session
-  // that would tell an app it may read and write with a key it does not hold
-  // (#885).
-  it("errors on getPermissions when not authenticated instead of answering on/on", () => {
+  // Without a session there is no answer to give: an app is told nothing
+  // about a key it does not hold (#885).
+  it("errors on getPermissions when not authenticated", () => {
     internals(proxy).handleGetPermissions(
       { type: "getPermissions", requestId: "r2" },
       { source, origin: PARENT_ORIGIN } as unknown as MessageEvent,
