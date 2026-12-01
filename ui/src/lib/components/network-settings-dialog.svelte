@@ -127,18 +127,19 @@
 
 <Dialog title="Network settings" {onclose}>
   {#if warningVisible}
-    <div role="alert" class="bg-muted flex w-full items-start gap-2 rounded-md px-3 py-2 text-sm">
-      <CircleAlert class="mt-0.5 size-4 shrink-0" />
-      <p class="flex-1">
-        Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
-        you know what you're doing.
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        class="self-center"
-        onclick={() => (warningVisible = false)}>OK</Button
-      >
+    <!-- SwarmID-MVP "Alert": icon and text top-aligned, the button centred on the row. -->
+    <div
+      role="alert"
+      class="bg-muted flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-sm"
+    >
+      <div class="flex flex-1 items-start gap-2">
+        <CircleAlert class="mt-0.5 size-4 shrink-0" />
+        <p class="flex-1">
+          Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
+          you know what you're doing.
+        </p>
+      </div>
+      <Button variant="outline" size="xs" onclick={() => (warningVisible = false)}>OK</Button>
     </div>
   {/if}
 
