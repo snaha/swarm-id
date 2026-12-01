@@ -65,7 +65,7 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.5.0",
   "engines": {
-    "node": ">=22",
+    "node": "24.x",
     "pnpm": "11.x"
   }
 }
