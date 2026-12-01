@@ -97,9 +97,12 @@ jobs:
 
       - run: pnpm --filter @snaha/swarm-id build
 
+      # npm does not create the destination, and fails without it.
       - name: Pack
         working-directory: lib
-        run: npm pack --pack-destination "$RUNNER_TEMP/package"
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          npm pack --pack-destination "$RUNNER_TEMP/package"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
