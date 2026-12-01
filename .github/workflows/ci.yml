@@ -35,6 +35,9 @@ jobs:
       - name: Check dependency versions are exact
         run: pnpm check:versions
 
+      - name: Test the dependency audit scripts
+        run: pnpm test:audit
+
       - name: Build lib dependency
         working-directory: ./lib
         run: pnpm build

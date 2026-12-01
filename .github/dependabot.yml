@@ -1,8 +1,11 @@
 # Only GitHub Actions get version updates, to keep the SHA pins current; one
-# grouped PR a month. npm packages get no version-bump PRs: security updates
-# (enabled in the repository settings) cover them, for direct and transitive
-# dependencies alike. The cooldown keeps a release pulled within days (bee-js
-# 13.3.0 lived 76 minutes) from ever reaching a PR.
+# grouped PR a month. npm packages get no PRs from Dependabot: a version bump
+# is a deliberate edit, and its security updates are off in the repository
+# settings, because they open one PR per package, majors and the pinned
+# toolchain included. An npm advisory is noticed by the daily audit
+# (.github/workflows/audit-drift.yml) and fixed in a batch. The cooldown keeps
+# a release pulled within days (bee-js 13.3.0 lived 76 minutes) from ever
+# reaching a PR.
 version: 2
 updates:
   - package-ecosystem: github-actions
