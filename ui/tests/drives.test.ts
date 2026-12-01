@@ -25,6 +25,7 @@ import {
   DRIVE_SETTLE_TIMEOUT_MS,
   addDrive,
   chainReachable,
+  chooseOption,
   completeCreateFlow,
   fundPostageSigner,
   seedLocalChain,
@@ -212,18 +213,23 @@ test('a funded account is still asked which payment method to use', async ({ pag
   await page.getByRole('button', { name: 'Add drive' }).click()
   const dialog = page.getByRole('dialog')
   // Drive type, Storage, Size up to, lifespan unit.
-  await dialog.getByRole('combobox').nth(2).selectOption({ index: 1 })
+  await chooseOption(dialog.getByRole('combobox').nth(2), { index: 1 })
   await dialog.getByRole('spinbutton').fill('30')
-  await dialog.getByRole('combobox').nth(3).selectOption('days')
+  await chooseOption(dialog.getByRole('combobox').nth(3), 'days')
   await page.getByRole('button', { name: 'Proceed' }).click()
 
   // Both routes on offer, and the purchase not yet started.
   await expect(dialog.getByRole('button', { name: /^Continue to / })).toBeVisible()
-  await expect(dialog.locator('option', { hasText: 'built in' })).toHaveCount(1)
+  // Escape closes the open list, not the dialog around it.
+  await dialog.getByRole('combobox').first().click()
+  await expect(page.getByRole('option').filter({ hasText: 'built in' })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
   expect((await storedDrives(page)).live).toHaveLength(0)
 
   // And the engine still settles from the parked funds, with no pay screen.
-  await dialog.getByRole('combobox').first().selectOption('built-in')
+  await chooseOption(dialog.getByRole('combobox').first(), 'built-in')
   await dialog.getByRole('button', { name: 'Continue' }).click()
   await dialog.getByRole('button', { name: 'Done' }).click({ timeout: DRIVE_SETTLE_TIMEOUT_MS })
   expect((await storedDrives(page)).live).toHaveLength(1)
@@ -299,11 +305,13 @@ test('an unfunded built-in purchase opens the payment screens on the method alre
   // The seam's own screen, opened on the engine the chooser was left on. It
   // used to flip back to the widget here, reading as the answer not landing.
   const method = page.getByRole('dialog').getByRole('combobox').first()
-  await expect(method).toHaveValue('built-in', { timeout: DRIVE_SETTLE_TIMEOUT_MS })
+  await expect(method).toHaveAttribute('data-value', 'built-in', {
+    timeout: DRIVE_SETTLE_TIMEOUT_MS,
+  })
 
   // And the way out of a built-in leg that cannot price or pay: switch here,
   // and the purchase carries on through the widget rather than ending.
-  await method.selectOption('widget')
+  await chooseOption(method, 'widget')
   await page.getByRole('button', { name: /^Continue to / }).click()
 
   await expect(page.getByText('Mock error: Purchase failed')).toBeVisible({

@@ -56,6 +56,7 @@
   },
   "dependencies": {
     "@ethersphere/bee-js": "13.0.0",
+    "@internationalized/date": "3.12.4",
     "@relayprotocol/relay-sdk": "7.0.2",
     "@scure/bip39": "1.6.0",
     "@snaha/swarm-id": "workspace:*",
@@ -64,6 +65,7 @@
     "@web3-onboard/core": "2.24.1",
     "@web3-onboard/injected-wallets": "2.11.3",
     "@web3-onboard/walletconnect": "2.6.3",
+    "bits-ui": "2.22.0",
     "viem": "2.55.13"
   }
 }

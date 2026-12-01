@@ -357,6 +357,27 @@ function dialogField(dialog: Locator, label: string): Locator {
 }
 
 /**
+ * Pick an option on one of the identity UI's selects: shadcn's Select on bits-ui
+ * (#902), not a native `<select>`, so `selectOption()` does not apply. Opens the
+ * trigger and clicks the option by value, by index, or by label. The list
+ * renders in a portal at the end of the page, so options are looked up there.
+ */
+export async function chooseOption(
+  select: Locator,
+  pick: string | { index: number } | { label: string },
+) {
+  await select.click()
+  const page = select.page()
+  const option =
+    typeof pick === 'string'
+      ? page.locator(`[role="option"][data-value="${pick}"]`)
+      : 'index' in pick
+        ? page.getByRole('option').nth(pick.index)
+        : page.getByRole('option', { name: pick.label, exact: true })
+  await option.click()
+}
+
+/**
  * Fill an open Add drive dialog and buy the drive — wherever the dialog was
  * opened: the Storage tab, a connect screen's "Add drive" row, or the
  * permissions page's "Add new drive…". Fields are found by their labels, so
@@ -371,9 +392,9 @@ export async function buyDriveInDialog(
   }: { settle?: boolean; method?: 'built-in' | 'widget'; kind?: 'regular' | 'scratch' } = {},
 ) {
   // The dialog's own default otherwise: a popup's "Add drive" row presets it.
-  if (kind) await dialogField(dialog, 'Drive type').getByRole('combobox').selectOption(kind)
+  if (kind) await chooseOption(dialogField(dialog, 'Drive type').getByRole('combobox'), kind)
   // The smallest size on offer — index 1, past the "Please select" placeholder.
-  await dialogField(dialog, 'Size up to').getByRole('combobox').selectOption({ index: 1 })
+  await chooseOption(dialogField(dialog, 'Size up to').getByRole('combobox'), { index: 1 })
   // ...and an explicit lifespan, rather than the dialog's default of a YEAR. A
   // drive costs `amountPerChunk << depth`, so both halves matter, and
   // `DRIVE_FUNDING` is a fixed 3 BZZ: a year at this size is ~15.8 BZZ, so the
@@ -386,10 +407,10 @@ export async function buyDriveInDialog(
   // threshold reads "expires soon" the moment it settles, which quietly adds a
   // second drive to the home page's attention count.
   await dialogField(dialog, 'Lifespan up to').getByRole('spinbutton').fill('30')
-  await dialogField(dialog, 'Lifespan up to').getByRole('combobox').selectOption('days')
+  await chooseOption(dialogField(dialog, 'Lifespan up to').getByRole('combobox'), 'days')
   await dialog.getByRole('button', { name: 'Proceed' }).click()
   // The chooser, which opens whatever the owner address holds.
-  await dialog.getByRole('combobox').first().selectOption(method)
+  await chooseOption(dialog.getByRole('combobox').first(), method)
   await dialog
     .getByRole('button', { name: method === 'widget' ? /^Continue to / : 'Continue' })
     .click()

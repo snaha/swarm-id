@@ -11,6 +11,7 @@ import {
   addDrive,
   buyDriveInDialog,
   chainReachable,
+  chooseOption,
   completeCreateFlow,
   fundPostageSigner,
   goToApp,
@@ -176,10 +177,11 @@ test('connect flow shows the done screen variants and closes the popup', async (
   // drive picker, with the account default preselected.
   await expect(popup.getByText('Select drive')).toBeVisible()
   const drivePicker = popup.getByRole('combobox')
-  await expect(drivePicker).toHaveValue(/[0-9a-f]{64}/)
-  expect(await drivePicker.locator('option', { hasText: '(default)' }).count()).toBe(1)
+  await expect(drivePicker).toHaveAttribute('data-value', /[0-9a-f]{64}/)
+  await drivePicker.click()
+  await expect(popup.getByRole('option').filter({ hasText: '(default)' })).toHaveCount(1)
   // Choose the non-default drive; the choice must land on the app entry.
-  await drivePicker.selectOption({ index: 1 })
+  await popup.getByRole('option').nth(1).click()
   await goToApp(popup)
 
   await seedLocalChain(page)
@@ -256,7 +258,7 @@ test('a drive request renders a row per drive and grants what was picked', async
   // scratch drive, so that row offers to create one — and, optional, does
   // not hold the button.
   await expect(popup.getByText('Used to store permanent data')).toBeVisible()
-  await expect(popup.getByRole('combobox')).toHaveValue(/^[0-9a-f]{64}$/)
+  await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await expect(popup.getByRole('button', { name: 'Add scratch drive' })).toBeVisible()
   await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
   await goToApp(popup)
@@ -322,7 +324,7 @@ test('a drive created in another tab fills the row waiting for it', async ({ pag
   })
 
   // The waiting row took it, with nothing clicked in the popup.
-  await expect(popup.getByRole('combobox').nth(1)).toHaveValue(/^[0-9a-f]{64}$/)
+  await expect(popup.getByRole('combobox').nth(1)).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
   await goToApp(popup)
   await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
@@ -410,7 +412,7 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
     const popup = await requestFromDemo(page, DEMO_URL, ['A scratch drive'])
     await expect(popup.getByText(`Permissions for ${APP_NAME}`)).toBeVisible()
     await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
-    await expect(popup.getByRole('combobox')).toHaveValue('')
+    await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', '')
     return popup
   }
   const save = async (popup: Page) => {
@@ -428,8 +430,8 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
   // behind the default the app was tracking, which becomes explicit.
   await page.goto(DEMO_URL)
   popup = await request()
-  await popup.getByRole('combobox').selectOption({ index: 1 })
-  await expect(popup.getByRole('combobox')).toHaveValue(/^[0-9a-f]{64}$/)
+  await chooseOption(popup.getByRole('combobox'), { index: 1 })
+  await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await save(popup)
   await page.goto('/')
   const granted = await grantOf(page)
@@ -450,12 +452,12 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
   // the grant stands. Cancel puts the row back on the drive it had.
   const scratchRow = page.getByRole('combobox').nth(1)
   const confirmDialog = page.getByRole('dialog')
-  await scratchRow.selectOption('')
+  await chooseOption(scratchRow, '')
   await confirmDialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirmDialog).toBeHidden()
-  await expect(scratchRow).toHaveValue((granted as string[])[1])
+  await expect(scratchRow).toHaveAttribute('data-value', (granted as string[])[1])
   expect(await grantOf(page)).toEqual(granted)
-  await scratchRow.selectOption('')
+  await chooseOption(scratchRow, '')
   await expect(confirmDialog.getByText('Nothing is copied or moved.')).toBeVisible()
   await expect(confirmDialog.getByText(/cannot give it back from here/)).toBeVisible()
   const confirmButton = confirmDialog.getByRole('button', { name: 'Change drives' })

@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
+
+**Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its
+Select was the browser's native `<select>`. A native list cannot draw anything but text on its
+options, and the drive type icons that explain regular and scratch drives could only appear on
+the closed select ([#902](https://github.com/snaha/swarm-id/issues/902)). The SwarmID-MVP Figma
+file is built from the shadcn kit: its Select, Switch, Alert, Separator and Button are shadcn's.
+
+**Decision.** `ui/` depends on bits-ui, the headless library shadcn-svelte is built on. A Figma
+component is implemented as the shadcn-svelte component of the same name, copied from its registry
+with the nova style's classes (the style whose button, select and radii match the Figma kit), and
+composed or wrapped rather than rewritten. The Select is the first: `ui/select/` holds
+shadcn-svelte's parts, and `options-select.svelte` drives them from a list of options for the
+identity UI's callers. The demo keeps its own components.
+
+**Why.** Following the designs exactly is cheapest when the code is built from the same parts as
+the designs; a hand-written stand-in drifts, and some, like the select, cannot do what the design
+shows at all. bits-ui brings the keyboard, focus and screen-reader behaviour a popover-based control
+needs, which a hand-written one would have to get right on its own.
+
 ## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
 
 **Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and

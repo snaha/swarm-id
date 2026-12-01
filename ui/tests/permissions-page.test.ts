@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, test } from '@playwright/test'
 
-import { PASSWORD, completeCreateFlow, goToApp, openConnectPopup, seedNoChain } from './helpers'
+import {
+  PASSWORD,
+  chooseOption,
+  completeCreateFlow,
+  goToApp,
+  openConnectPopup,
+  seedNoChain,
+} from './helpers'
 
 // The permissions page grants with no unlock (#711), so it refuses to render
 // inside another site's frame: a framed "Save permissions" is a clickjacking
@@ -181,14 +188,14 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   // The app's own session length counts as custom too, until reset.
   await page.getByRole('button', { name: APP_NAME }).click()
   const duration = page.getByRole('combobox', { name: 'Keep app connected for' })
-  await expect(duration).toHaveValue('30')
-  await duration.selectOption('7')
+  await expect(duration).toHaveAttribute('data-value', '30')
+  await chooseOption(duration, '7')
   await expect(page.getByText('Account default: 30 days')).toBeVisible()
   await page.getByRole('button', { name: 'Back to apps' }).click()
   await expect(page.getByText('Custom permissions')).toBeVisible()
   await page.getByRole('button', { name: APP_NAME }).click()
   await page.getByRole('button', { name: 'Use account default' }).click()
-  await expect(duration).toHaveValue('30')
+  await expect(duration).toHaveAttribute('data-value', '30')
   await page.getByRole('button', { name: 'Back to apps' }).click()
   await expect(page.getByText('Custom permissions')).toHaveCount(0)
 
