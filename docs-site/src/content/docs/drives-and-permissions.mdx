@@ -56,28 +56,48 @@ nothing in particular.
 
 `permissions.drives` on the client says what the connect screen asks for:
 
-| `drives`       | What the user sees                                                                                                                                                                                        | What the app gets                                                                             |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| absent         | Nothing, or a choice among several regular drives on a first connect                                                                                                                                      | The account default, followed wherever it moves                                               |
-| a list of rows | One row per entry, each a select over the user's drives of that kind with **Add new drive…** at the end, regular rows first. A required row starts on a free drive of its kind; an `optional` one on none | Exactly the drives picked, in row order                                                       |
-| `'all'`        | One **Grant this app full drive access** checkbox, with a warning                                                                                                                                         | Every drive the account has, including ones added later                                       |
-| `[]`           | Nothing                                                                                                                                                                                                   | No drive: uploads go through the [subsidised gateway](../subsidised-gateway/) if there is one |
+| `drives`       | What the user sees                                                                                                                                                                 | What the app gets                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| absent         | Nothing                                                                                                                                                                            | The account default, followed wherever it moves                                               |
+| a list of rows | One row per entry, regular rows first, each a select over the user's drives of that kind with **None** first and **Add new drive…** last. A row starts on a free drive of its kind | Exactly the drives picked, in row order                                                       |
+| `'all'`        | One **Grant this app full drive access** checkbox, with a warning                                                                                                                  | Every drive the account has, including ones added later                                       |
+| `[]`           | Nothing                                                                                                                                                                            | No drive: uploads go through the [subsidised gateway](../subsidised-gateway/) if there is one |
 
 ```typescript
 const client = new SwarmIdClient({
   // …
   permissions: {
-    drives: [
-      { kind: 'regular', description: 'Used to store your messages' },
-      { kind: 'scratch', optional: true },
-    ],
+    drives: [{ kind: 'regular', description: 'Used to store your messages' }],
   },
 })
 ```
 
-A row's `description` replaces the helper text under it. The user may grant fewer than asked: an
-optional row left empty is simply not granted, and the app finds out from
-[`getDrives()`](../api/#getdrives).
+A row's `description` replaces the helper text under it. Nothing on the connect screen is
+required: the user can set any row to **None** and still go to the app, and can change the drive
+later on the app's page. The app finds out what it holds from
+[`getDrives()`](../api/#getdrives), not from the request.
+
+### Ask for what you need, when you need it
+
+Everything an app asks for at connect is one more thing between the user and the app. Ask at
+connect only for what the app cannot start without, and leave the rest until the feature that
+needs it is used: an app that reads before it writes can start with no drive at all, and ask for
+one on the first save.
+
+Since the user can refuse or later remove anything, check before using it, and ask again from
+the click that needs it:
+
+```typescript
+saveButton.onclick = async () => {
+  let drive = (await client.getDrives()).find((drive) => drive.kind === 'regular')
+  if (!drive) {
+    const drives = await client.requestDrives([{ kind: 'regular' }])
+    drive = drives.find((drive) => drive.kind === 'regular')
+  }
+  if (!drive) return showSavingUnavailable()
+  await client.uploadData(document, { batchID: drive.batchID })
+}
+```
 
 ### Writing to a drive
 

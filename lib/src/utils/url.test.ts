@@ -87,11 +87,15 @@ describe("buildAuthUrl", () => {
       "https://swarm-id.example.com",
       "https://myapp.example.com",
       undefined,
-      { permissions: { drives: [{ kind: "scratch", optional: true }] } },
+      {
+        permissions: {
+          drives: [{ kind: "scratch", description: "For calls" }],
+        },
+      },
     )
     const params = new URLSearchParams(url.split("#")[1])
     expect(JSON.parse(params.get("permissions")!)).toEqual({
-      drives: [{ kind: "scratch", optional: true }],
+      drives: [{ kind: "scratch", description: "For calls" }],
     })
   })
 

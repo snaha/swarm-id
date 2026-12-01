@@ -65,7 +65,7 @@ test('create flow ends on the done page with the drive pitch', async ({ page }) 
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('first connect with a single drive confirms without picker or pitch', async ({ page }) => {
+test('a connect that asks for nothing confirms, with no picker', async ({ page }) => {
   test.setTimeout(CHAIN_TEST_TIMEOUT_MS)
   // Account created standalone with exactly one drive, never connected.
   await seedLocalChain(page)
@@ -80,8 +80,8 @@ test('first connect with a single drive confirms without picker or pitch', async
     timeout: DRIVE_SETTLE_TIMEOUT_MS,
   })
 
-  // First connect + one drive → the drive question answers itself: plain
-  // confirmation, no picker, no pitch.
+  // The demo asks for no drive: the plain confirmation, after the unlock's
+  // verification toast (#1009).
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
   await expect(popup.getByText('Previously used with this app')).not.toBeVisible()
@@ -89,9 +89,9 @@ test('first connect with a single drive confirms without picker or pitch', async
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
 
-  await expect(popup.getByText(`Connect your Swarm ID to ${APP_NAME}`)).toBeVisible()
-  await expect(popup.getByText('Select drive')).not.toBeVisible()
-  await expect(popup.getByText('Want the full experience?')).not.toBeVisible()
+  await expect(popup.getByText('Security verification successful')).toBeVisible()
+  await expect(popup.getByText(`Your Swarm ID is now connected to ${APP_NAME}!`)).toBeVisible()
+  await expect(popup.getByRole('combobox')).toHaveCount(0)
   await goToApp(popup)
 })
 
@@ -99,15 +99,15 @@ test('connect flow shows the done screen variants and closes the popup', async (
   test.setTimeout(CHAIN_TEST_TIMEOUT_MS)
   await page.goto(DEMO_URL)
 
-  // Fresh profile: create the account inside the connect popup. No drives yet
-  // → the confirmation shows the (secondary) drive pitch card.
+  // Fresh profile: create the account inside the connect popup. No drives yet,
+  // and the demo asks for none: the plain confirmation, with no drive pitch
+  // (#1009).
   let popup = await openConnectPopup(page)
   await completeCreateFlow(popup)
 
   await expect(popup).toHaveURL(/\/connect\/done$/)
-  await expect(popup.getByText(`Connect your Swarm ID to ${APP_NAME}`)).toBeVisible()
-  await expect(popup.getByText('Want the full experience?')).toBeVisible()
-  await expect(popup.getByRole('button', { name: 'Set up a drive' })).toBeVisible()
+  await expect(popup.getByText(`Your Swarm ID is now connected to ${APP_NAME}!`)).toBeVisible()
+  await expect(popup.getByText('Want the full experience?')).not.toBeVisible()
 
   await goToApp(popup)
 
@@ -128,9 +128,8 @@ test('connect flow shows the done screen variants and closes the popup', async (
 
   // Disconnect and reconnect: the lapsed connection lists the account under
   // "Previously used with this app" — with NO "Signed out" badge, since the
-  // account is still signed in (#445). Reconnecting is NOT a first connect
-  // and the drive question was settled, so the done screen is the plain
-  // confirmation: no drive picker, no pitch.
+  // account is still signed in (#445). The demo asks for no drive, so the done
+  // screen is the plain confirmation.
   await page.goto(DEMO_URL)
   await accountButton.click()
   await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
@@ -142,9 +141,8 @@ test('connect flow shows the done screen variants and closes the popup', async (
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
 
-  await expect(popup.getByText(`Connect your Swarm ID to ${APP_NAME}`)).toBeVisible()
-  await expect(popup.getByText('Select drive')).not.toBeVisible()
-  await expect(popup.getByText('Want the full experience?')).not.toBeVisible()
+  await expect(popup.getByText(`Your Swarm ID is now connected to ${APP_NAME}!`)).toBeVisible()
+  await expect(popup.getByRole('combobox')).toHaveCount(0)
   await goToApp(popup)
 
   // REMOVING the app from the account (Apps tab → Remove) revokes the
@@ -157,8 +155,8 @@ test('connect flow shows the done screen variants and closes the popup', async (
   await page.getByRole('button', { name: APP_NAME }).click()
   await page.getByRole('button', { name: 'Revoke access' }).click()
 
-  // A second drive, so the NEXT (first-again) connect must ask which drive
-  // the app should use.
+  // A second drive: a first connect again, and still no question about which
+  // drive, since the app asks for none (#1009).
   await fundPostageSigner(page)
   await addDrive(page)
   await expect(page.getByText(/^Drive [0-9a-f]{4}$/)).toHaveCount(2, {
@@ -173,22 +171,14 @@ test('connect flow shows the done screen variants and closes the popup', async (
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
 
-  // First connect (the removal reset the association) + two drives → the
-  // drive picker, with the account default preselected.
-  await expect(popup.getByText('Select drive')).toBeVisible()
-  const drivePicker = popup.getByRole('combobox')
-  await expect(drivePicker).toHaveAttribute('data-value', /[0-9a-f]{64}/)
-  await drivePicker.click()
-  await expect(popup.getByRole('option').filter({ hasText: '(default)' })).toHaveCount(1)
-  // Choose the non-default drive; the choice must land on the app entry.
-  await popup.getByRole('option').nth(1).click()
+  await expect(popup.getByText(`Your Swarm ID is now connected to ${APP_NAME}!`)).toBeVisible()
+  await expect(popup.getByRole('combobox')).toHaveCount(0)
   await goToApp(popup)
 
   await seedLocalChain(page)
   await page.goto('/')
-  const appDrive = await grantOf(page)
-  // Granted exactly the drive the user picked.
-  expect(appDrive).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)])
+  // No grant of its own: the app tracks the account default.
+  expect(await grantOf(page)).toBeUndefined()
 
   // Storage warnings (#437): mark one drive full → the home page shows the
   // attention alert (any tab), and its link jumps to Storage.
@@ -244,22 +234,21 @@ test('a drive request renders a row per drive and grants what was picked', async
     timeout: DRIVE_SETTLE_TIMEOUT_MS,
   })
 
-  // The demo asks for a drive and an optional scratch drive.
+  // The demo asks for a drive and a scratch drive.
   await page.goto(DEMO_URL)
-  await page.evaluate(() =>
-    localStorage.setItem('swarm-id-demo-drive-request', 'regular-optional-scratch'),
-  )
+  await page.evaluate(() => localStorage.setItem('swarm-id-demo-drive-request', 'regular-scratch'))
   await page.reload()
   let popup = await openConnectPopup(page)
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
   // The regular row starts on the account default. The account has no
-  // scratch drive, so that row offers to create one — and, optional, does
-  // not hold the button.
-  await expect(popup.getByText('Used to store permanent data')).toBeVisible()
+  // scratch drive, so that row offers to set one up — and, like every row,
+  // does not hold the button (#1009).
+  await expect(popup.getByText(`Almost there! ${APP_NAME} needs the following`)).toBeVisible()
+  await expect(popup.getByText('Used to store your contact list')).toBeVisible()
   await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
-  await expect(popup.getByRole('button', { name: 'Add scratch drive' })).toBeVisible()
+  await expect(popup.getByRole('button', { name: 'Set up a drive' })).toBeVisible()
   await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
   await goToApp(popup)
   const accountButton = page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()
@@ -267,7 +256,7 @@ test('a drive request renders a row per drive and grants what was picked', async
   await page.goto('/')
   expect(await grantOf(page)).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)])
 
-  // "All drives" is one checkbox, and the only way on is through it.
+  // "All drives" is one checkbox; left unticked, the app gets no drive.
   await page.goto(DEMO_URL)
   await accountButton.click()
   await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
@@ -278,7 +267,7 @@ test('a drive request renders a row per drive and grants what was picked', async
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
   await expect(popup.getByText('Grant this app full drive access')).toBeVisible()
-  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeDisabled()
+  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
   await popup.getByRole('checkbox').check()
   await goToApp(popup)
   await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
@@ -286,8 +275,8 @@ test('a drive request renders a row per drive and grants what was picked', async
   expect(await grantOf(page)).toBe('all')
 })
 
-// #879: a required row waits on a drive, and the drive is created in another
-// tab of the identity UI rather than through the popup's own dialog.
+// #879: a row waits on a drive, and the drive is created in another tab of the
+// identity UI rather than through the popup's own dialog.
 test('a drive created in another tab fills the row waiting for it', async ({ page }) => {
   test.setTimeout(CHAIN_TEST_TIMEOUT_MS * 2)
   await seedLocalChain(page.context())
@@ -303,8 +292,8 @@ test('a drive created in another tab fills the row waiting for it', async ({ pag
     timeout: DRIVE_SETTLE_TIMEOUT_MS,
   })
 
-  // The demo asks for a drive and a scratch drive it must have; the account
-  // has none, so the popup offers to create one and holds "Go to app".
+  // The demo asks for a drive and a scratch drive; the account has no scratch
+  // drive, so the popup offers to set one up.
   await page.goto(DEMO_URL)
   await page.evaluate(() => localStorage.setItem('swarm-id-demo-drive-request', 'regular-scratch'))
   await page.reload()
@@ -312,8 +301,7 @@ test('a drive created in another tab fills the row waiting for it', async ({ pag
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
-  await expect(popup.getByRole('button', { name: 'Add scratch drive' })).toBeVisible()
-  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeDisabled()
+  await expect(popup.getByRole('button', { name: 'Set up a drive' })).toBeVisible()
 
   // Meanwhile the Storage tab, in a tab of its own, adds the scratch drive.
   const storageTab = await page.context().newPage()
@@ -325,7 +313,6 @@ test('a drive created in another tab fills the row waiting for it', async ({ pag
 
   // The waiting row took it, with nothing clicked in the popup.
   await expect(popup.getByRole('combobox').nth(1)).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
-  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
   await goToApp(popup)
   await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
     timeout: CONNECTED_TIMEOUT_MS,
@@ -359,7 +346,7 @@ test("a drive added from a row's dialog fills that row only", async ({ page }) =
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
-  const addButtons = popup.getByRole('button', { name: 'Add drive', exact: true })
+  const addButtons = popup.getByRole('button', { name: 'Set up a drive' })
   await expect(addButtons).toHaveCount(2)
 
   // Buy from the second row.
@@ -369,7 +356,7 @@ test("a drive added from a row's dialog fills that row only", async ({ page }) =
   // The second row holds it; the first still waits on a drive of its own.
   await expect(addButtons).toHaveCount(1)
   await expect(popup.getByRole('combobox')).toHaveCount(1)
-  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeDisabled()
+  await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
 })
 
 // Step 6 (#711): an app asks for more drives after connecting, and the user
