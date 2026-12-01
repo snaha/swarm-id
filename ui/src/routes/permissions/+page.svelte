@@ -34,6 +34,7 @@
   import AppHeader from '$lib/components/app-header.svelte'
   import AppIcon from '$lib/components/app-icon.svelte'
   import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
+  import { Alert, AlertDescription } from '$lib/components/ui/alert'
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
   import { type PickerRow, kindOf, rowsGrant } from '$lib/drive-request'
@@ -227,16 +228,13 @@
                   </div>
                 {/each}
               </section>
-              <div
-                role="note"
-                class="bg-card flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-sm"
-              >
-                <CircleAlert class="text-muted-foreground mt-0.5 size-4 shrink-0" />
-                <p class="text-muted-foreground">
+              <Alert role="note">
+                <CircleAlert class="text-muted-foreground" />
+                <AlertDescription>
                   App may be able to recognise you and track your activity if you turn on
                   {CROSS_APP_DATA.title} permissions.
-                </p>
-              </div>
+                </AlertDescription>
+              </Alert>
             {/if}
             <Button class="w-full" onclick={save} disabled={saving}>
               {saving ? 'Saving…' : 'Save and continue'}
