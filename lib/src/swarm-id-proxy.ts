@@ -2216,7 +2216,9 @@ export class SwarmIdProxy {
    * {@link PROGRESS_INTERVAL_MS}, and a report held back once the interval is
    * up. Undefined if progress reporting is disabled. The interval is timed on
    * the monotonic clock: a wall-clock step back would otherwise hold every
-   * report until the upload ends.
+   * report until the upload ends. `flush` is the last word: it goes out just
+   * before the answer or the error, and a chunk still in flight reports
+   * nothing after it.
    */
   private createProgressReporter(
     event: MessageEvent,
@@ -2227,6 +2229,7 @@ export class SwarmIdProxy {
     let lastPostedAt: number | undefined
     let heldBack: UploadProgress | undefined
     let trailing: ReturnType<typeof setTimeout> | undefined
+    let closed = false
     const post = (progress: UploadProgress) => {
       clearTimeout(trailing)
       trailing = undefined
@@ -2241,6 +2244,7 @@ export class SwarmIdProxy {
     }
     return {
       report: (progress) => {
+        if (closed) return
         const elapsed =
           lastPostedAt === undefined
             ? Infinity
@@ -2258,6 +2262,8 @@ export class SwarmIdProxy {
       },
       flush: () => {
         if (heldBack) post(heldBack)
+        clearTimeout(trailing)
+        closed = true
       },
     }
   }

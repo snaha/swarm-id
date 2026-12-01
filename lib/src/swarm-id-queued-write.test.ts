@@ -336,6 +336,42 @@ describe("a write across the bridge", () => {
       await upload
     })
 
+    it("posts nothing once flushed, from a chunk still in flight", async () => {
+      fakeTheThrottle()
+      type Reporter = {
+        report: (p: { total: number; processed: number }) => void
+        flush: () => void
+      }
+      const internals = bridge.proxy as unknown as {
+        postMessage: (event: MessageEvent, message: { type: string }) => void
+        createProgressReporter: (
+          event: MessageEvent,
+          requestId: string,
+          enableProgress: boolean,
+        ) => Reporter
+      }
+      const posted = vi
+        .spyOn(internals, "postMessage")
+        .mockImplementation(() => {})
+      const reporter = internals.createProgressReporter(
+        {} as MessageEvent,
+        "request-1",
+        true,
+      )
+      reporter.report({ total: CHUNKS, processed: 1 })
+      reporter.report({ total: CHUNKS, processed: 2 })
+      reporter.flush()
+      expect(posted).toHaveBeenCalledTimes(2)
+
+      // The answer or the error goes out after the flush; a late chunk's
+      // report must not follow it.
+      reporter.report({ total: CHUNKS, processed: 3 })
+      await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS + SETTLE_MS)
+
+      expect(posted).toHaveBeenCalledTimes(2)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it("keeps its interval when the wall clock steps back mid-upload", async () => {
       fakeTheThrottle()
       const CLOCK_STEP_BACK_MS = 60 * 60 * 1000
