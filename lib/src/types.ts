@@ -1713,8 +1713,8 @@ export const DownloadDataResponseMessageSchema = z.object({
 })
 
 /**
- * A write on `requestId` is waiting for its drive (the write path, the
- * cross-tab lock, the partition lease). Said once the wait has lasted
+ * A write on `requestId` is waiting for its drive (the cross-tab lock, the
+ * partition lease). Said once the wait has lasted
  * `REQUEST_QUEUED_ANNOUNCE_DELAY_MS` and on a beat while it goes on; the
  * client's timeout does not run meanwhile. A write that gets its drive
  * sooner is never said to be queued
