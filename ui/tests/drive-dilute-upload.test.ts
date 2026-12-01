@@ -19,7 +19,13 @@ import {
   createAccountWithOnChainDrive,
   storedDrive,
 } from './drive-onchain-setup'
-import { addDrive, completeCreateFlow, mintToPostageSigner, waitForBatchIngestion } from './helpers'
+import {
+  addDrive,
+  chooseOption,
+  completeCreateFlow,
+  mintToPostageSigner,
+  waitForBatchIngestion,
+} from './helpers'
 
 /** Enough for a few hundred chunks. */
 const MANY_CHUNKS_BYTES = 400_000
@@ -83,7 +89,7 @@ async function uploadResizeUpload(device: Device) {
   await identity.getByRole('button', { name: 'Expand drive' }).click()
   await identity.getByRole('button', { name: 'Increase size' }).click()
   const dialog = identity.getByRole('dialog')
-  await dialog.getByRole('combobox').selectOption(String(before!.depth + 1))
+  await chooseOption(dialog.getByRole('combobox'), String(before!.depth + 1))
   await dialog.getByRole('button', { name: 'Proceed' }).click()
   await expect(identity.getByText('Your drive is now larger')).toBeVisible({
     timeout: ONCHAIN_TIMEOUT_MS,
