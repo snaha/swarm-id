@@ -80,12 +80,16 @@ overrides:
   yaml@^1: 1.10.3
 
 # What `pnpm audit` still reports once the overrides above are applied, each
-# accepted for the reason beside it. The audit gates the npm publish and both
-# production deploys (.github/workflows/audit.yml), so an advisory missing from
-# this list stops them: override it above, or add it here with why it does not
-# reach what ships. Each group names the issue that clears it, and the audit
-# job fails on an entry that is no longer reported, so a fix taken deletes its
-# entries in the same PR.
+# accepted for the reason beside it. An advisory missing from this list stops
+# the npm publish (.github/workflows/audit.yml) and fails the pull request that
+# brings it in (audit-pr.yml): override it above, or add it here with why it
+# does not reach what ships. Each group names the issue that clears it. A pull
+# request that leaves an entry nothing reports fails as well, so a fix taken
+# deletes its entries in the same PR. What upstream changes under `main` is
+# listed in the audit's tracking issue instead (audit-drift.yml).
+#
+# .github/scripts/dependency-audit.ts reads this block and takes one form only:
+# the `ignoreGhsas` key, with one `- GHSA-…` entry per line.
 auditConfig:
   ignoreGhsas:
     # Inside @web3-onboard/core and @relayprotocol/relay-sdk, with no fix in

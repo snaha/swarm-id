@@ -7,6 +7,48 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 The dependency audit judges a pull request by what it adds, and stops no deploy
+
+**Context.** The audit of 2026-11-11 ran on every push to `main` and on pull
+requests that touched dependency files, and stopped both production deploys
+and the release. Its answer depends on the advisory database, which changes
+with no commit here. In 18 days four advisory events turned it red
+([#1055](https://github.com/snaha/swarm-id/issues/1055)): two were withdrawn
+upstream and one was in lint tooling, and each time the run that failed
+belonged to whoever pushed next. Five pushes to `main` were not deployed,
+while production went on serving the same lockfile.
+
+**Decision.** Three checks replace the one gate, each tied to what can change
+its answer:
+
+- A pull request fails on an advisory it introduces compared with its base,
+  and on an accepted entry it leaves with nothing reporting it
+  (`audit-pr.yml`). One that both sides have is not the pull request's.
+- `main` is audited daily, and when its lockfile or its accepted list changes
+  (`audit-drift.yml`). What is reported and not accepted, or accepted and not
+  reported, is kept in one issue that the workflow opens, updates and closes.
+  It stops nothing.
+- The release keeps the gate of 2026-11-11 (`audit.yml`), which also runs on
+  the release PR, before the tag is cut. The deploys do not wait on it.
+
+The comparison is ours (`.github/scripts/dependency-audit.ts`) over
+`pnpm audit --json` for both sides, so all three ask the registry the same
+question and read one accepted list, `auditConfig.ignoreGhsas`.
+
+**Why.** Stopping a deploy does not take a dependency out of production, which
+already runs that lockfile; it holds back the unrelated change, and it is
+pressure to take a fix younger than the release-age rule allows. A check whose
+answer follows from the diff blames the change that caused it and can be
+required. Drift that no commit causes is a matter of time, so it gets a clock
+and an issue. A severity floor would not have done it: of the three advisories
+newly published, one was critical, in lint tooling, and one high, withdrawn the
+same day. A publish cannot be taken back, and the exact pins hand the lib's
+direct dependencies to whoever installs it, so the release stays gated. GitHub's
+dependency review was the alternative for pull requests: it asks GitHub's
+dependency graph where the gate asks the registry, marks dev-only packages of
+this lockfile as runtime, and does not run locally. The cost is that nothing
+but the next release forces the issue to be acted on.
+
 ## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
 
 **Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and
