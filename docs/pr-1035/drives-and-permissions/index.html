@@ -78,7 +78,7 @@
 account’s <strong>sharing key</strong> to read and publish shared data with. Both are the user’s to grant. An
 app says what it needs when it connects, or asks later; the user answers on the connect screen,
 and can change the answer at any time in Swarm ID.</p>
-<div class="intro-shots"><figure><img src="/docs/pr-1035/_astro/connect-request.CcJzFhTp_HXJwt.webp" alt="The connect screen asking for a drive, an optional scratch drive, and the data sharing and write access switches" loading="lazy" decoding="async" width="480" height="760"><figcaption><p>The connect screen asks for what the app needs: here a drive, an optional scratch drive, and
+<div class="intro-shots"><figure><img src="/docs/pr-1035/_astro/connect-request.CcJzFhTp_HXJwt.webp" alt="The connect screen asking for a drive, an optional scratch drive, and the Cross-app data switches, Read and Write" loading="lazy" decoding="async" width="480" height="760"><figcaption><p>The connect screen asks for what the app needs: here a drive, an optional scratch drive, and
 the two sharing switches.</p></figcaption></figure><figure><img src="/docs/pr-1035/_astro/app-permissions.CYP6DpSr_Z2aXb9d.webp" alt="An app's own page in Swarm ID, under Apps: its drive, its sharing switches with one pinned apart from the account default, how long it stays connected, and Disconnect and Revoke access" loading="lazy" decoding="async" width="480" height="410"><figcaption><p>Later, the app’s own page under <strong>Apps</strong> shows everything it holds, and every
 control there applies as it is changed.</p></figcaption></figure></div>
 <div class="sl-heading-wrapper level-h2"><h2 id="drives">Drives</h2><a class="sl-anchor-link" href="#drives"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Drives”</span></a></div>
@@ -191,13 +191,13 @@ nothing about whether it still accepts writes.</li>
 <p>Besides its own origin-bound app key, every app the account connects can reach the account-wide
 <strong>sharing key</strong>: the key other people grant to when they share something with this person in
 every app, rather than in one (<a href="../api/#which-key-do-i-grant-to">Which key do I grant to?</a>).
-Two switches decide what an app may do with it:</p>
+Two switches under <strong>Cross-app data</strong> decide what an app may do with it (<code dir="auto">dataSharing</code> and
+<code dir="auto">writeAccess</code> in the API):</p>
 <ul>
-<li><strong>Data sharing</strong> — read what was shared with the sharing key, and see it as
+<li><strong>Read</strong> — read what was shared with the sharing key, and see it as
 <code dir="auto">identity.sharingPublicKey</code>. Off, the key is withheld from the app altogether.</li>
-<li><strong>Write access</strong> — publish and manage shares as the identity (<code dir="auto">publisher: "identity"</code> on
-<code dir="auto">actUploadData</code>, and adding or revoking grantees of such a share). Never on without data
-sharing.</li>
+<li><strong>Write</strong> — publish and manage shares as the identity (<code dir="auto">publisher: "identity"</code> on
+<code dir="auto">actUploadData</code>, and adding or revoking grantees of such a share). Never on without Read.</li>
 </ul>
 <p>The app key is never gated: a share made out to it, or published by it, works whatever the
 switches say. Drives are not affected either.</p>
@@ -211,7 +211,7 @@ pinned apart from the defaults is marked <strong>Custom permissions</strong> in 
 <p>An app asks for a switch the way it asks for a drive, at connect or later:</p>
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="typescript"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">const </span><span style="--0:#82AAFF;--1:#3B61B0">client</span><span style="--0:#C792EA;--1:#8844AE"> = </span><span style="--0:#7FDBCA;--1:#096E72">new</span><span style="--0:#C792EA;--1:#8844AE"> </span><span style="--0:#82AAFF;--1:#3B61B0">SwarmIdClient</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#919F9F;--1:#5D6376">// …</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#C792EA;--1:#8844AE">  </span></span><span style="--0:#C792EA;--1:#8844AE">permissions: { dataSharing: </span><span style="--0:#FF6A83;--1:#A24848">true</span><span style="--0:#C792EA;--1:#8844AE">, writeAccess: </span><span style="--0:#FF6A83;--1:#A24848">true</span><span style="--0:#C792EA;--1:#8844AE"> },</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">}</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="const client = new SwarmIdClient({  // …  permissions: { dataSharing: true, writeAccess: true },})"><div></div></button></div></figure></div>
 <p>The connect screen shows only a switch that is not already on for this app, off, for the user to
-turn on; write access sits disabled until data sharing is on. A switch turned on is pinned for the
+turn on; Write sits disabled until Read is on. A switch turned on is pinned for the
 app with the connection; one the user left off is not granted.</p>
 <p>Later, <a href="../api/#requestpermissionspermissions"><code dir="auto">requestPermissions()</code></a> opens the same popup with
 any mix of drives and switches, and resolves with what the app holds once it closes. When every
