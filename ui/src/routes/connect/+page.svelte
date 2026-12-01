@@ -78,7 +78,7 @@
     // page commits the handshake once the drives are settled.
     const appSecret = reusableAppSecret(account, request.appOrigin)
     if (appSecret !== undefined) {
-      connectStore.setFirstConnect(false) // a valid entry exists by definition
+      connectStore.setVerified(false) // no unlock: the prior connection carries the secret
       connectStore.setPending({ account, appSecret })
       sessionStore.setCurrentAccount(account.id)
       await goto(resolve(routes.CONNECT_DONE))
@@ -93,11 +93,7 @@
     if (!request) {
       return
     }
-    // Whether the account has ever used this app (removed apps' tombstones
-    // don't count). The done page keys the drive-picker variant off it.
-    connectStore.setFirstConnect(
-      account.activeApps.every((app) => app.appUrl !== request.appOrigin),
-    )
+    connectStore.setVerified(true)
     connectStore.setPending({
       account,
       appSecret: await deriveAppSecret(entropy, request.appOrigin),

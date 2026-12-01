@@ -40,10 +40,6 @@ const DRIVE_REQUEST_STORAGE_KEY = 'swarm-id-demo-drive-request'
 /** What the demo asks for at connect (#862); picked in the sidebar, applied on the next connect. */
 export const DRIVE_REQUEST_PRESETS = {
   default: { label: 'Account default (no request)', request: undefined },
-  'regular-optional-scratch': {
-    label: 'Drive + optional scratch drive',
-    request: [{ kind: 'regular' }, { kind: 'scratch', optional: true }],
-  },
   'regular-scratch': {
     label: 'Drive + scratch drive',
     request: [

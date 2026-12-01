@@ -63,10 +63,10 @@ function deriveAppName(origin: string): string {
 }
 
 let request = $state<ConnectRequest | undefined>(undefined)
-// Whether the connect that just completed was the account's FIRST to this app
-// (no active connected-app entry at select time). Set by the chooser right
-// before the handshake; the done page keys the drive-picker variant off it.
-let firstConnect = $state(false)
+// Whether the user just passed the account's security method (passkey,
+// wallet, password) to connect, rather than reusing a still-valid prior
+// connection. The done page confirms it with a toast (#1009).
+let verified = $state(false)
 let pending = $state<PendingConnect | undefined>(undefined)
 
 function parsePermissions(raw: string | null): Permissions | undefined {
@@ -84,12 +84,12 @@ export const connectStore = {
     return request
   },
 
-  get firstConnect() {
-    return firstConnect
+  get verified() {
+    return verified
   },
 
-  setFirstConnect(value: boolean) {
-    firstConnect = value
+  setVerified(value: boolean) {
+    verified = value
   },
   get pending() {
     return pending
@@ -139,7 +139,7 @@ export const connectStore = {
 
   clear() {
     request = undefined
-    firstConnect = false
+    verified = false
     pending = undefined
   },
 }

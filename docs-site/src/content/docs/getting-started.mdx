@@ -142,9 +142,9 @@ more says so, and the connect screen asks for it:
 const client = new SwarmIdClient({
   // …
   permissions: {
-    // One row per drive on the connect screen: a regular drive, and a scratch
-    // drive the user may leave empty.
-    drives: [{ kind: 'regular' }, { kind: 'scratch', optional: true }],
+    // One row per drive on the connect screen; the user may leave it empty.
+    // Ask for more later, when a feature needs it.
+    drives: [{ kind: 'regular' }],
     // Asked only when the user has it off.
     dataSharing: true,
   },
