@@ -8,6 +8,7 @@
   import { DEFAULT_BEE_NODE_URL } from '@snaha/swarm-id'
   import { DEFAULT_GNOSIS_RPC_URL, isHttpUrl } from '@snaha/swarm-id/internal'
 
+  import { Alert, AlertAction, AlertDescription } from '$lib/components/ui/alert'
   import { Button } from '$lib/components/ui/button'
   import { Dialog } from '$lib/components/ui/dialog'
   import { Input } from '$lib/components/ui/input'
@@ -127,20 +128,17 @@
 
 <Dialog title="Network settings" {onclose}>
   {#if warningVisible}
-    <!-- SwarmID-MVP "Alert": icon and text top-aligned, the button centred on the row. -->
-    <div
-      role="alert"
-      class="bg-muted flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-sm"
-    >
-      <div class="flex flex-1 items-start gap-2">
-        <CircleAlert class="mt-0.5 size-4 shrink-0" />
-        <p class="flex-1">
-          Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
-          you know what you're doing.
-        </p>
-      </div>
-      <Button variant="outline" size="xs" onclick={() => (warningVisible = false)}>OK</Button>
-    </div>
+    <!-- The Figma alert: muted, with its OK centred on the row. -->
+    <Alert class="bg-muted">
+      <CircleAlert />
+      <AlertDescription class="text-foreground">
+        Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
+        you know what you're doing.
+      </AlertDescription>
+      <AlertAction class="top-1/2 -translate-y-1/2">
+        <Button variant="outline" size="xs" onclick={() => (warningVisible = false)}>OK</Button>
+      </AlertAction>
+    </Alert>
   {/if}
 
   <div class="flex w-full flex-col gap-2">
