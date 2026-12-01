@@ -1075,6 +1075,28 @@ describe("SwarmIdClient request seam", () => {
       expect(error.message).toMatch(/silent while the write was queued/)
     })
 
+    it("says a timeout after a wait counts from when the write started, and when it was sent", async () => {
+      vi.useFakeTimers()
+      const { settled, requestId } = queuedWrite()
+      deliver({ type: "requestQueued", requestId })
+      for (let i = 0; i < LONG_UPLOAD_MS / THROTTLED_BEAT_MS; i++) {
+        await vi.advanceTimersByTimeAsync(THROTTLED_BEAT_MS)
+        deliver({ type: "requestQueued", requestId })
+      }
+      deliver({ type: "requestStarted", requestId })
+
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS)
+
+      const error = settled.mock.calls[0][0]
+      expect(error).toMatchObject({ code: "timeout" })
+      expect(error.message).toContain(
+        `${TIMEOUT_MS}ms after the write left its queue`,
+      )
+      expect(error.message).toContain(
+        `${LONG_UPLOAD_MS + TIMEOUT_MS}ms after it was sent`,
+      )
+    })
+
     it("still times out a request the proxy says nothing about", async () => {
       vi.useFakeTimers()
       const { settled } = queuedWrite()

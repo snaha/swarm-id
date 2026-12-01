@@ -736,6 +736,8 @@ export class SwarmIdClient {
     // while the proxy says `requestQueued`, the wait is for its next beat,
     // and `requestStarted` restarts it.
     const timeout = this.roundTripTimeout(options?.timeout)
+    const sentAt = performance.now()
+    let leftQueue = false
     return new Promise((resolve, reject) => {
       const onAbort = () => {
         clearTimeout(pending.timeoutId)
@@ -754,7 +756,9 @@ export class SwarmIdClient {
             "timeout",
             queued
               ? `Request timeout after ${waited}ms: the proxy went silent while the write was queued for its drive`
-              : `Request timeout after ${waited}ms`,
+              : leftQueue
+                ? `Request timeout ${waited}ms after the write left its queue, ${Math.round(performance.now() - sentAt)}ms after it was sent`
+                : `Request timeout after ${waited}ms`,
           ),
         )
         // The proxy may still be at it, or queued to be: a write that ran
@@ -775,6 +779,7 @@ export class SwarmIdClient {
         },
         timeoutId: setTimeout(() => expire(timeout, false), timeout),
         rearm: () => {
+          leftQueue = true
           clearTimeout(pending.timeoutId)
           pending.timeoutId = setTimeout(() => expire(timeout, false), timeout)
         },
