@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 import { PASSWORD, completeCreateFlow, goToApp, openConnectPopup, seedNoChain } from './helpers'
 
 // The permissions page grants with no unlock (#711), so it refuses to render
-// inside another site's frame: a framed "Save permissions" is a clickjacking
+// inside another site's frame: a framed "Save and continue" is a clickjacking
 // target. Chain-free: the refusal comes before any account is looked up.
 const PERMISSIONS_URL =
   'http://localhost:5500/permissions#origin=https%3A%2F%2Fapp.example&permissions=%7B%7D'
@@ -15,7 +15,7 @@ test('the permissions page refuses to render inside a frame', async ({ page }) =
 
   const framed = page.frameLocator('iframe')
   await expect(framed.getByText('This page cannot be shown inside another site.')).toBeVisible()
-  await expect(framed.getByRole('button', { name: 'Save permissions' })).toHaveCount(0)
+  await expect(framed.getByRole('button', { name: 'Save and continue' })).toHaveCount(0)
 })
 
 // The Apps tab's app page grants on the spot too (#885), and is deep-linkable
@@ -117,7 +117,7 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await expect(permissions.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)
   await asked.click()
   await permissions
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => permissions.isClosed()).toBe(true)
