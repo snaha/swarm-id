@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.2](https://github.com/snaha/swarm-id/compare/v0.8.1...v0.8.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **lib:** keep a write queued for its drive alive, and stop expired requests in the proxy ([#1042](https://github.com/snaha/swarm-id/issues/1042)) ([5ddc76d](https://github.com/snaha/swarm-id/commit/5ddc76d5c2130ec3ae38c6e7929c8eea99443955))
+* **lib:** upload a stamped SOC direct unless the caller asks for deferred ([#1026](https://github.com/snaha/swarm-id/issues/1026)) ([8e24a19](https://github.com/snaha/swarm-id/commit/8e24a199d3e7e05577c2821dc6b9c33f98ceacc0))
+
 ## [0.8.1](https://github.com/snaha/swarm-id/compare/v0.8.0...v0.8.1) (2026-11-25)
 
 
