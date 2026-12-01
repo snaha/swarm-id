@@ -105,8 +105,8 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   // The app asks, from the demo's Permissions page: the popup shows that one
   // switch, off; turning it on pins it.
   await page.goto(`${DEMO_URL}/permissions`)
-  await expect(page.getByText('Data sharing: off')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Data sharing', exact: true }).last().click()
+  await expect(page.getByText('Read: off', { exact: true })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Cross-app data: Read', exact: true }).last().click()
   const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Request permissions' }).click()
   const permissions = await popupPromise
@@ -124,8 +124,8 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
 
   // The live session sees it: the key is back. Write access was not asked,
   // so it is not granted along, whatever the account default says.
-  await expect(page.getByText('Data sharing: on')).toBeVisible({ timeout: 15000 })
-  await expect(page.getByText('Write access: off')).toBeVisible()
+  await expect(page.getByText('Read: on', { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText('Write: off', { exact: true })).toBeVisible()
   await page.goto(`${DEMO_URL}/account`)
   await expect(page.getByText('Sharing Key', { exact: true })).toBeVisible()
 
@@ -250,8 +250,8 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   const accountButton = page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()
   await expect(accountButton).toBeVisible({ timeout: 10000 })
   await page.goto(`${DEMO_URL}/permissions`)
-  await expect(page.getByText('Data sharing: on')).toBeVisible()
-  await expect(page.getByText('Write access: on')).toBeVisible()
+  await expect(page.getByText('Read: on', { exact: true })).toBeVisible()
+  await expect(page.getByText('Write: on', { exact: true })).toBeVisible()
   await page.goto(`${DEMO_URL}/account`)
   await expect(page.getByText('Sharing Key', { exact: true })).toBeVisible()
 })
