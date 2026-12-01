@@ -105,11 +105,12 @@ The [public gateway](#using-the-public-gateway) is where this bites in practice:
 
 ## Priority Rules
 
-1. **User's own stamp** — Whenever the session resolved one, it is the stamp that is used
-2. **Custom Bee node** — If the user has configured a custom Bee node, the subsidised gateway is disabled (even if configured)
-3. **Subsidised gateway** — Used as a fallback when no user stamp is available
+1. **Custom Bee node** — If the user has configured a custom Bee node, the subsidised gateway is disabled (even if configured)
+2. **The user's choice** — The connect screen and the app's page in Swarm ID offer a "Use storage provided by this app" switch. On, writes that name no drive go to the gateway even while the user has a stamp; off, they never fall back to it, so a session with no usable stamp is `unavailable` with reason `no-stamp`
+3. **User's own stamp** — With no choice made, whenever the session resolved one, it is the stamp that is used
+4. **Subsidised gateway** — With no choice made, used as a fallback when no user stamp is available
 
-This ensures users retain control over their uploads while providing a fallback for those without stamps.
+This ensures users retain control over their uploads while providing a fallback for those without stamps. The table above is the case with no choice made. Either way the switch changes `uploadMode`, so watch `onConnectionChange` rather than reading it once.
 
 ## Using the public gateway
 
