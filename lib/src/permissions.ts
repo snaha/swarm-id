@@ -4,17 +4,27 @@
 import type { AppPermissions, ConnectedApp } from "./types"
 
 /**
- * What an app may do with the account-wide sharing key (#885): off unless
- * the user turned it on for this app (#998). Write access never outlives
- * data sharing — the switch is only shown once data sharing is on. One
- * function for the proxy (which enforces it) and the identity UI (which
- * shows it), so the two cannot disagree.
+ * What an app may do with the account-wide sharing key (#885) and its own
+ * secrets (#889): off unless the user turned it on for this app (#998).
+ * Write access never outlives data sharing — the switch is only shown once
+ * data sharing is on. One function for the proxy (which enforces it) and the
+ * identity UI (which shows it), so the two cannot disagree.
  */
 export function effectivePermissions(
-  app: Pick<ConnectedApp, "dataSharing" | "writeAccess"> | undefined,
+  app:
+    | Pick<
+        ConnectedApp,
+        "dataSharing" | "writeAccess" | "revealPublic" | "revealSecrets"
+      >
+    | undefined,
 ): AppPermissions {
   const dataSharing = app?.dataSharing === true
-  return { dataSharing, writeAccess: dataSharing && app?.writeAccess === true }
+  return {
+    dataSharing,
+    writeAccess: dataSharing && app?.writeAccess === true,
+    revealPublic: app?.revealPublic === true,
+    revealSecrets: app?.revealSecrets === true,
+  }
 }
 
 /**
@@ -24,12 +34,14 @@ export function effectivePermissions(
  */
 export type FieldClocks = Readonly<Record<string, string>>
 
-/** What an app holds: the drives (#862), the two switches and its session length (#885), its storage (#999). */
+/** What an app holds: the drives (#862), the four switches and its session length (#885, #889), its storage (#999). */
 export const GRANT_CLOCKS: FieldClocks = {
   drives: "drivesAt",
   appStorage: "appStorageAt",
   dataSharing: "dataSharingAt",
   writeAccess: "writeAccessAt",
+  revealPublic: "revealPublicAt",
+  revealSecrets: "revealSecretsAt",
   sessionDuration: "sessionDurationAt",
 } satisfies Partial<Record<keyof ConnectedApp, keyof ConnectedApp>>
 

@@ -81,8 +81,8 @@ The schema is `LocalAccountSchemaV1`, the signed-in arm: the portable projection
 path of BIP-44, as [Key Derivation](../key-derivation/) describes. The optional fields of the
 schema (the per-field clocks, `settings`, `defaultPostageStampBatchID`, `deleted`, `lastModified`)
 are left out of a fresh record; the UI sets them as the user edits. `settings` holds the app session
-duration, which a connected app may override with its own `sessionDuration`. The sharing switches
-(`dataSharing`, `writeAccess`) live on each connected app's entry, off when absent. `deleted` is set only by deleting the account, and a record carrying
+duration, which a connected app may override with its own `sessionDuration`. The switches
+(`dataSharing`, `writeAccess`, `revealPublic`, `revealSecrets`) live on each connected app's entry, off when absent. `deleted` is set only by deleting the account, and a record carrying
 `deleted: true` is mid-deletion: the UI removes it once the deletion is published, or takes the
 marker back if it never is.
 

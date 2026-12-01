@@ -264,21 +264,41 @@ function toBatchId(hex: string): BatchId {
 }
 
 // ----------------------------------------------------------------------------
-// The sharing switches (#885)
+// The switches (#885, #889): cross-app data and privacy
 // ----------------------------------------------------------------------------
 
-export const PERMISSION_NAMES: readonly PermissionName[] = ['dataSharing', 'writeAccess']
-
-/**
- * The heading the two switches sit under. Not "data sharing": that reads as
- * ACT to Swarm users (#1078).
- */
-export const CROSS_APP_DATA = {
-  title: 'Cross-app data',
-  help: 'Data shared between connected apps. Read lets this app see data other apps have added. Write lets it add its own data for them to see.',
+export interface SwitchGroup {
+  title: string
+  /** The heading's tooltip */
+  help: string
+  names: readonly PermissionName[]
 }
 
-/** The two switches as the designs word them (SwarmID-MVP, PERMISSIONS). */
+/**
+ * The sharing key's two switches. Not "data sharing": that reads as ACT to
+ * Swarm users (#1078).
+ */
+export const CROSS_APP_DATA: SwitchGroup = {
+  title: 'Cross-app data',
+  help: 'Data shared between connected apps. Read lets this app see data other apps have added. Write lets it add its own data for them to see.',
+  names: ['dataSharing', 'writeAccess'],
+}
+
+/** What the app may see of the account itself, each switch on its own (#889, #746). */
+export const PRIVACY: SwitchGroup = {
+  title: 'Privacy',
+  help: 'Choose which of your account data this app can access',
+  names: ['revealPublic', 'revealSecrets'],
+}
+
+/** The groups in the order the designs show them (SwarmID-MVP, PERMISSIONS). */
+export const SWITCH_GROUPS: readonly SwitchGroup[] = [CROSS_APP_DATA, PRIVACY]
+
+export const PERMISSION_NAMES: readonly PermissionName[] = SWITCH_GROUPS.flatMap(
+  (group) => group.names,
+)
+
+/** The switches as the designs word them (SwarmID-MVP, PERMISSIONS). */
 export const SWITCH_COPY: Record<PermissionName, { label: string; description: string }> = {
   dataSharing: {
     label: 'Read',
@@ -288,11 +308,20 @@ export const SWITCH_COPY: Record<PermissionName, { label: string; description: s
     label: 'Write',
     description: 'Allow this app to share data with other apps',
   },
+  revealPublic: {
+    label: 'View public keys and batch IDs',
+    description: 'Allow this app to see your public keys and the IDs of your drives on Swarm',
+  },
+  revealSecrets: {
+    label: 'Access derived private keys',
+    description: 'Allow this app to read the private keys derived for it',
+  },
 }
 
 /** A switch's accessible name: its label alone ("Read") says too little. */
 export function switchAriaLabel(name: PermissionName): string {
-  return `${CROSS_APP_DATA.title}: ${SWITCH_COPY[name].label}`
+  const group = SWITCH_GROUPS.find((candidate) => candidate.names.includes(name))
+  return `${group?.title}: ${SWITCH_COPY[name].label}`
 }
 
 /**
@@ -309,6 +338,8 @@ export function switchesToAsk(
   const names: PermissionName[] = []
   if (requested?.dataSharing || requested?.writeAccess) names.push('dataSharing')
   if (requested?.writeAccess) names.push('writeAccess')
+  if (requested?.revealPublic) names.push('revealPublic')
+  if (requested?.revealSecrets) names.push('revealSecrets')
   return names.filter((name) => !current[name])
 }
 
@@ -324,10 +355,14 @@ export function askedPatch(
   initial: AppPermissions,
   shown: AppPermissions,
   asked: readonly PermissionName[],
-): Partial<Pick<ConnectedApp, 'dataSharing' | 'writeAccess'>> {
-  const patch: Partial<Pick<ConnectedApp, 'dataSharing' | 'writeAccess'>> = {}
+): Partial<Pick<ConnectedApp, PermissionName>> {
+  const patch: Partial<Pick<ConnectedApp, PermissionName>> = {}
   if (asked.includes('dataSharing') && shown.dataSharing !== initial.dataSharing) {
     patch.dataSharing = shown.dataSharing
+  }
+  // The privacy switches stand alone: pinned when asked and moved.
+  for (const name of PRIVACY.names) {
+    if (asked.includes(name) && shown[name] !== initial[name]) patch[name] = shown[name]
   }
   const writeAsked = asked.includes('writeAccess') && shown.dataSharing
   const writeAccess = writeAsked && shown.writeAccess
@@ -339,12 +374,11 @@ export function askedPatch(
 }
 
 /**
- * Whether the app holds anything apart from the defaults — a switch on, or
+ * Whether the app holds anything apart from the defaults — any switch on, or
  * its own session length — the Apps tab's "Custom permissions" badge and
  * what "Reset permissions" puts back.
  */
-export function customised(
-  app: Pick<ConnectedApp, 'dataSharing' | 'writeAccess' | 'sessionDuration'>,
-): boolean {
-  return effectivePermissions(app).dataSharing || app.sessionDuration !== undefined
+export function customised(app: Pick<ConnectedApp, PermissionName | 'sessionDuration'>): boolean {
+  const held = effectivePermissions(app)
+  return PERMISSION_NAMES.some((name) => held[name]) || app.sessionDuration !== undefined
 }

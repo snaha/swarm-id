@@ -7,6 +7,24 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 Privacy is two switches, and the postage signer's address is one of them's
+
+**Context.** Draft #922 put an app's raw values behind one "Key export" switch: an `AppSecret`'s
+bytes (#889) and the postage batch behind a drive (#746). The designs have two Privacy switches,
+"View public keys and batch IDs" and "Access derived private keys" (SwarmID-MVP, PERMISSIONS and
+APP PAGE), and `identity.postageSignerAddress` stayed open to every app, though it owns the
+account's batches on chain.
+
+**Decision.** `revealPublic` ("View public keys and batch IDs") gates
+`drive.revealPostageBatch()` and `identity.postageSignerAddress`; `revealSecrets` ("Access derived
+private keys") gates `AppSecret.reveal()`. Both are per app and off until turned on, like the
+sharing switches.
+
+**Why.** Seeing which batches are the user's and holding keys derived for the app are different
+risks: the first tracks the user on chain, the second hands the app key material it can take
+elsewhere. One switch would ask for both whenever an app needs either. The signer's address is
+the key to every batch the account owns, so hiding batch ids while handing it out hid nothing.
+
 ## 2026-12-01 The sharing switches are off until turned on for an app
 
 **Context.** Cross-app data Read and Write (#885) had account-wide defaults, on unless the user

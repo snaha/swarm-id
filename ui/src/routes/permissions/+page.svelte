@@ -32,21 +32,18 @@
 
   import AppHeader from '$lib/components/app-header.svelte'
   import AppIcon from '$lib/components/app-icon.svelte'
-  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
+  import AskedSwitches from '$lib/components/asked-switches.svelte'
   import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
   import { Button } from '$lib/components/ui/button'
-  import { Switch } from '$lib/components/ui/switch'
   import { type PickerRow, kindOf, rowsGrant } from '$lib/drive-request'
   import {
     type PermissionsPageRequest,
-    SWITCH_COPY,
     askedPatch,
     grantAfterRequest,
     grantableOnRequest,
     parsePermissionsHash,
     requestRows,
     sameGrant,
-    switchAriaLabel,
     switchesToAsk,
   } from '$lib/permissions-request'
   import routes from '$lib/routes'
@@ -60,8 +57,18 @@
   let rows = $state<PickerRow[]>([])
   let allTicked = $state(false)
   /** The sharing switches: what was in effect at load, and what they show now. */
-  let initialSharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
-  let sharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
+  let initialSharing = $state<AppPermissions>({
+    dataSharing: true,
+    writeAccess: true,
+    revealPublic: false,
+    revealSecrets: false,
+  })
+  let sharing = $state<AppPermissions>({
+    dataSharing: true,
+    writeAccess: true,
+    revealPublic: false,
+    revealSecrets: false,
+  })
 
   /** Flip a switch; write access cannot outlive data sharing. */
   function flip(name: PermissionName) {
@@ -186,23 +193,7 @@
             {#if switches.length > 0 && (rows.length > 0 || requested === 'all')}
               <div class="bg-border h-px w-full"></div>
             {/if}
-            {#if switches.length > 0}
-              <CrossAppDataHeading />
-            {/if}
-            {#each switches as name (name)}
-              <div class="flex w-full items-start gap-3">
-                <Switch
-                  checked={sharing[name]}
-                  disabled={name === 'writeAccess' && !sharing.dataSharing}
-                  aria-label={switchAriaLabel(name)}
-                  onclick={() => flip(name)}
-                />
-                <div class="flex flex-col gap-1 text-sm">
-                  <span class="font-medium">{SWITCH_COPY[name].label}</span>
-                  <span class="text-muted-foreground">{SWITCH_COPY[name].description}</span>
-                </div>
-              </div>
-            {/each}
+            <AskedSwitches names={switches} shown={sharing} onflip={flip} />
             <Button class="w-full" onclick={save} disabled={saving}>
               {saving ? 'Saving…' : 'Save permissions'}
             </Button>

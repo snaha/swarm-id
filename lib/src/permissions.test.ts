@@ -11,22 +11,38 @@ import {
 } from "./permissions"
 
 describe("effectivePermissions", () => {
+  const OFF = {
+    dataSharing: false,
+    writeAccess: false,
+    revealPublic: false,
+    revealSecrets: false,
+  }
+
   it("is off unless turned on for the app (#998)", () => {
-    expect(effectivePermissions(undefined)).toEqual({
-      dataSharing: false,
-      writeAccess: false,
-    })
-    expect(effectivePermissions({ writeAccess: true })).toEqual({
-      dataSharing: false,
-      writeAccess: false,
-    })
+    expect(effectivePermissions(undefined)).toEqual(OFF)
+    expect(effectivePermissions({ writeAccess: true })).toEqual(OFF)
     expect(effectivePermissions({ dataSharing: true })).toEqual({
+      ...OFF,
       dataSharing: true,
-      writeAccess: false,
     })
     expect(
       effectivePermissions({ dataSharing: true, writeAccess: true }),
-    ).toEqual({ dataSharing: true, writeAccess: true })
+    ).toEqual({ ...OFF, dataSharing: true, writeAccess: true })
+  })
+
+  // The privacy switches (#889, #746): each on its own, apart from the
+  // sharing key.
+  it("grants each privacy switch only when turned on for the app", () => {
+    expect(effectivePermissions({ revealPublic: true })).toEqual({
+      ...OFF,
+      revealPublic: true,
+    })
+    expect(effectivePermissions({ revealSecrets: true })).toEqual({
+      ...OFF,
+      revealSecrets: true,
+    })
+    expect(GRANT_CLOCKS.revealPublic).toBe("revealPublicAt")
+    expect(GRANT_CLOCKS.revealSecrets).toBe("revealSecretsAt")
   })
 })
 

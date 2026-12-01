@@ -8,6 +8,7 @@ import {
   completeCreateFlow,
   goToApp,
   openConnectPopup,
+  requestFromDemo,
   seedNoChain,
 } from './helpers'
 
@@ -236,4 +237,62 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await expect(page.getByText('Write: on', { exact: true })).toBeVisible()
   await page.goto(`${DEMO_URL}/account`)
   await expect(page.getByText('Sharing Key', { exact: true })).toBeVisible()
+})
+
+// #889, #746: the two Privacy switches, asked for by the app, each on its own,
+// and shown again on the app's page in Swarm ID.
+test('the Privacy switches are asked for one by one and shown on the app page', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await seedNoChain(page)
+  await page.goto('/?signin')
+  await expect(page.getByRole('link', { name: 'Create a new account' })).toBeVisible({
+    timeout: 15000,
+  })
+  await completeCreateFlow(page)
+  await page.getByRole('button', { name: 'Stay local for now' }).click()
+  await expect(page).toHaveURL(/\/$/)
+
+  await page.goto(DEMO_URL)
+  const connect = await openConnectPopup(page)
+  await connect.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
+  await connect.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
+  await connect.getByRole('button', { name: 'Confirm' }).click()
+  await goToApp(connect)
+  await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
+    timeout: 10000,
+  })
+
+  const VIEW = 'View public keys and batch IDs'
+  const ACCESS = 'Access derived private keys'
+  const popup = await requestFromDemo(page, DEMO_URL, [`Privacy: ${VIEW}`, `Privacy: ${ACCESS}`])
+  await expect(popup.getByText('Privacy', { exact: true })).toBeVisible()
+  const view = popup.getByRole('switch', { name: `Privacy: ${VIEW}` })
+  const access = popup.getByRole('switch', { name: `Privacy: ${ACCESS}` })
+  await expect(view).toHaveAttribute('aria-checked', 'false')
+  await expect(access).toHaveAttribute('aria-checked', 'false')
+  // Each stands alone: turning one on leaves the other as it is.
+  await view.click()
+  await expect(access).toBeEnabled()
+  await expect(access).toHaveAttribute('aria-checked', 'false')
+  await popup
+    .getByRole('button', { name: 'Save permissions' })
+    .click()
+    .catch(() => undefined)
+  await expect.poll(() => popup.isClosed()).toBe(true)
+  await expect(page.getByText(`${VIEW}: on`, { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(`${ACCESS}: off`, { exact: true })).toBeVisible()
+
+  // The app's page shows both under Privacy, and Reset turns them off.
+  await page.goto('/')
+  await page.getByRole('tab', { name: 'Apps' }).click()
+  await expect(page.getByText('Custom permissions')).toBeVisible()
+  await page.getByRole('button', { name: APP_NAME }).click()
+  const pageView = page.getByRole('switch', { name: `Privacy: ${VIEW}` })
+  const pageAccess = page.getByRole('switch', { name: `Privacy: ${ACCESS}` })
+  await expect(pageView).toHaveAttribute('aria-checked', 'true')
+  await expect(pageAccess).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('button', { name: 'Reset permissions' }).click()
+  await expect(pageView).toHaveAttribute('aria-checked', 'false')
 })
