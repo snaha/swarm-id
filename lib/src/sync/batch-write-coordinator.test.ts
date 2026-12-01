@@ -450,11 +450,18 @@ describe("BatchWriteCoordinator.withWrite — aborted while queued", () => {
       expect(outcome).toHaveBeenCalledWith(
         expect.objectContaining({ code: "aborted" }),
       )
+      // Nothing is left running: no poll, no lease timeout, no refresh tick.
+      expect(vi.getTimerCount()).toBe(0)
       await vi.advanceTimersByTimeAsync(SLOT_WAIT_TIMEOUT_MS)
       expect(lease.acquire).toHaveBeenCalledTimes(1)
       expect(stamper.bindPartition).not.toHaveBeenCalled()
       expect(coordinator.currentPartition).toBeUndefined()
       expect(op).not.toHaveBeenCalled()
+
+      // The next write acquires afresh and claims the slot.
+      expect(await coordinator.withWrite(op, { wait: "block" })).toBe("ok")
+      expect(lease.acquire).toHaveBeenCalledTimes(2)
+      expect(coordinator.currentPartition).toBe(2)
     } finally {
       vi.useRealTimers()
     }
