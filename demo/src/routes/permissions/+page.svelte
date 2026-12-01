@@ -284,11 +284,7 @@
       </CardDescription>
     </CardHeader>
     <CardContent class="space-y-4">
-      <AsyncButton
-        onclick={saveNote}
-        disabled={!clientStore.authenticated}
-        loadingText="Saving…"
-      >
+      <AsyncButton onclick={saveNote} disabled={!clientStore.authenticated} loadingText="Saving…">
         Save a note
       </AsyncButton>
       {#if noteResult}
