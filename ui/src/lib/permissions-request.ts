@@ -276,6 +276,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = ['dataSharing', 'writ
  */
 export const CROSS_APP_DATA = {
   title: 'Cross-app data',
+  description: 'Choose how this app uses data shared between connected apps.',
   help: 'Data shared between connected apps. Read lets this app see data other apps have added. Write lets it add its own data for them to see.',
 }
 
@@ -295,6 +296,15 @@ export const SWITCH_COPY: Record<
     description: 'Allow this app to share data with other apps',
     accountDescription: 'Allow apps to share data with other apps',
   },
+}
+
+/** The text under a switch: what the app said it does with it, else the default (#1031). */
+export function switchDescription(
+  requested: Permissions | undefined,
+  name: PermissionName,
+): string {
+  const asked = requested?.[name]
+  return (typeof asked === 'object' && asked.description) || SWITCH_COPY[name].description
 }
 
 /** A switch's accessible name: its label alone ("Read") says too little. */

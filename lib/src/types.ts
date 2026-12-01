@@ -470,14 +470,14 @@ export type DriveTargetOptions = Pick<UploadOptions, "batchID">
 /** Which drive `fitProbability()` asks about, and whether the save is encrypted (the default) */
 export type FitOptions = Pick<UploadOptions, "batchID" | "encrypt">
 
-const DRIVE_DESCRIPTION_MAX_LENGTH = 120
+const DESCRIPTION_MAX_LENGTH = 120
 const DRIVE_REQUEST_MAX_ROWS = 8
 
 /** One drive an app asks for at connect (#862), shown as a row of the picker */
 export const DriveRequirementSchema = z.object({
   kind: DriveKindSchema,
   /** Helper text under the row, e.g. "Used to store your messages" */
-  description: z.string().max(DRIVE_DESCRIPTION_MAX_LENGTH).optional(),
+  description: z.string().max(DESCRIPTION_MAX_LENGTH).optional(),
   /** The user may leave the row empty; the app finds out from `getDrives()` */
   optional: z.boolean().optional(),
 })
@@ -496,6 +496,17 @@ export const DriveRequestSchema = z.union([
 export type DriveRequest = z.infer<typeof DriveRequestSchema>
 
 /**
+ * A sharing switch an app asks for: `true`, or with the text shown under the
+ * switch, saying what the app does with it (#1031), e.g. "To show contacts
+ * saved by other apps."
+ */
+const SwitchRequestSchema = z.union([
+  z.literal(true),
+  z.object({ description: z.string().max(DESCRIPTION_MAX_LENGTH).optional() }),
+])
+export type SwitchRequest = z.infer<typeof SwitchRequestSchema>
+
+/**
  * What an app asks the user for: at connect (`ClientOptions.permissions`)
  * and, later, from a live session (#711). Drives are the first permission;
  * others join as fields here, so one message and one screen carry them all.
@@ -503,9 +514,9 @@ export type DriveRequest = z.infer<typeof DriveRequestSchema>
 export const PermissionsSchema = z.object({
   drives: DriveRequestSchema.optional(),
   /** Ask to read what was shared with the account-wide sharing key (#885) */
-  dataSharing: z.literal(true).optional(),
+  dataSharing: SwitchRequestSchema.optional(),
   /** Ask to publish and manage ACTs with that key; implies `dataSharing` */
-  writeAccess: z.literal(true).optional(),
+  writeAccess: SwitchRequestSchema.optional(),
 })
 export type Permissions = z.infer<typeof PermissionsSchema>
 

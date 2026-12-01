@@ -55,7 +55,13 @@
     rowsGrant,
   } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
-  import { SWITCH_COPY, askedPatch, switchAriaLabel, switchesToAsk } from '$lib/permissions-request'
+  import {
+    SWITCH_COPY,
+    askedPatch,
+    switchAriaLabel,
+    switchDescription,
+    switchesToAsk,
+  } from '$lib/permissions-request'
   import routes from '$lib/routes'
   import { accountsStore } from '$lib/stores/accounts.svelte'
   import { connectStore } from '$lib/stores/connect.svelte'
@@ -298,7 +304,9 @@
               />
               <div class="flex flex-col gap-1 text-sm">
                 <span class="font-medium">{SWITCH_COPY[name].label}</span>
-                <span class="text-muted-foreground">{SWITCH_COPY[name].description}</span>
+                <span class="text-muted-foreground"
+                  >{switchDescription(request.permissions, name)}</span
+                >
               </div>
             </div>
           {/each}

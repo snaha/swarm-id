@@ -22,6 +22,7 @@
   import {
     DRIVE_REQUEST_PRESETS,
     type DriveRequestPreset,
+    SWITCH_REQUESTS,
     clientStore,
   } from '$lib/stores/client.svelte'
 
@@ -40,8 +41,8 @@
     ]
     const permissions: Permissions = {
       ...(askAll ? { drives: 'all' } : drives.length > 0 && { drives }),
-      ...(askDataSharing && { dataSharing: true }),
-      ...(askWriteAccess && { writeAccess: true }),
+      ...(askDataSharing && { dataSharing: SWITCH_REQUESTS.dataSharing }),
+      ...(askWriteAccess && { writeAccess: SWITCH_REQUESTS.writeAccess }),
     }
     return Object.keys(permissions).length > 0 ? permissions : undefined
   })

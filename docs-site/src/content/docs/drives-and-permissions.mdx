@@ -188,9 +188,16 @@ An app asks for a switch the way it asks for a drive, at connect or later:
 ```typescript
 const client = new SwarmIdClient({
   // …
-  permissions: { dataSharing: true, writeAccess: true },
+  permissions: {
+    dataSharing: { description: 'To show contacts saved by other apps.' },
+    writeAccess: true,
+  },
 })
 ```
+
+Each switch is `true`, or an object whose `description` (up to 120 characters) is shown under the
+switch in place of the generic text. Say what the app does with it, in the user's terms: the
+screen already says what the switch is.
 
 The connect screen shows only a switch that is not already on for this app, off, for the user to
 turn on; Write sits disabled until Read is on. A switch turned on is pinned for the
