@@ -82,12 +82,12 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
 
   // Account-wide: data sharing off hides write access, as on the app's page.
   await page.getByRole('tab', { name: 'Apps' }).click()
-  const dataSharing = page.getByRole('switch', { name: 'Data sharing' })
+  const dataSharing = page.getByRole('switch', { name: 'Cross-app data: Read' })
   await expect(dataSharing).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('switch', { name: 'Write access' })).toBeVisible()
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toBeVisible()
   await dataSharing.click()
   await expect(dataSharing).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('switch', { name: 'Write access' })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)
 
   // The app connects into that default: no sharing key, and a request offered.
   await page.goto(DEMO_URL)
@@ -112,9 +112,9 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   const permissions = await popupPromise
   await expect(permissions.getByText(`Permissions for ${APP_NAME}`)).toBeVisible()
   await expect(permissions.getByRole('combobox')).toHaveCount(0)
-  const asked = permissions.getByRole('switch', { name: 'Data sharing' })
+  const asked = permissions.getByRole('switch', { name: 'Cross-app data: Read' })
   await expect(asked).toHaveAttribute('aria-checked', 'false')
-  await expect(permissions.getByRole('switch', { name: 'Write access' })).toHaveCount(0)
+  await expect(permissions.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)
   await asked.click()
   await permissions
     .getByRole('button', { name: 'Save permissions' })
@@ -137,38 +137,38 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await expect(page.getByText('Custom permissions')).toBeVisible()
   await page.getByRole('button', { name: APP_NAME }).click()
   await expect(page).toHaveURL(/#apps\/http%3A%2F%2Flocalhost%3A3500$/)
-  await expect(page.getByRole('switch', { name: 'Data sharing' })).toHaveAttribute(
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
     'aria-checked',
     'true',
   )
   await expect(page.getByText('Account default: off')).toBeVisible()
   // Write access was pinned off along with it: the app holds what the popup
   // showed, not the account default underneath.
-  await expect(page.getByRole('switch', { name: 'Write access' })).toHaveAttribute(
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
     'aria-checked',
     'false',
   )
   await expect(page.getByText('Account default: on')).toBeVisible()
   // Back to the defaults, write access first: it follows the account's "on".
   await page.getByRole('button', { name: 'Use account default' }).last().click()
-  await expect(page.getByRole('switch', { name: 'Write access' })).toHaveAttribute(
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
     'aria-checked',
     'true',
   )
   await page.getByRole('button', { name: 'Use account default' }).click()
-  await expect(page.getByRole('switch', { name: 'Data sharing' })).toHaveAttribute(
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
     'aria-checked',
     'false',
   )
   // Turning data sharing on here grants it alone, as the popup does: write
   // access was hidden, so it is pinned off, not left to that default.
-  await page.getByRole('switch', { name: 'Data sharing' }).click()
-  await expect(page.getByRole('switch', { name: 'Write access' })).toHaveAttribute(
+  await page.getByRole('switch', { name: 'Cross-app data: Read' }).click()
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
     'aria-checked',
     'false',
   )
   await page.getByRole('button', { name: 'Use account default' }).first().click()
-  await expect(page.getByRole('switch', { name: 'Data sharing' })).toHaveAttribute(
+  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
     'aria-checked',
     'false',
   )
@@ -220,7 +220,7 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await expect(page).toHaveURL(/\/$/)
   await page.getByRole('tab', { name: 'Apps' }).click()
-  await page.getByRole('switch', { name: 'Data sharing' }).click()
+  await page.getByRole('switch', { name: 'Cross-app data: Read' }).click()
 
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
@@ -230,8 +230,8 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await expect(popup.getByText(`Connect your Swarm ID to ${APP_NAME}`)).toBeVisible()
   // Data sharing is off for the account, so both are asked; write access is
   // there from the start but only enabled once data sharing is on.
-  const asked = popup.getByRole('switch', { name: 'Data sharing' })
-  const write = popup.getByRole('switch', { name: 'Write access' })
+  const asked = popup.getByRole('switch', { name: 'Cross-app data: Read' })
+  const write = popup.getByRole('switch', { name: 'Cross-app data: Write' })
   await expect(asked).toHaveAttribute('aria-checked', 'false')
   await expect(write).toBeDisabled()
   await asked.click()

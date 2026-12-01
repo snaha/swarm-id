@@ -498,7 +498,7 @@ async function createAccountSharingOff(page: Page) {
   await completeCreateFlow(page)
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await page.getByRole('tab', { name: 'Apps' }).click()
-  const dataSharing = page.getByRole('switch', { name: 'Data sharing' })
+  const dataSharing = page.getByRole('switch', { name: 'Cross-app data: Read' })
   await dataSharing.click()
   await expect(dataSharing).toHaveAttribute('aria-checked', 'false')
 }
@@ -518,7 +518,7 @@ test('requestPermissions() hands a partitioned session the switch turned on in i
   const popup = await requestFromDemo(page, demoOrigin!, ['Data sharing'])
   // Opened by the iframe: the hand-off goes through `window.opener`.
   expect(new URL(popup.url()).hash).toContain('challenge=')
-  await popup.getByRole('switch', { name: 'Data sharing' }).click()
+  await popup.getByRole('switch', { name: 'Cross-app data: Read' }).click()
   await popup
     .getByRole('button', { name: 'Save permissions' })
     .click()
@@ -548,9 +548,9 @@ test('the connect screen asks a partitioned session’s switches, pinned with th
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
-  const write = popup.getByRole('switch', { name: 'Write access' })
+  const write = popup.getByRole('switch', { name: 'Cross-app data: Write' })
   await expect(write).toBeDisabled()
-  await popup.getByRole('switch', { name: 'Data sharing' }).click()
+  await popup.getByRole('switch', { name: 'Cross-app data: Read' }).click()
   await write.click()
   await goToApp(popup)
 
@@ -575,7 +575,7 @@ test('a switch reaches a partitioned session over the bus when its popup is bloc
   // Opened by the page: no challenge, and marked for the bus.
   expect(new URL(popup.url()).hash).not.toContain('challenge=')
   expect(new URL(popup.url()).hash).toContain('handover=bus')
-  await popup.getByRole('switch', { name: 'Data sharing' }).click()
+  await popup.getByRole('switch', { name: 'Cross-app data: Read' }).click()
   await popup
     .getByRole('button', { name: 'Save permissions' })
     .click()

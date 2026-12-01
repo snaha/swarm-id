@@ -37,6 +37,7 @@
 
   import AccountAvatar from '$lib/components/account-avatar.svelte'
   import AppHeader from '$lib/components/app-header.svelte'
+  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DriveAddDialog from '$lib/components/drive-add-dialog.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Select, type SelectOption } from '$lib/components/ui/select'
@@ -53,7 +54,7 @@
     rowsGrant,
   } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
-  import { SWITCH_COPY, askedPatch, switchesToAsk } from '$lib/permissions-request'
+  import { SWITCH_COPY, askedPatch, switchAriaLabel, switchesToAsk } from '$lib/permissions-request'
   import routes from '$lib/routes'
   import { accountsStore } from '$lib/stores/accounts.svelte'
   import { connectStore } from '$lib/stores/connect.svelte'
@@ -281,12 +282,15 @@
               <p class="text-muted-foreground text-sm">Where this app will store data</p>
             </div>
           {/if}
+          {#if switches.length > 0}
+            <CrossAppDataHeading />
+          {/if}
           {#each switches as name (name)}
             <div class="flex w-full items-start gap-3">
               <Switch
                 checked={sharing[name]}
                 disabled={name === 'writeAccess' && !sharing.dataSharing}
-                aria-label={SWITCH_COPY[name].label}
+                aria-label={switchAriaLabel(name)}
                 onclick={() => flip(name)}
               />
               <div class="flex flex-col gap-1 text-sm">
