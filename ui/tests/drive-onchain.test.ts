@@ -23,7 +23,7 @@ import {
   createAccountWithOnChainDrive,
   storedDrive,
 } from './drive-onchain-setup'
-import { holdDriveLifetimeLock } from './helpers'
+import { chooseOption, holdDriveLifetimeLock } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -43,7 +43,7 @@ test('extend tops the batch up on chain and records the longer lifespan', async 
 
   await page.getByRole('button', { name: 'Extend lifespan' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').selectOption('days')
+  await chooseOption(dialog.getByRole('combobox'), 'days')
   await dialog.getByRole('button', { name: 'Increase' }).click()
   await dialog.getByRole('button', { name: 'Proceed' }).click()
 
@@ -64,7 +64,7 @@ test('resize keeps the lifespan by topping up BEFORE increasing the depth', asyn
 
   await page.getByRole('button', { name: 'Increase size' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').selectOption('21')
+  await chooseOption(dialog.getByRole('combobox'), '21')
   await dialog.getByRole('button', { name: 'Proceed' }).click()
 
   await expect(page.getByText('Your drive is now larger')).toBeVisible({
@@ -84,7 +84,7 @@ test('an interrupted resize resumes from chain truth without paying twice', asyn
 
   await page.getByRole('button', { name: 'Increase size' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').selectOption('21')
+  await chooseOption(dialog.getByRole('combobox'), '21')
   await dialog.getByRole('button', { name: 'Proceed' }).click()
   await expect(page.getByText('Your drive is now larger')).toBeVisible({
     timeout: ONCHAIN_TIMEOUT_MS,

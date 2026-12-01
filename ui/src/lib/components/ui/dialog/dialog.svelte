@@ -120,6 +120,9 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
+    // A layer inside the dialog handled it first: Escape on an open select
+    // (bits-ui) closes the select, not the dialog.
+    if (event.defaultPrevented) return
     if (event.key === 'Escape' && dismissable) {
       onclose()
     } else if (event.key === 'Tab') {

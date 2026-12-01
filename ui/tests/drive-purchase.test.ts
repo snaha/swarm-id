@@ -15,6 +15,7 @@ import {
   CHAIN_RPC_URL,
   addDrive,
   chainReachable,
+  chooseOption,
   completeCreateFlow,
   fundPostageSigner,
 } from './helpers'
@@ -117,7 +118,7 @@ test('buying a drive creates a batch the account owns on chain', async ({ page }
   await page.getByRole('button', { name: 'Expand drive' }).click()
   await page.getByRole('button', { name: 'Extend lifespan' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').selectOption('days')
+  await chooseOption(dialog.getByRole('combobox'), 'days')
   await dialog.getByRole('button', { name: 'Increase' }).click()
   await dialog.getByRole('button', { name: 'Proceed' }).click()
   await expect(page.getByText('lifespan has been extended')).toBeVisible({

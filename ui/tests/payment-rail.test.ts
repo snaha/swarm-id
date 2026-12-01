@@ -28,7 +28,13 @@
 import { PrivateKey } from '@ethersphere/bee-js'
 import { type Page, expect, test } from '@playwright/test'
 
-import { CHAIN_RPC_URL, addDrive, chainReachable, completeCreateFlow } from './helpers'
+import {
+  CHAIN_RPC_URL,
+  addDrive,
+  chainReachable,
+  chooseOption,
+  completeCreateFlow,
+} from './helpers'
 
 /** Where `pnpm dev:source-chain` listens, and the id it reports. */
 const SOURCE_RPC_URL = process.env.SOURCE_RPC_URL ?? 'http://localhost:31337'
@@ -348,7 +354,10 @@ async function openPaymentAndConnect(
   //    choice carried rather than making it again — picking it twice would hide
   //    an `initialMethod` that stopped reaching here. The connect prompt behind
   //    it is proof the rail resolved rather than falling through to the faucet.
-  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveValue('built-in')
+  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveAttribute(
+    'data-value',
+    'built-in',
+  )
   await expect(page.getByText('Connect wallet to proceed')).toBeVisible({
     timeout: PAYMENT_TIMEOUT_MS,
   })
@@ -379,9 +388,9 @@ async function buyPayingFrom(
   //    leads the list: the ordering is a product decision and should not
   //    silently decide which route this test covers.
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').first().selectOption(String(chainId))
+  await chooseOption(dialog.getByRole('combobox').first(), String(chainId))
   if (tokenAddress) {
-    await dialog.getByRole('combobox').nth(1).selectOption(tokenAddress)
+    await chooseOption(dialog.getByRole('combobox').nth(1), tokenAddress)
   }
 
   // 4. A quote has to arrive before Pay is live — the button is disabled until
@@ -474,8 +483,8 @@ test('a wallet short of the price is told so, and Check again lets it pay once f
   await openPaymentAndConnect(page, { address })
 
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('combobox').first().selectOption(String(SOURCE_CHAIN_ID))
-  await dialog.getByRole('combobox').nth(1).selectOption(SOURCE_USDC_ADDRESS)
+  await chooseOption(dialog.getByRole('combobox').first(), String(SOURCE_CHAIN_ID))
+  await chooseOption(dialog.getByRole('combobox').nth(1), SOURCE_USDC_ADDRESS)
 
   const shortfall = dialog.getByText('not enough for this payment')
   const pay = page.getByRole('button', { name: 'Pay with your wallet' })

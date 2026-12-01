@@ -39,6 +39,7 @@
   import AppHeader from '$lib/components/app-header.svelte'
   import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DriveAddDialog from '$lib/components/drive-add-dialog.svelte'
+  import { DRIVE_KIND_ICON } from '$lib/components/drive-kind-icon.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Select, type SelectOption } from '$lib/components/ui/select'
   import { Switch } from '$lib/components/ui/switch'
@@ -113,6 +114,7 @@
     regularDrives.map((drive) => ({
       value: drive.batchID.toHex(),
       label: labelFor(drive.batchID.toHex(), driveDisplayName(drive)),
+      icon: DRIVE_KIND_ICON.regular,
     })),
   )
 
@@ -124,6 +126,7 @@
     const choices = rowChoices(rows, index, drives).map((drive) => ({
       value: drive.batchID.toHex(),
       label: labelFor(drive.batchID.toHex(), driveDisplayName(drive)),
+      icon: DRIVE_KIND_ICON[kindOf(drive)],
     }))
     return [
       ...(rows[index].optional ? [{ value: '', label: 'None' }] : []),

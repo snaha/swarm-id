@@ -30,6 +30,7 @@ import {
   createAccountWithOnChainDrive,
   storedDrive,
 } from './drive-onchain-setup'
+import { chooseOption } from './helpers'
 
 /** The EIP-7702 delegate, from the settings the app itself resolves. */
 const DELEGATE_ADDRESS = gnosisMainnetSettings().addresses.eip7702Delegate
@@ -73,7 +74,7 @@ test('extends without the 7702 delegate, one transaction at a time', async ({ pa
 
     await page.getByRole('button', { name: 'Extend lifespan' }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('combobox').selectOption('days')
+    await chooseOption(dialog.getByRole('combobox'), 'days')
     await dialog.getByRole('button', { name: 'Increase' }).click()
     await dialog.getByRole('button', { name: 'Proceed' }).click()
 

@@ -31,6 +31,7 @@ import {
   busRoomJoined,
   buyDriveInDialog,
   chainReachable,
+  chooseOption,
   completeCreateFlow,
   expectProxyPartitioned,
   fundPostageSigner,
@@ -407,9 +408,9 @@ test('requestDrives() hands a partitioned session the drive it was granted', asy
   await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
   // Opened by the iframe: the hand-off goes through `window.opener`.
   expect(new URL(popup.url()).hash).toContain('challenge=')
-  await popup.getByRole('combobox').selectOption({ label: 'Add new drive…' })
+  await chooseOption(popup.getByRole('combobox'), { label: 'Add new drive…' })
   await buyDriveInDialog(popup.getByRole('dialog'))
-  await expect(popup.getByRole('combobox')).toHaveValue(/^[0-9a-f]{64}$/)
+  await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await popup
     .getByRole('button', { name: 'Save permissions' })
     .click()
@@ -472,9 +473,9 @@ test('requestDrives() reaches a partitioned session over the bus when its popup 
   // Opened by the page: no challenge, and marked for the bus.
   expect(new URL(popup.url()).hash).not.toContain('challenge=')
   expect(new URL(popup.url()).hash).toContain('handover=bus')
-  await popup.getByRole('combobox').selectOption({ label: 'Add new drive…' })
+  await chooseOption(popup.getByRole('combobox'), { label: 'Add new drive…' })
   await buyDriveInDialog(popup.getByRole('dialog'))
-  await expect(popup.getByRole('combobox')).toHaveValue(/^[0-9a-f]{64}$/)
+  await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await popup
     .getByRole('button', { name: 'Save permissions' })
     .click()

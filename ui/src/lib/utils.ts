@@ -7,6 +7,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** shadcn-svelte's prop helpers: a bits-ui component's props without its `child` snippet, or without both snippets. */
+export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, 'child'> : T
+export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, 'children'> : T
+export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>
+
 /**
  * Copy text to the clipboard, falling back to the legacy execCommand path
  * where the async Clipboard API is unavailable or denied (e.g. embedded
