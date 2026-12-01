@@ -280,14 +280,20 @@ export const CROSS_APP_DATA = {
 }
 
 /** The two switches as the designs word them (SwarmID-MVP, PERMISSIONS). */
-export const SWITCH_COPY: Record<PermissionName, { label: string; description: string }> = {
+export const SWITCH_COPY: Record<
+  PermissionName,
+  { label: string; description: string; accountDescription: string }
+> = {
   dataSharing: {
     label: 'Read',
     description: 'Allow this app to access data shared by other apps',
+    /** The same switch as the account default, on the Apps tab: every app, not this one. */
+    accountDescription: 'Allow apps to access data shared by other apps',
   },
   writeAccess: {
     label: 'Write',
     description: 'Allow this app to share data with other apps',
+    accountDescription: 'Allow apps to share data with other apps',
   },
 }
 

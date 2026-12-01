@@ -100,7 +100,8 @@
           onchange={(checked) =>
             (clientStore.sharingRequest = { ...clientStore.sharingRequest, dataSharing: checked })}
         />
-        <Label for="connect-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label>
+        <Label for="connect-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label
+        >
       </div>
       <div class="flex items-center gap-2">
         <Checkbox
@@ -109,7 +110,9 @@
           onchange={(checked) =>
             (clientStore.sharingRequest = { ...clientStore.sharingRequest, writeAccess: checked })}
         />
-        <Label for="connect-write-access" class="cursor-pointer text-sm">Cross-app data: Write</Label>
+        <Label for="connect-write-access" class="cursor-pointer text-sm"
+          >Cross-app data: Write</Label
+        >
       </div>
     </CardContent>
   </Card>

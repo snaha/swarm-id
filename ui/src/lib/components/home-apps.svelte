@@ -81,7 +81,7 @@
     <div class="flex w-full items-start justify-between gap-4">
       <div class="flex flex-col gap-1 text-sm">
         <p>{SWITCH_COPY.dataSharing.label}</p>
-        <p class="text-muted-foreground">Allow apps to access data shared by other apps</p>
+        <p class="text-muted-foreground">{SWITCH_COPY.dataSharing.accountDescription}</p>
       </div>
       <Switch
         checked={dataSharing}
@@ -93,7 +93,7 @@
       <div class="flex w-full items-start justify-between gap-4">
         <div class="flex flex-col gap-1 text-sm">
           <p>{SWITCH_COPY.writeAccess.label}</p>
-          <p class="text-muted-foreground">Allow apps to share data with other apps</p>
+          <p class="text-muted-foreground">{SWITCH_COPY.writeAccess.accountDescription}</p>
         </div>
         <Switch
           checked={writeAccess}

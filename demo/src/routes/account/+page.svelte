@@ -149,8 +149,8 @@
 
         {#if !clientStore.identity.sharingPublicKey}
           <p class="text-xs text-muted-foreground">
-            Sharing key withheld: cross-app data (Read) is off for this app. Turn it on in Swarm ID (Apps),
-            or ask for it from the Permissions page.
+            Sharing key withheld: cross-app data (Read) is off for this app. Turn it on in Swarm ID
+            (Apps), or ask for it from the Permissions page.
           </p>
         {:else}
           <div>
