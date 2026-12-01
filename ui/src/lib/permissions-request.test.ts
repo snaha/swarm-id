@@ -17,6 +17,7 @@ import {
   parsePermissionsHash,
   pinned,
   requestRows,
+  switchDescription,
   switchesToAsk,
   unknownDriveLabel,
   writableBatches,
@@ -209,6 +210,19 @@ describe('an edit', () => {
 
 // #885: the two sharing switches beside the drives.
 describe('the sharing switches', () => {
+  it('are described in the words the app gave, else in their own', () => {
+    const requested = { dataSharing: { description: 'To show contacts saved by other apps.' } }
+    expect(switchDescription(requested, 'dataSharing')).toBe(
+      'To show contacts saved by other apps.',
+    )
+    expect(switchDescription({ writeAccess: true }, 'writeAccess')).toBe(
+      'Allow this app to share data with other apps',
+    )
+    expect(switchDescription({ dataSharing: {} }, 'dataSharing')).toBe(
+      'Allow this app to access data shared by other apps',
+    )
+  })
+
   const off = { dataSharing: false, writeAccess: false }
   const readOnly = { dataSharing: true, writeAccess: false }
   const both = ['dataSharing', 'writeAccess'] as const

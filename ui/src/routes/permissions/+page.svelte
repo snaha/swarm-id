@@ -20,6 +20,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
+  import CircleAlert from '@lucide/svelte/icons/circle-alert'
   import {
     type AppPermissions,
     type PermissionName,
@@ -32,12 +33,13 @@
 
   import AppHeader from '$lib/components/app-header.svelte'
   import AppIcon from '$lib/components/app-icon.svelte'
-  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
+  import { Alert, AlertDescription } from '$lib/components/ui/alert'
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
   import { type PickerRow, kindOf, rowsGrant } from '$lib/drive-request'
   import {
+    CROSS_APP_DATA,
     type PermissionsPageRequest,
     SWITCH_COPY,
     askedPatch,
@@ -47,6 +49,7 @@
     requestRows,
     sameGrant,
     switchAriaLabel,
+    switchDescription,
     switchesToAsk,
   } from '$lib/permissions-request'
   import routes from '$lib/routes'
@@ -91,6 +94,7 @@
   // Write access stays on screen while data sharing is off, disabled: both
   // asked for means both shown, and one enables the other.
   const switches = $derived(switchesToAsk(page?.permissions, initialSharing))
+  const hasDrives = $derived(requested === 'all' || rows.length > 0)
 
   /** Why the page cannot grant anything, if it cannot. */
   const refusal = $derived.by(() => {
@@ -169,42 +173,71 @@
         {#if refusal}
           <p class="text-muted-foreground text-center text-sm">{refusal}</p>
         {:else if account}
+          <!-- SwarmID-MVP, PERMISSIONS (Frame 357): a section per kind of item,
+               each with its title and description, and only the sections the
+               app asked for (#1031). -->
           <div class="flex w-full flex-col gap-4">
-            {#if requested === 'all'}
-              <label class="flex w-full items-start gap-2 text-sm">
-                <input type="checkbox" bind:checked={allTicked} class="mt-0.5 size-4 shrink-0" />
-                <span class="flex flex-col gap-1">
-                  <span class="font-medium">Grant this app full drive access</span>
-                  <span class="text-muted-foreground">
-                    Access to all drives in your account, including any drives you add in the
-                    future. Only grant this if you trust the app developer.
-                  </span>
-                </span>
-              </label>
+            {#if hasDrives}
+              <section class="flex w-full flex-col gap-4">
+                <div class="flex flex-col text-base">
+                  <h2 class="font-bold">App storage</h2>
+                  <p>Choose where this app stores your data.</p>
+                </div>
+                {#if requested === 'all'}
+                  <label class="flex w-full items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      bind:checked={allTicked}
+                      class="mt-0.5 size-4 shrink-0"
+                    />
+                    <span class="flex flex-col gap-1">
+                      <span class="font-medium">Grant this app full drive access</span>
+                      <span class="text-muted-foreground">
+                        Access to all drives in your account, including any drives you add in the
+                        future. Only grant this if you trust the app developer.
+                      </span>
+                    </span>
+                  </label>
+                {/if}
+                <DrivePickerRows {account} bind:rows emptyLabel="Please select drive" />
+              </section>
             {/if}
-            <DrivePickerRows {account} bind:rows emptyLabel="Please select drive" />
-            {#if switches.length > 0 && (rows.length > 0 || requested === 'all')}
+            {#if hasDrives && switches.length > 0}
               <div class="bg-border h-px w-full"></div>
             {/if}
             {#if switches.length > 0}
-              <CrossAppDataHeading />
-            {/if}
-            {#each switches as name (name)}
-              <div class="flex w-full items-start gap-3">
-                <Switch
-                  checked={sharing[name]}
-                  disabled={name === 'writeAccess' && !sharing.dataSharing}
-                  aria-label={switchAriaLabel(name)}
-                  onclick={() => flip(name)}
-                />
-                <div class="flex flex-col gap-1 text-sm">
-                  <span class="font-medium">{SWITCH_COPY[name].label}</span>
-                  <span class="text-muted-foreground">{SWITCH_COPY[name].description}</span>
+              <section class="flex w-full flex-col gap-4">
+                <div class="flex flex-col text-base">
+                  <h2 class="font-bold">{CROSS_APP_DATA.title}</h2>
+                  <p>{CROSS_APP_DATA.description}</p>
                 </div>
-              </div>
-            {/each}
+                {#each switches as name (name)}
+                  <div class="flex w-full flex-col gap-2 text-sm">
+                    <label class="flex items-start gap-2">
+                      <Switch
+                        checked={sharing[name]}
+                        disabled={name === 'writeAccess' && !sharing.dataSharing}
+                        aria-label={switchAriaLabel(name)}
+                        onclick={() => flip(name)}
+                      />
+                      <span>{SWITCH_COPY[name].label}</span>
+                    </label>
+                    <p class="text-muted-foreground">
+                      {switchDescription(page.permissions, name)}
+                    </p>
+                  </div>
+                {/each}
+              </section>
+              <Alert role="note">
+                <CircleAlert class="text-muted-foreground" />
+                <AlertDescription>
+                  App may be able to recognise you and track your activity if you turn on
+                  {CROSS_APP_DATA.title} permissions.
+                </AlertDescription>
+              </Alert>
+            {/if}
             <Button class="w-full" onclick={save} disabled={saving}>
-              {saving ? 'Saving…' : 'Save permissions'}
+              {saving ? 'Saving…' : 'Save and continue'}
             </Button>
           </div>
         {/if}
