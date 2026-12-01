@@ -68,8 +68,8 @@ test('the permissions page renders at top level', async ({ page }) => {
   await expect(page.getByText('This account is not on this device.')).toBeVisible()
 })
 
-// #885: the sharing switches. Account-wide on the Apps tab, pinned per app on
-// the Permissions page, asked for by the app with `requestPermissions()`.
+// #885: the sharing switches. Off until turned on for the app (#998), on the
+// Permissions page or its page in Swarm ID, asked for with `requestPermissions()`.
 // Chain-free: no drive is involved, and a local account connects without one.
 const DEMO_URL = 'http://localhost:3500'
 const APP_NAME = 'Swarm ID Demo'
@@ -87,16 +87,12 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await expect(page).toHaveURL(/\/$/)
 
-  // Account-wide: data sharing off hides write access, as on the app's page.
+  // The Apps tab has the session length alone: no account-wide switches.
   await page.getByRole('tab', { name: 'Apps' }).click()
-  const dataSharing = page.getByRole('switch', { name: 'Cross-app data: Read' })
-  await expect(dataSharing).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toBeVisible()
-  await dataSharing.click()
-  await expect(dataSharing).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: /Keep apps connected for/ })).toHaveCount(1)
+  await expect(page.getByRole('switch')).toHaveCount(0)
 
-  // The app connects into that default: no sharing key, and a request offered.
+  // The app connects with every switch off: no sharing key, and a request offered.
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
@@ -215,8 +211,6 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await completeCreateFlow(page)
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await page.getByRole('tab', { name: 'Apps' }).click()
-  await page.getByRole('switch', { name: 'Cross-app data: Read' }).click()
 
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
@@ -224,7 +218,7 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
   await expect(popup.getByText(`Almost there! ${APP_NAME} needs the following`)).toBeVisible()
-  // Data sharing is off for the account, so both are asked; write access is
+  // Both switches start off for a new app, so both are asked; write access is
   // there from the start but only enabled once data sharing is on.
   const asked = popup.getByRole('switch', { name: 'Cross-app data: Read' })
   const write = popup.getByRole('switch', { name: 'Cross-app data: Write' })

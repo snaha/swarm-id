@@ -197,7 +197,7 @@
     const chosenBefore = existing?.revokedAt === undefined ? existing?.appStorage : undefined
     useAppStorage = offersStorage && (chosenBefore ?? regularDrives.length === 0)
     grantAll = holdsAll
-    initialSharing = effectivePermissions(existing, account.settings)
+    initialSharing = effectivePermissions(existing)
     sharing = { ...initialSharing }
     if (connectStore.verified) toastStore.show('Security verification successful')
   })

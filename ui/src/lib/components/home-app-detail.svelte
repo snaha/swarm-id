@@ -18,9 +18,8 @@
 
   App permissions (#998): the session length, applied at the app's next
   connect (a running session keeps its deadline), with the account default
-  as its first option, and the cross-app data switches; moving one pins it
-  for this app, even to the account default's value. "Reset permissions"
-  unpins them all. Not here yet: Privacy, which waits on #922.
+  as its first option, and the cross-app data switches, off until turned on
+  here or asked for by the app. "Reset permissions" puts them all back. Not here yet: Privacy, which waits on #922.
 -->
 <script lang="ts">
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
@@ -88,7 +87,7 @@
       drives.find((drive) => kindOf(drive) === 'regular')?.batchID.toHex(),
   )
   const connected = $derived(app.connectedUntil !== undefined && app.connectedUntil > Date.now())
-  const sharing = $derived(effectivePermissions(app, account.settings))
+  const sharing = $derived(effectivePermissions(app))
   const switches = $derived(
     PERMISSION_NAMES.filter((name) => name !== 'writeAccess' || sharing.dataSharing),
   )
@@ -382,12 +381,7 @@
   <section class="flex w-full flex-col gap-4" aria-labelledby="app-permissions">
     <div class="flex w-full items-center gap-2">
       <h2 id="app-permissions" class="flex-1 text-sm font-bold">App permissions</h2>
-      <Button
-        variant="outline"
-        size="xs"
-        disabled={!customised(app, account.settings)}
-        onclick={resetPermissions}
-      >
+      <Button variant="outline" size="xs" disabled={!customised(app)} onclick={resetPermissions}>
         Reset permissions
       </Button>
     </div>

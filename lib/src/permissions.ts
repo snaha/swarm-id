@@ -1,40 +1,20 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type {
-  AccountSettings,
-  AppPermissions,
-  ConnectedApp,
-  PermissionName,
-} from "./types"
-
-/** The account-wide default of a switch, what an unpinned app gets: on. */
-export function sharingDefault(
-  settings: AccountSettings | undefined,
-  name: PermissionName,
-): boolean {
-  return settings?.[name] ?? true
-}
+import type { AppPermissions, ConnectedApp } from "./types"
 
 /**
- * What an app may do with the account-wide sharing key (#885): its own
- * pinned values, else the account defaults, else on. Write access never
- * outlives data sharing — the switch is only shown once data sharing is on.
- * One function for the proxy (which enforces it) and the identity UI (which
+ * What an app may do with the account-wide sharing key (#885): off unless
+ * the user turned it on for this app (#998). Write access never outlives
+ * data sharing — the switch is only shown once data sharing is on. One
+ * function for the proxy (which enforces it) and the identity UI (which
  * shows it), so the two cannot disagree.
  */
 export function effectivePermissions(
   app: Pick<ConnectedApp, "dataSharing" | "writeAccess"> | undefined,
-  settings: AccountSettings | undefined,
 ): AppPermissions {
-  const dataSharing =
-    app?.dataSharing ?? sharingDefault(settings, "dataSharing")
-  return {
-    dataSharing,
-    writeAccess:
-      dataSharing &&
-      (app?.writeAccess ?? sharingDefault(settings, "writeAccess")),
-  }
+  const dataSharing = app?.dataSharing === true
+  return { dataSharing, writeAccess: dataSharing && app?.writeAccess === true }
 }
 
 /**
@@ -52,12 +32,6 @@ export const GRANT_CLOCKS: FieldClocks = {
   writeAccess: "writeAccessAt",
   sessionDuration: "sessionDurationAt",
 } satisfies Partial<Record<keyof ConnectedApp, keyof ConnectedApp>>
-
-/** The account-wide switches; the rest of `settings` rides `settingsAt`. */
-export const SETTINGS_CLOCKS: FieldClocks = {
-  dataSharing: "dataSharingAt",
-  writeAccess: "writeAccessAt",
-} satisfies Partial<Record<keyof AccountSettings, keyof AccountSettings>>
 
 /** `patch` with the clock of every field it names (even to `undefined`) set to `now`. */
 export function stampClocks<T extends object>(
