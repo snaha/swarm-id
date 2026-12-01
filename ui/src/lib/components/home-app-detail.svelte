@@ -29,6 +29,7 @@
   } from '@snaha/swarm-id/internal'
 
   import AppDrivesDialog from '$lib/components/app-drives-dialog.svelte'
+  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Select } from '$lib/components/ui/select'
@@ -47,6 +48,7 @@
     grantToConfirm,
     pinned,
     sameGrant,
+    switchAriaLabel,
     unknownDriveLabel,
     writableBatches,
   } from '$lib/permissions-request'
@@ -214,11 +216,12 @@
 
     <div class="bg-border h-px w-full"></div>
 
+    <CrossAppDataHeading />
     {#each switches as name (name)}
       <div class="flex w-full items-start gap-3">
         <Switch
           checked={sharing[name]}
-          aria-label={SWITCH_COPY[name].label}
+          aria-label={switchAriaLabel(name)}
           onclick={() => flip(name)}
         />
         <div class="flex flex-col gap-1 text-sm">
