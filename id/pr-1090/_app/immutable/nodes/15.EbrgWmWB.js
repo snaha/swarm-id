@@ -1,1 +1,0 @@
-import"../chunks/DLAPimam.js";import"../chunks/BLICsmSL.js";import{t as e}from"../chunks/DMWk7MX9.js";function t(t){e(t,{})}export{t as component};
