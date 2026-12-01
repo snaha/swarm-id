@@ -343,17 +343,67 @@ describe("BatchWriteCoordinator.withWrite — aborted while queued", () => {
     expect(op).not.toHaveBeenCalled()
   })
 
-  it("queues with the write's signal, so an abort ends the wait itself", async () => {
+  it("queues with the write's signal and onWait, so an abort ends the wait itself", async () => {
     const coordinator = new BatchWriteCoordinator(makeDeps({ mode: "oneshot" }))
     const signal = AbortSignal.abort()
+    const onWait = vi.fn()
 
-    await coordinator.withWrite(vi.fn(), { signal }).catch(() => {})
+    await coordinator.withWrite(vi.fn(), { signal, onWait }).catch(() => {})
 
     expect(withBatchWriteLock).toHaveBeenLastCalledWith(
       BATCH_ID,
       expect.any(Function),
       signal,
+      onWait,
     )
+  })
+
+  it("hears each slot-wait sleep as a wait, and none of the scans", async () => {
+    vi.useFakeTimers()
+    try {
+      const leaseOpts: Parameters<typeof makeLease>[0] = {
+        acquireResult: {
+          partition: undefined,
+          partitionCount: 4,
+          isReadOnly: true,
+        },
+      }
+      const lease = makeLease(leaseOpts)
+      leaseController.lease = lease
+      const heard: Array<boolean | string> = []
+      const scan = lease.acquire.getMockImplementation()!
+      lease.acquire.mockImplementation(() => {
+        heard.push("scan")
+        return scan()
+      })
+      const coordinator = new BatchWriteCoordinator(
+        makeDeps({
+          stamper: makeStamper(
+            [],
+          ) as unknown as BatchWriteCoordinatorDeps["stamper"],
+          mode: "oneshot",
+        }),
+      )
+      const write = coordinator.withWrite(async () => "ok", {
+        wait: "block",
+        onWait: (waiting) => heard.push(waiting),
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(heard).toEqual(["scan", true])
+
+      leaseOpts.acquireResult = {
+        partition: 2,
+        partitionCount: 4,
+        localCounter: new Uint32Array(8),
+        isReadOnly: false,
+      }
+      await vi.advanceTimersByTimeAsync(LEASE_REFRESH_MS)
+
+      expect(await write).toBe("ok")
+      expect(heard).toEqual(["scan", true, false, "scan"])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("stops waiting for a partition slot at once, and claims none", async () => {

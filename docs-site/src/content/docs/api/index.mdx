@@ -722,7 +722,7 @@ Uploads raw binary data to the Swarm network. The reference it returns is read b
 
 The data is uploaded using the authenticated user's postage stamp. Progress can be tracked via the `options.onProgress` callback.
 
-No write's timeout counts the wait for its drive past its first second: an upload queued behind another one to the same drive waits its turn, however long that takes, because the identity iframe keeps saying it is still there. That wait is unbounded; to cap it, pass `requestOptions.signal` and abort it. The timeout does count the work before the write queues, such as creating its tag, so a hung step there still times out. A request that does time out, or is aborted, is stopped inside the iframe too, so a queued write never runs after its promise rejected.
+No write's timeout counts the wait for its drive past its first second: an upload queued behind another one to the same drive waits its turn, however long that takes, because the identity iframe keeps saying it is still there. That wait is unbounded; to cap it, pass `requestOptions.signal` and abort it. The timeout does count the rest of the write: the work before it queues, such as creating its tag, and all of it once it has its drive, so a hung step anywhere still times out. A request that does time out, or is aborted, is stopped inside the iframe too, so a queued write never runs after its promise rejected.
 
 **Parameters:**
 

@@ -121,6 +121,12 @@ export interface WithWriteOptions {
    * without claiming one.
    */
   signal?: AbortSignal
+  /**
+   * Hears `true` as the write starts waiting, for the cross-tab lock or for a
+   * partition slot, and `false` as each wait ends. Time between the waits is
+   * the write's own: setup, the lease scan, the upload.
+   */
+  onWait?: (waiting: boolean) => void
 }
 
 export interface BatchWriteCoordinatorDeps {
@@ -334,7 +340,7 @@ export class BatchWriteCoordinator {
       opts?.wait ?? (this.deps.mode === "persistent" ? "block" : "skip")
     return this.lockAndFlush(async () => {
       if (opts?.signal?.aborted) throw abortedError(opts.signal)
-      await this.ensureLease(wait, opts?.signal)
+      await this.ensureLease(wait, opts?.signal, opts?.onWait)
       // A claim already under way when the abort came is finished, not
       // abandoned: the write stops here instead.
       if (opts?.signal?.aborted) throw abortedError(opts.signal)
@@ -390,7 +396,7 @@ export class BatchWriteCoordinator {
         this.activeUploadCount--
         this.lastLeaseActivityAt = Date.now()
       }
-    }, opts?.signal)
+    }, opts)
   }
 
   /** Persistent mode: eagerly acquire a partition + start the refresh timer in
@@ -482,11 +488,12 @@ export class BatchWriteCoordinator {
    * when no lease is held or we are read-only, then either acquires (with
    * slot-wait in "block" mode, or once-then-throw in "skip" mode) or runs the
    * throttled freshness check on the held lease. `signal` ends a slot-wait
-   * between its rounds, rejecting with `aborted`.
+   * between its rounds, rejecting with `aborted`; `onWait` hears its sleeps.
    */
   private async ensureLease(
     wait: "block" | "skip",
     signal?: AbortSignal,
+    onWait?: (waiting: boolean) => void,
   ): Promise<void> {
     try {
       // Single-partition (legacy) accounts never lease — nothing to do (and no
@@ -519,7 +526,7 @@ export class BatchWriteCoordinator {
         }
         try {
           await withTimeout(
-            this.acquireWithSlotWait(signal),
+            this.acquireWithSlotWait(signal, onWait),
             PARTITION_LEASE_ACQUIRE_TIMEOUT_MS,
             `Partition lease timed out after ${PARTITION_LEASE_ACQUIRE_TIMEOUT_MS}ms`,
           )
@@ -723,7 +730,10 @@ export class BatchWriteCoordinator {
    * during one: a claim is not left half-written. An abort landing during an
    * acquire that claims nothing ends the wait as soon as it returns.
    */
-  private async acquireWithSlotWait(signal?: AbortSignal): Promise<void> {
+  private async acquireWithSlotWait(
+    signal?: AbortSignal,
+    onWait?: (waiting: boolean) => void,
+  ): Promise<void> {
     const deadline = Date.now() + SLOT_WAIT_TIMEOUT_MS
     // Epoch capture: when the `withTimeout` in `ensureLease` fires, this
     // loop keeps running detached (the race can't cancel it) and would
@@ -741,7 +751,7 @@ export class BatchWriteCoordinator {
     }
     this.slotWait = state
     try {
-      await this.pollForSlot(deadline, epoch, state, signal)
+      await this.pollForSlot(deadline, epoch, state, signal, onWait)
     } finally {
       // However this exits — return, throw, or the disposed check — this
       // wait's state describes a sleep that is over. Only clear it if it is
@@ -755,7 +765,17 @@ export class BatchWriteCoordinator {
     epoch: number,
     state: SlotWaitState,
     signal: AbortSignal | undefined,
+    onWait: ((waiting: boolean) => void) | undefined,
   ): Promise<void> {
+    // Only the sleeps are a wait: each scan is the write's own time.
+    const sleep = async (ms: number) => {
+      onWait?.(true)
+      try {
+        await this.sleepUntilWoken(state, ms, signal)
+      } finally {
+        onWait?.(false)
+      }
+    }
     while (true) {
       if (signal?.aborted) throw abortedError(signal)
       await this.acquire()
@@ -795,12 +815,12 @@ export class BatchWriteCoordinator {
         // the holder that already yielded cannot stand the others down
         // against it (#724).
         state.rescansLeft--
-        await this.sleepUntilWoken(state, ANNOUNCED_RESCAN_INTERVAL_MS, signal)
+        await sleep(ANNOUNCED_RESCAN_INTERVAL_MS)
       } else {
         // Ask live holders to yield (re-broadcast every round — idempotent),
         // then sleep the poll interval, waking early on `notifySlotMaybeFree`.
         this.deps.onSlotWait?.()
-        await this.sleepUntilWoken(state, LEASE_REFRESH_MS, signal)
+        await sleep(LEASE_REFRESH_MS)
       }
       // Checked between the sleep and the next acquire: a fresh `acquire()`
       // call would capture the bumped epoch as its own baseline and commit.
@@ -1373,11 +1393,12 @@ export class BatchWriteCoordinator {
 
   /**
    * Take the cross-tab Web Lock, run `op`, then flush stamper state. A
-   * `signal` that aborts while the lock is queued for ends the wait there.
+   * `signal` that aborts while the lock is queued for ends the wait there, and
+   * `onWait` hears the wait.
    */
   private async lockAndFlush<T>(
     op: () => Promise<T>,
-    signal?: AbortSignal,
+    { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
   ): Promise<T> {
     return withBatchWriteLock(
       this.deps.batchId,
@@ -1389,6 +1410,7 @@ export class BatchWriteCoordinator {
         }
       },
       signal,
+      onWait,
     )
   }
 

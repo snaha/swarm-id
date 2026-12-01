@@ -103,8 +103,11 @@ describe("a write across the bridge", () => {
     const QUEUED_TIMEOUT_MS = 10_000
     /** Longer than the queued write's own timeout, shorter than the holder's. */
     const HELD_MS = 3 * QUEUED_TIMEOUT_MS
+    /** Set by a test to stall a write's setup once it holds the lock. */
+    let setupStall: Promise<void> | undefined
 
     beforeEach(() => {
+      setupStall = undefined
       vi.stubGlobal("navigator", { locks: new FakeLockManager() })
       // A drive whose writes queue on its cross-tab lock, as a coordinator's
       // do, and land on the stand-in node.
@@ -116,8 +119,12 @@ describe("a write across the bridge", () => {
         ) =>
           withBatchWriteLock(
             BATCH_ID,
-            () => op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL }),
+            async () => {
+              await setupStall
+              return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
+            },
             opts?.signal,
+            opts?.onWait,
           ),
       }
       drive.attach(
@@ -234,6 +241,29 @@ describe("a write across the bridge", () => {
       // The holder's chunk only: the aborted write sent none of its own.
       expect(bridge.fetchSpy).toHaveBeenCalledTimes(1)
       expect(vi.getTimerCount()).toBe(0)
+      expectNothingLeftBehind()
+    })
+
+    it("times out when its setup stalls after it has its drive", async () => {
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+      })
+      const said = watchTheQueue()
+      let finishSetup: () => void = () => {}
+      setupStall = new Promise<void>((resolve) => (finishSetup = resolve))
+      const upload = bridge.client.uploadData(makeData(CHUNK_SIZE), undefined, {
+        timeout: QUEUED_TIMEOUT_MS,
+      })
+      const rejected = expect(upload).rejects.toMatchObject({ code: "timeout" })
+
+      await vi.advanceTimersByTimeAsync(QUEUED_TIMEOUT_MS + SETTLE_MS)
+
+      await rejected
+      // Not queued: the drive was free, and setup is the write's own time.
+      expect(said).toEqual([])
+      finishSetup()
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
+      expect(bridge.fetchSpy).not.toHaveBeenCalled()
       expectNothingLeftBehind()
     })
 

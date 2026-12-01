@@ -58,6 +58,28 @@ describe("withBatchWriteLock", () => {
       expect(op).not.toHaveBeenCalled()
     })
 
+    it("says when a write starts waiting for the lock, and when it gets it", async () => {
+      vi.stubGlobal("navigator", { locks: new FakeLockManager() })
+      const first = holdTheLock()
+      const heard: Array<boolean | string> = []
+
+      const queued = withBatchWriteLock(
+        BATCH_ID,
+        async () => {
+          heard.push("ran")
+        },
+        undefined,
+        (waiting) => heard.push(waiting),
+      )
+      await Promise.resolve()
+      expect(heard).toEqual([true])
+
+      first.release()
+      await first.held
+      await queued
+      expect(heard).toEqual([true, false, "ran"])
+    })
+
     it("lets the next write in line through when one leaves the queue", async () => {
       vi.stubGlobal("navigator", { locks: new FakeLockManager() })
       const first = holdTheLock()

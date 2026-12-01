@@ -2556,8 +2556,9 @@ export class SwarmIdProxy {
    *
    * `request`, when given, hears `requestQueued` while the write waits for
    * its drive, which another write may hold for as long as a streaming upload
-   * runs, and `requestStarted` once it has it: its caller's timeout counts
-   * none of that wait. A write that gets its drive at once hears neither.
+   * runs, or for a partition slot, and `requestStarted` once the wait is over:
+   * its caller's timeout counts none of that wait, and all of the rest, setup
+   * included. A write that gets its drive at once hears neither.
    */
   private async withModeAwareWriteLock<T>(
     targetOptions:
@@ -2584,15 +2585,15 @@ export class SwarmIdProxy {
         gatewayUrl: this.subsidisedGatewayUrl!,
       })
     }
-    const queued = this.keepAliveWhileQueued(request)
+    const queue = this.keepAliveWhileQueued(request)
     try {
       const coordinator = await this.coordinatorFor(batchId)
-      return await coordinator.withWrite((target) => {
-        queued.started()
-        return operation(target)
-      }, targetOptions)
+      return await coordinator.withWrite(operation, {
+        ...targetOptions,
+        onWait: queue.onWait,
+      })
     } finally {
-      queued.stop()
+      queue.stop()
     }
   }
 
@@ -2626,41 +2627,54 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Say `requestQueued` for a write once it has waited
-   * {@link REQUEST_QUEUED_ANNOUNCE_DELAY_MS} for its drive, then on a
-   * heartbeat, and `requestStarted` as it starts if it said it was queued:
-   * the client's wait for the answer then begins when the write does. A
-   * write that gets its drive sooner says neither, so a lone write costs no
-   * messages. `stop` ends the wait's timers when the wait fails instead.
+   * The `onWait` a write's coordinator calls around each of its waits. Once
+   * a wait has lasted {@link REQUEST_QUEUED_ANNOUNCE_DELAY_MS} it says
+   * `requestQueued`, then on a heartbeat, and `requestStarted` as the wait
+   * ends: the client's wait for the answer then begins again. A shorter wait
+   * says neither, so a lone write costs no messages. `stop` ends it for
+   * good, and an `onWait` after it, from a slot-wait the write left behind,
+   * is ignored.
    */
   private keepAliveWhileQueued(request: WriteRequest | undefined): {
-    started: () => void
+    onWait: ((waiting: boolean) => void) | undefined
     stop: () => void
   } {
-    if (!request) return { started: () => {}, stop: () => {} }
+    if (!request) return { onWait: undefined, stop: () => {} }
     const { event, message } = request
     const say = (type: "requestQueued" | "requestStarted") =>
       this.postMessage(event, { type, requestId: message.requestId })
+    let stopped = false
     let saidQueued = false
+    let announce: ReturnType<typeof setTimeout> | undefined
     let heartbeat: ReturnType<typeof setInterval> | undefined
     const sayQueued = () => {
       saidQueued = true
       say("requestQueued")
     }
-    const announce = setTimeout(() => {
-      sayQueued()
-      heartbeat = setInterval(sayQueued, REQUEST_QUEUED_INTERVAL_MS)
-    }, REQUEST_QUEUED_ANNOUNCE_DELAY_MS)
-    const stop = () => {
+    const clearTimers = () => {
       clearTimeout(announce)
       clearInterval(heartbeat)
+      announce = undefined
+      heartbeat = undefined
     }
     return {
-      started: () => {
-        stop()
+      onWait: (waiting) => {
+        if (stopped) return
+        if (waiting) {
+          announce ??= setTimeout(() => {
+            sayQueued()
+            heartbeat = setInterval(sayQueued, REQUEST_QUEUED_INTERVAL_MS)
+          }, REQUEST_QUEUED_ANNOUNCE_DELAY_MS)
+          return
+        }
+        clearTimers()
         if (saidQueued) say("requestStarted")
+        saidQueued = false
       },
-      stop,
+      stop: () => {
+        stopped = true
+        clearTimers()
+      },
     }
   }
 

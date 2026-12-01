@@ -86,8 +86,12 @@ that gets its drive within the second says neither. A request that expires on
 that silence says so, and how long it waited. Nothing caps the queue, the
 request's timeout included: a write's time queued behind another write on the
 same drive is unbounded, and `requestOptions.signal` is how a caller caps it.
-The timeout still covers the work before the write queues for its drive (its
-tag, ACT keys) and that first second, so a hung tag creation times out.
+Only the waits themselves beat: the queue for the drive's cross-tab lock and
+the sleeps between partition-slot scans, which end within 45 seconds. The
+timeout still covers everything else: the work before the write queues (its
+tag, ACT keys), that first second, and, restarted by `requestStarted`, the
+drive's setup, the lease scan and the upload, so a hung step anywhere times
+out.
 On the local cluster an encrypted upload moves about 1.8 MiB a second, so a
 file of a few GiB holds its drive for hours. Every request that expires on the
 client is aborted in the proxy, and a write aborted while it queues for the

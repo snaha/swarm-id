@@ -14,6 +14,9 @@ import { abortedError } from "../errors"
  * `signal` ends the wait: a write aborted while it queues leaves the queue at
  * once and rejects with `aborted`, without running `op`.
  *
+ * `onWait` hears `true` as the write starts waiting for the lock and `false`
+ * as it gets it, before `op` runs.
+ *
  * Falls back to running `op` directly when the Web Locks API is unavailable
  * (Node / test environments).
  */
@@ -21,15 +24,20 @@ export async function withBatchWriteLock<T>(
   batchIdHex: string | undefined,
   op: () => Promise<T>,
   signal?: AbortSignal,
+  onWait?: (waiting: boolean) => void,
 ): Promise<T> {
   if (signal?.aborted) throw abortedError(signal)
   const lockName = `swarm-write-${batchIdHex}`
   if (typeof navigator !== "undefined" && navigator.locks) {
+    onWait?.(true)
     try {
       return await navigator.locks.request(
         lockName,
         { mode: "exclusive", signal },
-        op,
+        () => {
+          onWait?.(false)
+          return op()
+        },
       )
     } catch (error) {
       // A request aborted while it queues rejects with the signal's reason, as
