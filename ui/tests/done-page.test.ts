@@ -29,16 +29,28 @@ test.skip(!chainUp, 'requires a local chain (pnpm dev:local)')
 const DEMO_URL = 'http://localhost:3500'
 const APP_NAME = 'Swarm ID Demo'
 
-/** The drives the demo's app entry holds, read from the identity UI's store. */
-function grantOf(page: Page) {
+/** The demo's app entry, read from the identity UI's store. */
+function appEntryOf(page: Page) {
   return page.evaluate((appUrl) => {
     const doc = JSON.parse(localStorage.getItem('swarm-id-accounts') ?? '{}') as {
-      data?: { connectedApps?: { appUrl: string; drives?: string[] | 'all' }[] }[]
+      data?: {
+        connectedApps?: {
+          appUrl: string
+          drives?: string[] | 'all'
+          offersStorage?: boolean
+          appStorage?: boolean
+        }[]
+      }[]
     }
     return doc.data
       ?.flatMap((account) => account.connectedApps ?? [])
-      .find((app) => app.appUrl === appUrl)?.drives
+      .find((app) => app.appUrl === appUrl)
   }, DEMO_URL)
+}
+
+/** The drives the demo's app entry holds. */
+async function grantOf(page: Page) {
+  return (await appEntryOf(page))?.drives
 }
 
 /** Asserts the shared done view's drive pitch (the no-drive branch). */
@@ -306,9 +318,38 @@ test("the app's own storage stands in for the regular drive", async ({ page }) =
   await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
     timeout: CONNECTED_TIMEOUT_MS,
   })
-  // On the app's storage, no drive of the user's is granted.
+  // On the app's storage, no drive of the user's is granted, and the choice
+  // is kept with the app.
   await page.goto('/')
-  expect(await grantOf(page)).toEqual([])
+  expect(await appEntryOf(page)).toMatchObject({
+    drives: [],
+    offersStorage: true,
+    appStorage: true,
+  })
+
+  // The app's page shows the switch on, and no drives (#999). Each way is
+  // confirmed; turned off with no drive, the app has nowhere to store.
+  await page.getByRole('tab', { name: 'Apps' }).click()
+  await page.getByRole('button', { name: APP_NAME }).click()
+  const pageSwitch = page.getByRole('switch', { name: 'Use storage provided by this app' })
+  const dialog = page.getByRole('dialog')
+  await expect(pageSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('No storage set up')).toHaveCount(0)
+  await pageSwitch.click()
+  await expect(dialog.getByText('Stop using storage provided by this app?')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(pageSwitch).toHaveAttribute('aria-checked', 'true')
+  await pageSwitch.click()
+  await dialog.getByRole('button', { name: 'Stop using app storage' }).click()
+  await expect(pageSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText('not using storage provided by this app')).toBeVisible()
+  expect((await appEntryOf(page))?.appStorage).toBe(false)
+
+  await pageSwitch.click()
+  await expect(dialog.getByText('Only use app storage if you trust the app')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Use app storage' }).click()
+  await expect(pageSwitch).toHaveAttribute('aria-checked', 'true')
+  expect((await appEntryOf(page))?.appStorage).toBe(true)
 })
 
 // #879: a row waits on a drive, and the drive is created in another tab of the
@@ -463,24 +504,29 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
     expect.stringMatching(/^[0-9a-f]{64}$/),
   ])
 
-  // The app's own page under Apps shows everything the app holds: a row
-  // per granted drive, applied as changed. The scratch drive set to None is
-  // taken away.
+  // The app's own page under Apps lists every drive the app holds (#990),
+  // the primary first and badged. The scratch drive's menu takes it away.
   await page.getByRole('tab', { name: 'Apps' }).click()
   await page.getByRole('button', { name: APP_NAME }).click()
-  // Two drive rows; the third combobox is "Keep app connected for".
-  await expect(page.getByRole('combobox')).toHaveCount(3)
-  await expect(page.getByText('Scratch drive', { exact: true })).toBeVisible()
+  const driveRows = page.getByRole('region', { name: 'App storage' }).getByRole('listitem')
+  await expect(driveRows).toHaveCount(2)
+  await expect(driveRows.first().getByText('Primary', { exact: true })).toBeVisible()
+  // The primary takes the writes that name no drive, so it cannot be
+  // removed, and with no other regular drive there is nothing to change to.
+  await expect(driveRows.first().getByRole('button', { name: 'Drive actions' })).toHaveCount(0)
+  const removeScratch = async () => {
+    await driveRows.nth(1).getByRole('button', { name: 'Drive actions' }).click()
+    await page.getByRole('menuitem', { name: 'Remove drive' }).click()
+  }
   // Taking a drive away is confirmed by typing a phrase (#925); until then
-  // the grant stands. Cancel puts the row back on the drive it had.
-  const scratchRow = page.getByRole('combobox').nth(1)
+  // the grant stands.
   const confirmDialog = page.getByRole('dialog')
-  await chooseOption(scratchRow, '')
+  await removeScratch()
   await confirmDialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirmDialog).toBeHidden()
-  await expect(scratchRow).toHaveAttribute('data-value', (granted as string[])[1])
+  await expect(driveRows).toHaveCount(2)
   expect(await grantOf(page)).toEqual(granted)
-  await chooseOption(scratchRow, '')
+  await removeScratch()
   await expect(confirmDialog.getByText('Nothing is copied or moved.')).toBeVisible()
   await expect(confirmDialog.getByText(/cannot give it back from here/)).toBeVisible()
   const confirmButton = confirmDialog.getByRole('button', { name: 'Change drives' })
@@ -490,6 +536,7 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
   await confirmButton.click()
   await expect(page.getByText('Permissions saved')).toBeVisible()
   expect(await grantOf(page)).toEqual([(granted as string[])[0]])
+  await expect(driveRows).toHaveCount(1)
 
   // Granted every drive, then unticked: that takes the scratch drive away
   // and leaves the default, so it is confirmed too. Cancel ticks it again.

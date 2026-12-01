@@ -206,6 +206,7 @@
     const grant = {
       ...driveGrantFor(),
       ...askedPatch(initialSharing, sharing, switches),
+      ...(offersStorage && { appStorage: useAppStorage }),
     }
     return Object.keys(grant).length > 0 ? grant : undefined
   }

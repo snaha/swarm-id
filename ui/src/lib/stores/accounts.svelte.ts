@@ -29,7 +29,7 @@ import { daysToMs } from '$lib/duration'
 
 /** What an app holds that the user edits on its page, each field on its own clock (`GRANT_CLOCKS`). */
 export type AppPermissionsPatch = Partial<
-  Pick<ConnectedApp, 'drives' | 'dataSharing' | 'writeAccess' | 'sessionDuration'>
+  Pick<ConnectedApp, 'drives' | 'dataSharing' | 'writeAccess' | 'sessionDuration' | 'appStorage'>
 >
 
 /**

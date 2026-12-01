@@ -3,57 +3,76 @@
   SPDX-License-Identifier: Apache-2.0
 -->
 <!--
-  One app of the Apps tab (SwarmID-MVP, APPS, Frame 154): what it holds, each
-  control applying as it is changed — a drive row (a drive set to "None" is
-  taken away, unticking "all" falls back to the account default; either
-  waits for a typed confirmation when it takes a drive away, #925), the sharing
-  switches (moving one pins it for this app, even to the value the account
-  default has; "Use account default" unpins it, #885) — and the two ways out,
-  Disconnect and Revoke access. Every control grants on the spot; like every
-  route but `/proxy`, it refuses to render framed (`routes/+layout.svelte`).
-  "Keep app connected for" is the app's own session length, applied at its
-  next connect (a running session keeps the deadline it was given), and
-  counts as custom like a pinned switch. Not here yet: the design's per-app
-  "Storage used", which needs data the record does not have.
+  One app of the Apps tab (SwarmID-MVP, APPS → APP PAGE): App storage, App
+  permissions, and the two ways out, Disconnect and Revoke access. Every
+  control applies as it is changed; like every route but `/proxy`, it refuses
+  to render framed (`routes/+layout.svelte`).
+
+  App storage (#990, #999): the drives the app writes to, its primary first
+  marked (where a write that names no drive goes; the account default is the
+  star), each with a menu to change it or, but for the primary, remove it.
+  Either waits for a typed confirmation, since what the app saved stays
+  behind (#925). An app that offered storage of its own at its last connect
+  gets a switch for it on top, confirmed both ways; while on, the drives are
+  hidden, as the app no longer writes to them.
+
+  App permissions (#998): the session length, applied at the app's next
+  connect (a running session keeps its deadline), with the account default
+  as its first option, and the cross-app data switches; moving one pins it
+  for this app, even to the account default's value. "Reset permissions"
+  unpins them all. Not here yet: Privacy, which waits on #922.
 -->
 <script lang="ts">
+  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import ChevronLeft from '@lucide/svelte/icons/chevron-left'
+  import CircleAlert from '@lucide/svelte/icons/circle-alert'
+  import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical'
   import LogOut from '@lucide/svelte/icons/log-out'
+  import Star from '@lucide/svelte/icons/star'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import X from '@lucide/svelte/icons/x'
   import {
     type ConnectedApp,
     type PermissionName,
     appSessionDuration,
     effectivePermissions,
-    sharingDefault,
   } from '@snaha/swarm-id/internal'
 
+  import { appStorageOffered } from '$lib/app-storage'
   import AppDrivesDialog from '$lib/components/app-drives-dialog.svelte'
+  import AppStorageDialog from '$lib/components/app-storage-dialog.svelte'
   import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
-  import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
+  import DriveKindIcon from '$lib/components/drive-kind-icon.svelte'
+  import DriveStatus from '$lib/components/drive-status.svelte'
+  import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert'
+  import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
+  import { DropdownMenu, DropdownMenuItem } from '$lib/components/ui/dropdown-menu'
   import { Select } from '$lib/components/ui/select'
   import { Switch } from '$lib/components/ui/switch'
-  import { type PickerRow, kindOf } from '$lib/drive-request'
+  import { type PickerRow, kindOf, rowChoices } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
   import { CONNECTION_DAYS_OPTIONS, daysToMs, msToDays } from '$lib/duration'
   import {
+    CROSS_APP_DATA,
     type Grant,
     PERMISSION_NAMES,
     SWITCH_COPY,
     askedPatch,
+    customised,
     drivesTakenAway,
     editRows,
     grantAfterRowEdit,
     grantToConfirm,
-    pinned,
-    sameGrant,
     switchAriaLabel,
     unknownDriveLabel,
     writableBatches,
   } from '$lib/permissions-request'
   import { toastStore } from '$lib/stores/toast.svelte'
   import type { Account } from '$lib/types'
+
+  /** The session-length option that follows the account default. */
+  const ACCOUNT_DEFAULT = 'default'
 
   interface Props {
     account: Account
@@ -70,28 +89,35 @@
   )
   const connected = $derived(app.connectedUntil !== undefined && app.connectedUntil > Date.now())
   const sharing = $derived(effectivePermissions(app, account.settings))
-  const pinnedSwitches = $derived(pinned(app, account.settings))
   const switches = $derived(
     PERMISSION_NAMES.filter((name) => name !== 'writeAccess' || sharing.dataSharing),
   )
   const defaultDays = $derived(msToDays(appSessionDuration(account.settings)))
-  const connectionDays = $derived(msToDays(appSessionDuration(account.settings, app)))
-  // A pin equal to the default is a pin, as with the switches.
-  const customDuration = $derived(app.sessionDuration !== undefined)
+  const durationOptions = $derived([
+    { value: ACCOUNT_DEFAULT, label: `${defaultDays} days (default)` },
+    ...CONNECTION_DAYS_OPTIONS,
+  ])
+  const durationValue = $derived(
+    app.sessionDuration === undefined ? ACCOUNT_DEFAULT : String(msToDays(app.sessionDuration)),
+  )
 
   // What a grant with no list resolves to in the lib: the explicit default
   // only, never the picker's first-regular-drive fallback.
   const explicitDefaultHex = $derived(account.defaultPostageStampBatchID?.toHex())
 
+  // The app's storage: offered at its last connect, and only where the
+  // proxy keeps the app's gateway (`appStorageOffered`).
+  const offersStorage = $derived(appStorageOffered(app.offersStorage === true))
+  const usesAppStorage = $derived(offersStorage && app.appStorage === true)
+  let storageSwitchTo = $state<boolean | undefined>(undefined)
+
   // An edit that takes drives away waits for the user to confirm it (#925).
   // `before` is the grant it was proposed against, so a change that lands
-  // meanwhile (another device, the permissions popup) is not overwritten;
-  // `rows` is the edit, shown while it waits so a sync cannot reset it.
+  // meanwhile (another device, the permissions popup) is not overwritten.
   let pending = $state<
     | {
         before: Grant
         grant: Grant
-        rows: PickerRow[]
         takenAway: string[]
         keepsAny: boolean
         shrinks: boolean
@@ -99,13 +125,28 @@
     | undefined
   >(undefined)
 
-  // Re-derived from the grant after each save, or a cancel; the picker edits
-  // the rows in place.
-  let rows: PickerRow[] = $derived(pending?.rows ?? editRows(app.drives, drives, defaultBatchHex))
+  /** "Change drive": the row being changed and the drive picked for it. */
+  let changing = $state<{ index: number; chosen: string } | undefined>(undefined)
+
+  const rows: PickerRow[] = $derived(editRows(app.drives, drives, defaultBatchHex))
+  /** The rows holding a drive, with their place in `rows`. */
+  const listed = $derived(
+    rows.map((row, index) => ({ row, index })).filter(({ row }) => row.chosen !== ''),
+  )
+  /** Where a write that names no drive goes: the first regular drive (#862). */
+  const primaryIndex = $derived(
+    listed.find(({ row }) => row.kind === 'regular')?.index ?? listed[0]?.index,
+  )
 
   function nameOf(hex: string): string {
     const drive = drives.find((candidate) => candidate.batchID.toHex() === hex)
     return drive ? driveDisplayName(drive) : unknownDriveLabel(hex)
+  }
+
+  function choicesFor(index: number) {
+    return rowChoices(rows, index, drives).filter(
+      (drive) => drive.batchID.toHex() !== rows[index].chosen,
+    )
   }
 
   function applyDrives(grant: Grant) {
@@ -113,44 +154,70 @@
     toastStore.show('Permissions saved')
   }
 
-  /** Apply `grant` at once, or ask first when it takes drives away */
-  function proposeDrives(grant: Grant) {
+  function grantFor(edited: PickerRow[]): Grant {
+    return grantAfterRowEdit(app.drives, edited, defaultBatchHex, explicitDefaultHex)
+  }
+
+  /** What confirming `grant` would take away, for the dialog. */
+  function proposal(grant: Grant) {
     // Tombstones included, so dropping a deleted drive is not asked about.
     const stamps = account.postageStamps
-    const takenAway = drivesTakenAway(app.drives, grant, stamps, explicitDefaultHex)
-    if (takenAway.length === 0) {
-      applyDrives(grant)
-      return
-    }
-    pending = {
+    const left = writableBatches(grant, stamps, explicitDefaultHex).length
+    return {
       before: app.drives,
       grant,
-      rows: rows.map((row) => ({ ...row })),
-      takenAway: takenAway.map(nameOf),
-      keepsAny: writableBatches(grant, stamps, explicitDefaultHex).length > 0,
-      // A swap leaves as many rows, so the drive can be picked again here;
-      // only an edit that leaves fewer cannot be undone from this page.
-      shrinks:
-        writableBatches(grant, stamps, explicitDefaultHex).length <
-        writableBatches(app.drives, stamps, explicitDefaultHex).length,
+      takenAway: drivesTakenAway(app.drives, grant, stamps, explicitDefaultHex).map(nameOf),
+      keepsAny: left > 0,
+      shrinks: left < writableBatches(app.drives, stamps, explicitDefaultHex).length,
     }
   }
 
-  function confirmPending() {
-    if (!pending) return
-    const grant = grantToConfirm(pending.before, app.drives, pending.grant)
+  /** Apply `grant` at once, or ask first when it takes drives away */
+  function propose(grant: Grant) {
+    const next = proposal(grant)
+    if (next.takenAway.length === 0) {
+      applyDrives(grant)
+    } else {
+      pending = next
+    }
+  }
+
+  function removeRow(index: number) {
+    propose(grantFor(rows.filter((_, i) => i !== index)))
+  }
+
+  function startChange(index: number) {
+    const first = choicesFor(index)[0]
+    if (first) changing = { index, chosen: first.batchID.toHex() }
+  }
+
+  const changeProposal = $derived(
+    changing &&
+      proposal(
+        grantFor(
+          rows.map((row, i) =>
+            i === changing!.index ? { ...row, chosen: changing!.chosen } : row,
+          ),
+        ),
+      ),
+  )
+
+  function confirm(next: { before: Grant; grant: Grant } | undefined) {
+    if (!next) return
+    const grant = grantToConfirm(next.before, app.drives, next.grant)
     if (grant === 'stale') {
       toastStore.show("This app's drives changed meanwhile; nothing was saved")
     } else {
       applyDrives(grant)
     }
     pending = undefined
+    changing = undefined
   }
 
-  function saveDrives(added?: string) {
-    const grant = grantAfterRowEdit(app.drives, rows, defaultBatchHex, explicitDefaultHex, added)
-    if (sameGrant(grant, app.drives)) return
-    proposeDrives(grant)
+  function setAppStorage(on: boolean) {
+    account.setAppPermissions(app.appUrl, { appStorage: on })
+    storageSwitchTo = undefined
+    toastStore.show('Permissions saved')
   }
 
   // The popup's rule: write access is hidden while data sharing is off, so
@@ -160,14 +227,19 @@
     account.setAppPermissions(app.appUrl, askedPatch(sharing, shown, [name]))
   }
 
-  function useDefault(name: PermissionName) {
-    account.setAppPermissions(app.appUrl, { [name]: undefined })
+  function setDuration(value: string) {
+    account.setAppPermissions(app.appUrl, {
+      sessionDuration: value === ACCOUNT_DEFAULT ? undefined : daysToMs(Number(value)),
+    })
   }
 
-  function setConnectionDays(days: number | undefined) {
+  function resetPermissions() {
     account.setAppPermissions(app.appUrl, {
-      sessionDuration: days === undefined ? undefined : daysToMs(days),
+      dataSharing: undefined,
+      writeAccess: undefined,
+      sessionDuration: undefined,
     })
+    toastStore.show('Permissions reset')
   }
 
   function revoke() {
@@ -179,7 +251,7 @@
 <div class="flex w-full flex-col gap-8">
   <div class="flex w-full items-center gap-2">
     <Button
-      variant="outline"
+      variant="ghost"
       size="icon"
       aria-label="Back to apps"
       class="size-8 shrink-0 [&_svg]:size-4"
@@ -188,18 +260,41 @@
       <ChevronLeft />
     </Button>
     <p class="min-w-0 flex-1 truncate text-base font-bold">{app.appName}</p>
-    <p class="text-muted-foreground truncate text-sm">{app.appUrl}</p>
+    <p class="text-muted-foreground min-w-0 flex-1 truncate text-right text-sm">{app.appUrl}</p>
   </div>
 
-  <div class="flex w-full flex-col gap-4">
-    {#if app.drives === 'all'}
+  <div class="bg-border h-px w-full"></div>
+
+  <section class="flex w-full flex-col gap-4" aria-labelledby="app-storage">
+    <h2 id="app-storage" class="text-sm font-bold">App storage</h2>
+
+    {#if offersStorage}
+      <label class="flex w-full cursor-pointer items-start gap-2 text-sm">
+        <Switch
+          checked={usesAppStorage}
+          aria-label="Use storage provided by this app"
+          onclick={() => (storageSwitchTo = !usesAppStorage)}
+        />
+        <span class="flex flex-col gap-0.5">
+          <span>Use storage provided by this app</span>
+          <span class="text-muted-foreground">
+            This app offers storage on Swarm. Switch on to use it instead of your own drives. Your
+            data’s availability depends on the app.
+          </span>
+        </span>
+      </label>
+    {/if}
+
+    {#if usesAppStorage}
+      <!-- The drives are hidden: the app no longer writes to them. -->
+    {:else if app.drives === 'all'}
       <label class="flex w-full items-start gap-2 text-sm">
         <input
           type="checkbox"
           checked={pending === undefined}
           class="mt-0.5 size-4 shrink-0"
           onchange={(event) => {
-            if (!event.currentTarget.checked) proposeDrives(undefined)
+            if (!event.currentTarget.checked) propose(undefined)
           }}
         />
         <span class="flex flex-col gap-1">
@@ -210,58 +305,132 @@
           </span>
         </span>
       </label>
-    {:else}
-      <DrivePickerRows {account} bind:rows emptyLabel="None" onchange={saveDrives} />
-    {/if}
-
-    <div class="bg-border h-px w-full"></div>
-
-    <CrossAppDataHeading />
-    {#each switches as name (name)}
-      <div class="flex w-full items-start gap-3">
-        <Switch
-          checked={sharing[name]}
-          aria-label={switchAriaLabel(name)}
-          onclick={() => flip(name)}
-        />
-        <div class="flex flex-col gap-1 text-sm">
-          <span class="font-medium">{SWITCH_COPY[name].label}</span>
-          <span class="text-muted-foreground">{SWITCH_COPY[name].description}</span>
-          {#if pinnedSwitches.includes(name)}
-            <span class="text-muted-foreground">
-              Account default: {sharingDefault(account.settings, name) ? 'on' : 'off'} ·
-              <button type="button" class="underline" onclick={() => useDefault(name)}>
-                Use account default
-              </button>
-            </span>
+    {:else if listed.length === 0}
+      <Alert role="note">
+        <CircleAlert class="text-muted-foreground" />
+        <AlertTitle>No storage set up</AlertTitle>
+        <AlertDescription>
+          {#if offersStorage}
+            You’re not using storage provided by this app, so it can’t store data. Switch it on
+            above, or open the app to set up your own storage: it may ask you to choose drives.
+          {:else}
+            This app can’t store data yet. Open the app to set up storage: it may ask you to choose
+            drives.
           {/if}
-        </div>
-      </div>
-    {/each}
+        </AlertDescription>
+      </Alert>
+    {:else}
+      <ul class="flex w-full flex-col gap-2">
+        {#each listed as { row, index } (row.chosen)}
+          {@const drive = drives.find((candidate) => candidate.batchID.toHex() === row.chosen)}
+          {@const primary = index === primaryIndex}
+          {@const canChange = choicesFor(index).length > 0}
+          <li class="border-border flex w-full items-center gap-2 rounded-md border p-2 pl-4">
+            <p class="truncate text-sm">{nameOf(row.chosen)}</p>
+            <span class="flex shrink-0 items-center gap-1">
+              <DriveKindIcon kind={row.kind} />
+              {#if row.chosen === explicitDefaultHex}
+                <Star class="size-4 fill-current" role="img" aria-label="Default drive" />
+              {/if}
+            </span>
+            {#if primary}
+              <Badge variant="outline">Primary</Badge>
+            {/if}
+            <div class="flex flex-1 items-center justify-end gap-3">
+              {#if drive}
+                <DriveStatus {drive} />
+              {/if}
+              {#if canChange || !primary}
+                <DropdownMenu class="top-full right-0 mt-1 min-w-40 p-1">
+                  {#snippet trigger(props)}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      class="size-8"
+                      aria-label="Drive actions"
+                      {...props}
+                    >
+                      <EllipsisVertical />
+                    </Button>
+                  {/snippet}
+                  {#if canChange}
+                    <DropdownMenuItem onclick={() => startChange(index)}>
+                      <ArrowLeftRight class="size-4 shrink-0" />
+                      <span class="flex-1 whitespace-nowrap">Change drive</span>
+                    </DropdownMenuItem>
+                  {/if}
+                  <!-- The primary takes the writes that name no drive. -->
+                  {#if !primary}
+                    <DropdownMenuItem onclick={() => removeRow(index)}>
+                      <Trash2 class="size-4 shrink-0" />
+                      <span class="flex-1 whitespace-nowrap">Remove drive</span>
+                    </DropdownMenuItem>
+                  {/if}
+                </DropdownMenu>
+              {:else}
+                <span class="size-8 shrink-0"></span>
+              {/if}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </section>
 
-    <div class="bg-border h-px w-full"></div>
+  <div class="bg-border h-px w-full"></div>
 
-    <div class="flex w-full items-center justify-between gap-4">
-      <div class="flex flex-col gap-1 text-sm">
-        <p>Keep app connected for</p>
-        {#if customDuration}
-          <p class="text-muted-foreground">
-            Account default: {defaultDays} days ·
-            <button type="button" class="underline" onclick={() => setConnectionDays(undefined)}>
-              Use account default
-            </button>
-          </p>
-        {/if}
-      </div>
+  <section class="flex w-full flex-col gap-4" aria-labelledby="app-permissions">
+    <div class="flex w-full items-center gap-2">
+      <h2 id="app-permissions" class="flex-1 text-sm font-bold">App permissions</h2>
+      <Button
+        variant="outline"
+        size="xs"
+        disabled={!customised(app, account.settings)}
+        onclick={resetPermissions}
+      >
+        Reset permissions
+      </Button>
+    </div>
+
+    <div class="flex w-full items-center gap-2">
+      <p class="flex-1 text-sm">Keep app connected for</p>
       <Select
-        options={CONNECTION_DAYS_OPTIONS}
-        value={String(connectionDays)}
-        class="w-70"
+        options={durationOptions}
+        value={durationValue}
+        class="flex-1"
         aria-label="Keep app connected for"
-        onchange={(value) => setConnectionDays(Number(value))}
+        onchange={setDuration}
       />
     </div>
-  </div>
+
+    <div class="flex w-full items-start gap-2">
+      <div class="flex-1">
+        <CrossAppDataHeading class="font-normal" />
+      </div>
+      <div class="flex flex-1 flex-col gap-2">
+        {#each switches as name (name)}
+          <label class="flex w-full cursor-pointer items-start gap-2 text-sm">
+            <Switch
+              checked={sharing[name]}
+              aria-label={switchAriaLabel(name)}
+              onclick={() => flip(name)}
+            />
+            <span>{SWITCH_COPY[name].label}</span>
+          </label>
+        {/each}
+      </div>
+    </div>
+
+    <Alert role="note">
+      <CircleAlert class="text-muted-foreground" />
+      <AlertDescription>
+        App may be able to recognise you and track your activity if you turn on
+        {CROSS_APP_DATA.title} permissions.
+      </AlertDescription>
+    </Alert>
+  </section>
+
+  <div class="bg-border h-px w-full"></div>
 
   <div class="flex w-full items-center justify-between gap-4">
     {#if connected}
@@ -285,7 +454,40 @@
     takenAway={pending.takenAway}
     keepsAny={pending.keepsAny}
     shrinks={pending.shrinks}
-    onConfirm={confirmPending}
+    onConfirm={() => confirm(pending)}
     onCancel={() => (pending = undefined)}
+  />
+{/if}
+
+{#if changing && changeProposal}
+  <AppDrivesDialog
+    appName={app.appName}
+    title="Change drive"
+    takenAway={changeProposal.takenAway}
+    keepsAny={changeProposal.keepsAny}
+    shrinks={changeProposal.shrinks}
+    onConfirm={() => confirm(changeProposal)}
+    onCancel={() => (changing = undefined)}
+  >
+    <Select
+      options={choicesFor(changing.index).map((drive) => ({
+        value: drive.batchID.toHex(),
+        label: driveDisplayName(drive),
+      }))}
+      value={changing.chosen}
+      aria-label="New drive"
+      onchange={(value) => {
+        if (changing) changing.chosen = value
+      }}
+    />
+  </AppDrivesDialog>
+{/if}
+
+{#if storageSwitchTo !== undefined}
+  <AppStorageDialog
+    on={storageSwitchTo}
+    hasDrives={listed.length > 0 || app.drives === 'all'}
+    onConfirm={() => setAppStorage(storageSwitchTo!)}
+    onCancel={() => (storageSwitchTo = undefined)}
   />
 {/if}

@@ -10,8 +10,12 @@
   drive cannot follow them. So the user types a phrase rather than picking
   once, and is told what stays behind. Moving the data is out of scope: it
   would take every reference stored on a drive, which nothing records.
+  "Change drive" on an app's drive row (#990) is the same warning, with the
+  replacement picked above it (`children`).
 -->
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+
   import ConfirmPhrase from '$lib/components/confirm-phrase.svelte'
   import { Dialog } from '$lib/components/ui/dialog'
 
@@ -26,16 +30,29 @@
     keepsAny: boolean
     /** Whether the app is left fewer drives, so this page cannot give them back */
     shrinks: boolean
+    title?: string
+    /** Above the warning: what replaces the drive, for "Change drive" */
+    children?: Snippet
     onConfirm: () => void
     onCancel: () => void
   }
 
-  let { appName, takenAway, keepsAny, shrinks, onConfirm, onCancel }: Props = $props()
+  let {
+    appName,
+    takenAway,
+    keepsAny,
+    shrinks,
+    title = "Change this app's drives",
+    children,
+    onConfirm,
+    onCancel,
+  }: Props = $props()
 
   const one = $derived(takenAway.length === 1)
 </script>
 
-<Dialog onclose={onCancel} title="Change this app's drives">
+<Dialog onclose={onCancel} {title}>
+  {@render children?.()}
   <div class="flex flex-col gap-1 text-sm">
     <p>
       <span class="font-medium">{appName}</span> will no longer be able to save to:
