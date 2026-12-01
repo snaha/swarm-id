@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 The workspace runs on Node 24 alone
+
+**Context.** `engines.node` was `>=22`. DigitalOcean's buildpack takes the Node version
+from it, not from `NODE_VERSION`, and its builds began failing with `corepack: command
+not found`: Node 25 and later ship without Corepack, which the build commands use to get
+pnpm.
+
+**Decision.** The root and the private packages say `24.x`. The published library keeps
+`>=22`: its range is for the people who install it.
+
+**Why.** An open range lets the platform pick the major, and the major changes without a
+commit of ours. `24.x` is what `.nvmrc` and CI use, and `engineStrict` holds every
+install to it. Moving to a later Node means replacing Corepack in the deploy commands.
+
 ## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
 
 **Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its
