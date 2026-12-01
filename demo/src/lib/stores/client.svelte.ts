@@ -556,7 +556,7 @@ export const clientStore = {
       const held = await client.requestPermissions(request)
       drives = await client.getDrives()
       logStore.log(
-        `Permissions after the request: data sharing ${held.dataSharing ? 'on' : 'off'}, write access ${held.writeAccess ? 'on' : 'off'}, drives ${drives.map((drive) => `${drive.batchID.slice(0, 8)} (${drive.kind})`).join(', ') || 'none'}`,
+        `Permissions after the request: cross-app data read ${held.dataSharing ? 'on' : 'off'}, write ${held.writeAccess ? 'on' : 'off'}, drives ${drives.map((drive) => `${drive.batchID.slice(0, 8)} (${drive.kind})`).join(', ') || 'none'}`,
       )
       return held
     } catch (error) {

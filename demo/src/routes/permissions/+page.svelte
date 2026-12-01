@@ -54,7 +54,7 @@
     if (!request) return
     const held = await clientStore.requestPermissions(request)
     lastResult = held
-      ? `Data sharing ${onOff(held.dataSharing)}, write access ${onOff(held.writeAccess)}; drives: ${
+      ? `Cross-app data: read ${onOff(held.dataSharing)}, write ${onOff(held.writeAccess)}; drives: ${
           clientStore.drives
             .map((drive) => `${drive.kind} ${drive.batchID.slice(0, 8)}…`)
             .join(', ') || 'none'
@@ -100,7 +100,7 @@
           onchange={(checked) =>
             (clientStore.sharingRequest = { ...clientStore.sharingRequest, dataSharing: checked })}
         />
-        <Label for="connect-data-sharing" class="cursor-pointer text-sm">Data sharing</Label>
+        <Label for="connect-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label>
       </div>
       <div class="flex items-center gap-2">
         <Checkbox
@@ -109,7 +109,7 @@
           onchange={(checked) =>
             (clientStore.sharingRequest = { ...clientStore.sharingRequest, writeAccess: checked })}
         />
-        <Label for="connect-write-access" class="cursor-pointer text-sm">Write access</Label>
+        <Label for="connect-write-access" class="cursor-pointer text-sm">Cross-app data: Write</Label>
       </div>
     </CardContent>
   </Card>
@@ -125,12 +125,13 @@
     </CardHeader>
     <CardContent class="space-y-2 text-sm">
       {#if clientStore.authenticated}
-        <p>Data sharing: {onOff(clientStore.permissions?.dataSharing)}</p>
-        <p>Write access: {onOff(clientStore.permissions?.writeAccess)}</p>
+        <p class="font-medium">Cross-app data</p>
+        <p>Read: {onOff(clientStore.permissions?.dataSharing)}</p>
+        <p>Write: {onOff(clientStore.permissions?.writeAccess)}</p>
         <p>
           Sharing key: {clientStore.identity?.sharingPublicKey
             ? 'available'
-            : 'withheld (data sharing is off)'}
+            : 'withheld (cross-app Read is off)'}
         </p>
         <p>
           Drives: {clientStore.drives
@@ -157,11 +158,11 @@
     <CardContent class="space-y-4">
       <div class="flex items-center gap-2">
         <Checkbox id="ask-data-sharing" bind:checked={askDataSharing} />
-        <Label for="ask-data-sharing" class="cursor-pointer text-sm">Data sharing</Label>
+        <Label for="ask-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label>
       </div>
       <div class="flex items-center gap-2">
         <Checkbox id="ask-write-access" bind:checked={askWriteAccess} />
-        <Label for="ask-write-access" class="cursor-pointer text-sm">Write access</Label>
+        <Label for="ask-write-access" class="cursor-pointer text-sm">Cross-app data: Write</Label>
       </div>
       <div class="flex items-center gap-2">
         <Checkbox id="ask-all" bind:checked={askAll} />
