@@ -61,6 +61,9 @@ overrides:
   brace-expansion@^2: 2.1.7
   brace-expansion@^5: 5.0.12
   compression@^1: 1.8.2
+  # Younger than a week when taken: the advisory is critical and every fix is.
+  # The change since 7.0.6 is Windows command escaping, read in full.
+  cross-spawn@^7: 7.1.2
   devalue@^5: 5.9.4
   fflate@^0.8: 0.8.3
   flatted@^3: 3.4.4
