@@ -14,9 +14,12 @@ export const ADD_NEW_DRIVE = '__add-new-drive__'
 export interface PickerRow {
   kind: DriveKind
   description: string
+  /** The row may be left on "None". */
   optional: boolean
   /** The chosen drive's batch id, or empty for none. */
   chosen: string
+  /** The user chose this row's drive, "None" included: it is not filled for them. */
+  picked?: boolean
 }
 
 /** The drive types as the Add drive dialog and the drive card name them. */
@@ -38,7 +41,10 @@ export function kindOf(drive: PostageStamp): DriveKind {
   return isScratchDrive(drive) ? 'scratch' : 'regular'
 }
 
-/** Rows for a requested list, regular first, before any drive is picked. */
+/**
+ * Rows for a requested list, regular first, before any drive is picked. Every
+ * row may be left empty (#1009): the app finds out from `getDrives()`.
+ */
 function requestedRows(request: DriveRequirement[]): PickerRow[] {
   return [
     ...request.filter((row) => row.kind === 'regular'),
@@ -46,19 +52,19 @@ function requestedRows(request: DriveRequirement[]): PickerRow[] {
   ].map((requirement) => ({
     kind: requirement.kind,
     description: requirement.description ?? DEFAULT_DESCRIPTION[requirement.kind],
-    optional: requirement.optional === true,
+    optional: true,
     chosen: '',
   }))
 }
 
 /**
- * Every required row still empty takes a drive of its kind no other row holds
- * — the account default when it is free — so the common case needs no click.
- * An optional row is left as it is, and never blocks. Returns `rows` itself
- * when nothing was filled, so a caller re-running this as drives arrive from
- * another tab (#879) can tell a change from none.
+ * Every empty row the user has not picked takes a drive of its kind no other
+ * row holds — the account default when it is free — so the common case needs
+ * no click. Returns `rows` itself when nothing was filled, so a caller
+ * re-running this as drives arrive from another tab (#879) can tell a change
+ * from none.
  */
-export function fillRequiredRows(
+export function fillEmptyRows(
   rows: PickerRow[],
   drives: PostageStamp[],
   defaultBatchHex: string | undefined,
@@ -66,7 +72,7 @@ export function fillRequiredRows(
   const held = new Set(rows.map((row) => row.chosen).filter((chosen) => chosen !== ''))
   let filled = false
   const next = rows.map((row) => {
-    if (row.optional || row.chosen !== '') return row
+    if (row.picked || row.chosen !== '') return row
     const free = drives.filter(
       (drive) => kindOf(drive) === row.kind && !held.has(drive.batchID.toHex()),
     )
@@ -79,13 +85,13 @@ export function fillRequiredRows(
   return filled ? next : rows
 }
 
-/** Rows for a requested list, each required row started where it can be. */
+/** Rows for a requested list, each row started where it can be. */
 export function pickerRows(
   request: DriveRequirement[],
   drives: PostageStamp[],
   defaultBatchHex: string | undefined,
 ): PickerRow[] {
-  return fillRequiredRows(requestedRows(request), drives, defaultBatchHex)
+  return fillEmptyRows(requestedRows(request), drives, defaultBatchHex)
 }
 
 /** The drives a row may pick: its kind, minus what the other rows hold. */
@@ -98,11 +104,6 @@ export function rowChoices(
   return drives.filter(
     (drive) => kindOf(drive) === rows[index].kind && !held.has(drive.batchID.toHex()),
   )
-}
-
-/** Every required row holds a drive. */
-export function rowsComplete(rows: PickerRow[]): boolean {
-  return rows.every((row) => row.optional || row.chosen !== '')
 }
 
 /** The grant the rows amount to, in row order; empty rows are left out. */

@@ -227,7 +227,7 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
-  await expect(popup.getByText(`Connect your Swarm ID to ${APP_NAME}`)).toBeVisible()
+  await expect(popup.getByText(`Almost there! ${APP_NAME} needs the following`)).toBeVisible()
   // Data sharing is off for the account, so both are asked; write access is
   // there from the start but only enabled once data sharing is on.
   const asked = popup.getByRole('switch', { name: 'Data sharing' })
