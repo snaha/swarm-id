@@ -15,12 +15,13 @@
   import { page } from '$app/state'
 
   import AppIcon from '$lib/components/app-icon.svelte'
+  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import HomeAppDetail from '$lib/components/home-app-detail.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Select } from '$lib/components/ui/select'
   import { Switch } from '$lib/components/ui/switch'
   import { CONNECTION_DAYS_OPTIONS, msToDays } from '$lib/duration'
-  import { customised } from '$lib/permissions-request'
+  import { SWITCH_COPY, customised, switchAriaLabel } from '$lib/permissions-request'
   import type { Account } from '$lib/types'
 
   interface Props {
@@ -76,26 +77,27 @@
       />
     </div>
 
+    <CrossAppDataHeading />
     <div class="flex w-full items-start justify-between gap-4">
       <div class="flex flex-col gap-1 text-sm">
-        <p>Data sharing</p>
-        <p class="text-muted-foreground">Allow apps to access data shared by other apps</p>
+        <p>{SWITCH_COPY.dataSharing.label}</p>
+        <p class="text-muted-foreground">{SWITCH_COPY.dataSharing.accountDescription}</p>
       </div>
       <Switch
         checked={dataSharing}
-        aria-label="Data sharing"
+        aria-label={switchAriaLabel('dataSharing')}
         onclick={() => account.setSharingDefault('dataSharing', !dataSharing)}
       />
     </div>
     {#if dataSharing}
       <div class="flex w-full items-start justify-between gap-4">
         <div class="flex flex-col gap-1 text-sm">
-          <p>Write access</p>
-          <p class="text-muted-foreground">Allow apps to share data with other apps</p>
+          <p>{SWITCH_COPY.writeAccess.label}</p>
+          <p class="text-muted-foreground">{SWITCH_COPY.writeAccess.accountDescription}</p>
         </div>
         <Switch
           checked={writeAccess}
-          aria-label="Write access"
+          aria-label={switchAriaLabel('writeAccess')}
           onclick={() => account.setSharingDefault('writeAccess', !writeAccess)}
         />
       </div>

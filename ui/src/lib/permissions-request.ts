@@ -270,16 +270,36 @@ function toBatchId(hex: string): BatchId {
 
 export const PERMISSION_NAMES: readonly PermissionName[] = ['dataSharing', 'writeAccess']
 
+/**
+ * The heading the two switches sit under. Not "data sharing": that reads as
+ * ACT to Swarm users (#1078).
+ */
+export const CROSS_APP_DATA = {
+  title: 'Cross-app data',
+  help: 'Data shared between connected apps. Read lets this app see data other apps have added. Write lets it add its own data for them to see.',
+}
+
 /** The two switches as the designs word them (SwarmID-MVP, PERMISSIONS). */
-export const SWITCH_COPY: Record<PermissionName, { label: string; description: string }> = {
+export const SWITCH_COPY: Record<
+  PermissionName,
+  { label: string; description: string; accountDescription: string }
+> = {
   dataSharing: {
-    label: 'Data sharing',
+    label: 'Read',
     description: 'Allow this app to access data shared by other apps',
+    /** The same switch as the account default, on the Apps tab: every app, not this one. */
+    accountDescription: 'Allow apps to access data shared by other apps',
   },
   writeAccess: {
-    label: 'Write access',
+    label: 'Write',
     description: 'Allow this app to share data with other apps',
+    accountDescription: 'Allow apps to share data with other apps',
   },
+}
+
+/** A switch's accessible name: its label alone ("Read") says too little. */
+export function switchAriaLabel(name: PermissionName): string {
+  return `${CROSS_APP_DATA.title}: ${SWITCH_COPY[name].label}`
 }
 
 /**

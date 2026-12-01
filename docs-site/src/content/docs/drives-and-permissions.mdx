@@ -16,7 +16,7 @@ and can change the answer at any time in Swarm ID.
   <figure>
     <Image
       src={connectRequest}
-      alt="The connect screen asking for a drive, an optional scratch drive, and the data sharing and write access switches"
+      alt="The connect screen asking for a drive, an optional scratch drive, and the Cross-app data switches, Read and Write"
       width="480"
     />
     <figcaption>
@@ -162,13 +162,13 @@ devices still never write the same lane at once. Consequences worth knowing:
 Besides its own origin-bound app key, every app the account connects can reach the account-wide
 **sharing key**: the key other people grant to when they share something with this person in
 every app, rather than in one ([Which key do I grant to?](../api/#which-key-do-i-grant-to)).
-Two switches decide what an app may do with it:
+Two switches under **Cross-app data** decide what an app may do with it (`dataSharing` and
+`writeAccess` in the API):
 
-- **Data sharing** — read what was shared with the sharing key, and see it as
+- **Read** — read what was shared with the sharing key, and see it as
   `identity.sharingPublicKey`. Off, the key is withheld from the app altogether.
-- **Write access** — publish and manage shares as the identity (`publisher: "identity"` on
-  `actUploadData`, and adding or revoking grantees of such a share). Never on without data
-  sharing.
+- **Write** — publish and manage shares as the identity (`publisher: "identity"` on
+  `actUploadData`, and adding or revoking grantees of such a share). Never on without Read.
 
 The app key is never gated: a share made out to it, or published by it, works whatever the
 switches say. Drives are not affected either.
@@ -193,7 +193,7 @@ const client = new SwarmIdClient({
 ```
 
 The connect screen shows only a switch that is not already on for this app, off, for the user to
-turn on; write access sits disabled until data sharing is on. A switch turned on is pinned for the
+turn on; Write sits disabled until Read is on. A switch turned on is pinned for the
 app with the connection; one the user left off is not granted.
 
 Later, [`requestPermissions()`](../api/#requestpermissionspermissions) opens the same popup with

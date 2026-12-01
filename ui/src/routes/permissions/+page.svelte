@@ -32,6 +32,7 @@
 
   import AppHeader from '$lib/components/app-header.svelte'
   import AppIcon from '$lib/components/app-icon.svelte'
+  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DrivePickerRows from '$lib/components/drive-picker-rows.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Switch } from '$lib/components/ui/switch'
@@ -45,6 +46,7 @@
     parsePermissionsHash,
     requestRows,
     sameGrant,
+    switchAriaLabel,
     switchesToAsk,
   } from '$lib/permissions-request'
   import routes from '$lib/routes'
@@ -184,12 +186,15 @@
             {#if switches.length > 0 && (rows.length > 0 || requested === 'all')}
               <div class="bg-border h-px w-full"></div>
             {/if}
+            {#if switches.length > 0}
+              <CrossAppDataHeading />
+            {/if}
             {#each switches as name (name)}
               <div class="flex w-full items-start gap-3">
                 <Switch
                   checked={sharing[name]}
                   disabled={name === 'writeAccess' && !sharing.dataSharing}
-                  aria-label={SWITCH_COPY[name].label}
+                  aria-label={switchAriaLabel(name)}
                   onclick={() => flip(name)}
                 />
                 <div class="flex flex-col gap-1 text-sm">
