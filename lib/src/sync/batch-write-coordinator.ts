@@ -54,7 +54,7 @@ import type { UploadTarget } from "../proxy/upload"
 import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
 
 /** Hard cap on getting a lane, the read of its published counter included. */
-const LANE_ACQUIRE_TIMEOUT_MS = 45000
+export const LANE_ACQUIRE_TIMEOUT_MS = 45000
 /**
  * How long the read of a lane's published counter may take. The lane is
  * answered "held" meanwhile, so a read that never ends must not keep it.
@@ -539,12 +539,20 @@ export class BatchWriteCoordinator {
   }
 
   /** `confirmedAgain`, bounded: a confirmation that never comes fails. */
-  private confirmed(signal?: AbortSignal): Promise<void> {
-    return withTimeout(
-      this.confirmedAgain(signal),
-      LANE_ACQUIRE_TIMEOUT_MS,
-      "The connection to the account's other devices was not confirmed",
-    )
+  private async confirmed(signal?: AbortSignal): Promise<void> {
+    // Ends the wait itself on the timeout, so no loop goes on behind it.
+    const ended = new AbortController()
+    try {
+      await withTimeout(
+        this.confirmedAgain(
+          signal ? AbortSignal.any([signal, ended.signal]) : ended.signal,
+        ),
+        LANE_ACQUIRE_TIMEOUT_MS,
+        "The connection to the account's other devices was not confirmed",
+      )
+    } finally {
+      ended.abort()
+    }
   }
 
   private wakeConfirmWaiters(): void {

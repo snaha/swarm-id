@@ -53,6 +53,7 @@ vi.mock("../utils/batch-write-lock", () => ({
 import {
   AccountBusUnavailableError,
   BatchWriteCoordinator,
+  LANE_ACQUIRE_TIMEOUT_MS,
   LANE_RESUME_TIMEOUT_MS,
   NEXT_LANE_AFTER_MS,
   PEER_YIELD_MIN_IDLE_MS,
@@ -627,14 +628,21 @@ describe("BatchWriteCoordinator — losing the connection", () => {
   // The stamper compares the deadline with its own monotonic clock: a wall
   // clock set back must not let it stamp past the hold.
   it("does not move the stamper's deadline with the wall clock", async () => {
+    // Both clocks read the same until the step, so only the step can tell a
+    // wall-clock deadline from a monotonic one.
+    vi.setSystemTime(performance.now())
     const a = makeContext("a")
     await a.coordinator.withWrite(async () => "x")
     a.stamper.setLeaseValidUntil.mockClear()
+    a.liveness.confirm()
+    expect(a.stamper.setLeaseValidUntil).toHaveBeenLastCalledWith(
+      Date.now() + LEASE_STOP_MS,
+    )
 
     vi.setSystemTime(Date.now() - WALL_CLOCK_STEP_MS)
     a.liveness.confirm()
 
-    expect(a.stamper.setLeaseValidUntil).toHaveBeenCalledWith(
+    expect(a.stamper.setLeaseValidUntil).toHaveBeenLastCalledWith(
       performance.now() + LEASE_STOP_MS,
     )
   })
@@ -707,6 +715,63 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     a.coordinator.teardown()
     await advance(0)
     await failure
+  })
+
+  it("lets go of a stamp held back for a confirmation when its lane is lost", async () => {
+    const a = makeContext("a")
+    const b = makeContext("b")
+    await a.coordinator.withWrite(async () => "x")
+
+    let settled = false
+    const write = a.coordinator.withWrite(async (target) => {
+      a.liveness.confirmedAgo = LEASE_STOP_MS
+      if (target.mode === "stamper") await target.ready?.()
+      return "y"
+    })
+    const failure = expect(
+      write.finally(() => (settled = true)),
+    ).rejects.toThrow()
+    await advance(0)
+    expect(settled).toBe(false)
+
+    // The connection is replaced, and a claim finds out before a confirmation.
+    a.liveness.id = "a2"
+    const next = expect(
+      b.coordinator.withWrite(async () => "z"),
+    ).rejects.toThrow()
+    await advance(0)
+    expect(settled).toBe(true)
+    await failure
+    b.coordinator.teardown()
+    await next
+  })
+
+  it("leaves nothing waiting behind a stamp whose confirmation never came", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    let waiting = 0
+    const onConfirmed = a.lanes.onConfirmed.bind(a.lanes)
+    vi.spyOn(a.lanes, "onConfirmed").mockImplementation((handler) => {
+      waiting++
+      const stop = onConfirmed(handler)
+      return () => {
+        waiting--
+        stop()
+      }
+    })
+
+    const write = a.coordinator.withWrite(async (target) => {
+      a.liveness.confirmedAgo = LEASE_STOP_MS
+      if (target.mode === "stamper") await target.ready?.()
+      return "y"
+    })
+    const failure = expect(write).rejects.toThrow(/not confirmed/)
+    await advance(0)
+    expect(waiting).toBe(1)
+
+    await advance(LANE_ACQUIRE_TIMEOUT_MS)
+    await failure
+    expect(waiting).toBe(0)
   })
 
   it("lets go of a stamp held back for a confirmation when the write is aborted", async () => {
