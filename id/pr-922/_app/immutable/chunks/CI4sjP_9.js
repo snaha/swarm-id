@@ -1,0 +1,1 @@
+import"./BRvjMtkQ.js";import{s as e}from"./DXlNdgGm.js";function t(t){return t&&e.beeNodeUrl===`https://api.gateway.ethswarm.org/`}export{t};
