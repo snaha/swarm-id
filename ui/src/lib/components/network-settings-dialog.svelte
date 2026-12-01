@@ -133,7 +133,12 @@
         Wrong settings can stop Swarm ID from working or expose your activity. Only change them if
         you know what you're doing.
       </p>
-      <Button variant="outline" size="sm" onclick={() => (warningVisible = false)}>OK</Button>
+      <Button
+        variant="outline"
+        size="sm"
+        class="self-center"
+        onclick={() => (warningVisible = false)}>OK</Button
+      >
     </div>
   {/if}
 
