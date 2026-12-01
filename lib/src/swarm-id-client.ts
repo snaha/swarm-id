@@ -259,8 +259,8 @@ export class SwarmIdClient {
       resolve: (value: any) => void
       reject: (error: Error) => void
       timeoutId: NodeJS.Timeout
-      /** Restart the wait at its full timeout */
-      rearm: () => void
+      /** The write's wait is over: run what is left of its timeout */
+      started: () => void
       /** The write is waiting for its drive: hold the timeout off for a beat */
       queued: () => void
     }
@@ -674,7 +674,7 @@ export class SwarmIdClient {
         break
 
       case "requestStarted":
-        this.pendingRequests.get(message.requestId)?.rearm()
+        this.pendingRequests.get(message.requestId)?.started()
         break
 
       case "uploadProgress":
@@ -732,13 +732,17 @@ export class SwarmIdClient {
     // A per-call `requestOptions.timeout` bounds this whole round trip, not
     // only the Bee request the proxy makes with it: a caller raising it for a
     // large upload must not be cut off at the constructor default (#775).
-    // It does not count the time a write waits for its drive behind another:
-    // while the proxy says `requestQueued`, the wait is for its next beat,
-    // and `requestStarted` restarts it.
+    // It counts only the time the request is active, not the time a write
+    // waits for its drive behind another: from `requestQueued` on, the wait
+    // is for the proxy's next beat, and `requestStarted` resumes the timeout
+    // with what the active time before has left of it. A `requestStarted`
+    // while the request is not queued changes nothing.
     const timeout = this.roundTripTimeout(options?.timeout)
     const sentAt = performance.now()
-    // A request that was queued and times out on its full timeout has left
-    // the queue: only `requestStarted` swaps the silence timer back.
+    // Active time spent before the latest wait, and when the current active
+    // stretch began: `undefined` while the request is queued.
+    let activeSpent = 0
+    let activeSince: number | undefined = sentAt
     let wasQueued = false
     return new Promise((resolve, reject) => {
       const onAbort = () => {
@@ -759,7 +763,7 @@ export class SwarmIdClient {
             queued
               ? `Request timeout after ${waited}ms: the proxy went silent while the write was queued for its drive`
               : wasQueued
-                ? `Request timeout ${waited}ms after the write left its queue, ${Math.round(performance.now() - sentAt)}ms after it was sent`
+                ? `Request timeout after ${timeout}ms active: ${waited}ms after the write left its queue, ${Math.round(performance.now() - sentAt)}ms after it was sent`
                 : `Request timeout after ${waited}ms`,
           ),
         )
@@ -780,11 +784,21 @@ export class SwarmIdClient {
           reject(error)
         },
         timeoutId: setTimeout(() => expire(timeout, false), timeout),
-        rearm: () => {
+        started: () => {
+          if (activeSince !== undefined) return
+          activeSince = performance.now()
           clearTimeout(pending.timeoutId)
-          pending.timeoutId = setTimeout(() => expire(timeout, false), timeout)
+          const remaining = Math.max(0, Math.round(timeout - activeSpent))
+          pending.timeoutId = setTimeout(
+            () => expire(remaining, false),
+            remaining,
+          )
         },
         queued: () => {
+          if (activeSince !== undefined) {
+            activeSpent += performance.now() - activeSince
+            activeSince = undefined
+          }
           wasQueued = true
           clearTimeout(pending.timeoutId)
           const silence = Math.max(timeout, QUEUED_SILENCE_TIMEOUT_MS)

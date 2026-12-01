@@ -81,7 +81,10 @@ stamps for a caller already told it had failed.
 **Decision.** Once a write has waited a second for its drive the proxy says
 `requestQueued`, then on a 5-second beat; the client waits the longer of the
 request's timeout and 90 seconds between beats, and `requestStarted`, said
-only after `requestQueued`, restarts the timeout at its full length. A write
+only after `requestQueued`, resumes the timeout with what the write's active
+time before the wait left of it: the timeout bounds the time a write is not
+queued, however often it queues, and the client ignores a `requestStarted`
+that follows no `requestQueued`. A write
 that gets its drive within the second says neither. A request that expires on
 that silence says so, and how long it waited. Nothing caps the queue, the
 request's timeout included: a write's time queued behind another write on the
@@ -89,7 +92,7 @@ same drive is unbounded, and `requestOptions.signal` is how a caller caps it.
 Only the waits themselves beat: the queue for the drive's cross-tab lock and
 the sleeps between partition-slot scans, which end within 45 seconds. The
 timeout still covers everything else: the work before the write queues (its
-tag, ACT keys), that first second, and, restarted by `requestStarted`, the
+tag, ACT keys), that first second, and, resumed by `requestStarted`, the
 drive's setup, the lease scan and the upload, so a hung step anywhere times
 out.
 On the local cluster an encrypted upload moves about 1.8 MiB a second, so a

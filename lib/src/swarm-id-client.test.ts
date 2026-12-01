@@ -975,6 +975,48 @@ describe("SwarmIdClient request seam", () => {
       )
     })
 
+    it("counts the time a write was active before each wait against its timeout", async () => {
+      vi.useFakeTimers()
+      const FIRST_ACTIVE_MS = 600
+      const SECOND_ACTIVE_MS = 300
+      const remaining = TIMEOUT_MS - FIRST_ACTIVE_MS - SECOND_ACTIVE_MS
+      const { settled, requestId } = queuedWrite()
+
+      await vi.advanceTimersByTimeAsync(FIRST_ACTIVE_MS)
+      deliver({ type: "requestQueued", requestId })
+      await vi.advanceTimersByTimeAsync(REQUEST_QUEUED_INTERVAL_MS)
+      deliver({ type: "requestStarted", requestId })
+      await vi.advanceTimersByTimeAsync(SECOND_ACTIVE_MS)
+      deliver({ type: "requestQueued", requestId })
+      await vi.advanceTimersByTimeAsync(REQUEST_QUEUED_INTERVAL_MS)
+      deliver({ type: "requestStarted", requestId })
+
+      await vi.advanceTimersByTimeAsync(remaining - 1)
+      expect(settled).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1)
+      const error = settled.mock.calls[0][0]
+      expect(error).toMatchObject({ code: "timeout" })
+      expect(error.message).toContain(`${TIMEOUT_MS}ms`)
+      expect(error.message).toContain(
+        `${remaining}ms after the write left its queue`,
+      )
+    })
+
+    it("does not extend the timeout on a requestStarted that follows no requestQueued", async () => {
+      vi.useFakeTimers()
+      const ACTIVE_MS = 600
+      const { settled, requestId } = queuedWrite()
+
+      await vi.advanceTimersByTimeAsync(ACTIVE_MS)
+      deliver({ type: "requestStarted", requestId })
+      await vi.advanceTimersByTimeAsync(TIMEOUT_MS - ACTIVE_MS)
+
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "timeout" }),
+      )
+    })
+
     it("times out a queued request whose proxy stops beating", async () => {
       vi.useFakeTimers()
       const { settled, requestId } = queuedWrite()

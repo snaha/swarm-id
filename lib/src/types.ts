@@ -1726,7 +1726,8 @@ export const RequestQueuedMessageSchema = z.object({
 
 /**
  * The write on `requestId`, said to be queued, has its drive: the client's
- * wait for the answer starts over, at its full timeout
+ * timeout resumes with what the write's active time before the wait left of
+ * it. The client ignores it for a request not said to be queued
  */
 export const RequestStartedMessageSchema = z.object({
   type: z.literal("requestStarted"),

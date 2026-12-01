@@ -2636,7 +2636,7 @@ export class SwarmIdProxy {
    * The `onWait` a write's coordinator calls around each of its waits. Once
    * a wait has lasted {@link REQUEST_QUEUED_ANNOUNCE_DELAY_MS} it says
    * `requestQueued`, then on a heartbeat, and `requestStarted` as the wait
-   * ends: the client's wait for the answer then begins again. A shorter wait
+   * ends: the client's timeout then resumes where it stopped. A shorter wait
    * says neither, so a lone write costs no messages. `stop` ends it for
    * good, and an `onWait` after it, from a slot-wait the write left behind,
    * is ignored.
