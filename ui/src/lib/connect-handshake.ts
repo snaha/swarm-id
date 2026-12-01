@@ -32,11 +32,14 @@ import type { Account } from '$lib/types'
 
 /**
  * What the user granted on the connect screen: the drives (#862), and the
- * sharing switches turned on there, pinned for this app (#885). A field
+ * sharing switches turned on there, pinned for this app (#885), and the
+ * choice on the app's own storage when it offered some (#999). A field
  * left out is left as it was on the entry: nothing for a first connect, the
  * earlier choice for a reconnect.
  */
-export type ConnectGrant = Partial<Pick<ConnectedApp, 'drives' | 'dataSharing' | 'writeAccess'>>
+export type ConnectGrant = Partial<
+  Pick<ConnectedApp, 'drives' | 'dataSharing' | 'writeAccess' | 'appStorage'>
+>
 
 /**
  * Write the connected-app entry into the account record (this is what fires the
@@ -59,6 +62,8 @@ function saveConnection(
     appSecret,
     lastConnectedAt: now,
     connectedUntil: now + appSessionDuration(account.settings, existing),
+    // A fact about the app, not a grant: the app page offers its storage on it.
+    offersStorage: request.appStorage === true,
     ...(grant ? stampClocks(grant, GRANT_CLOCKS, now) : {}),
   }
   account.connectApp(connection)

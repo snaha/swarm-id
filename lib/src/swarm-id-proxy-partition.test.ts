@@ -1066,7 +1066,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           ...account,
           connectedApps: account.connectedApps.map((app) => ({
             ...app,
-            dataSharing: false,
+            dataSharing: true,
           })),
         }))
         // Waited on, not timed, as below.
@@ -1807,13 +1807,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     // reported on the snapshot, and the key itself withheld while the app may
     // not read with it.
     describe("the sharing switches", () => {
-      const connectWith = async (
-        app: Partial<ConnectedApp>,
-        settings?: SyncedAccount["settings"],
-      ) => {
+      const connectWith = async (app: Partial<ConnectedApp>) => {
         nextStamper()
         seedConnectedAccount({
-          account: { settings },
           connectedApps: [
             {
               appUrl: PARENT_ORIGIN,
@@ -1849,7 +1845,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       // published (the mocked `./proxy/act`): managing grantees needs write
       // access, listing them only data sharing.
       it("refuse to add or revoke grantees without write access, and still list them", async () => {
-        await connectWith({ writeAccess: false })
+        await connectWith({ dataSharing: true, writeAccess: false })
         // The write lock is a fake; this one runs the operation handed to it.
         await vi.waitFor(() =>
           expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
@@ -1934,8 +1930,8 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         )
       })
 
-      it("are on by default, and the snapshot carries the sharing key", async () => {
-        await connectWith({})
+      it("are on once turned on for the app, and the snapshot carries the sharing key", async () => {
+        await connectWith({ dataSharing: true, writeAccess: true })
 
         await expect(getPermissions()).resolves.toEqual({
           dataSharing: true,
@@ -1948,16 +1944,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         expect(lastInfo().identity.sharingPublicKey).toMatch(/^0[23]/)
       })
 
-      it("follow the account defaults, and a pinned app value wins", async () => {
-        await connectWith({ writeAccess: true }, { writeAccess: false })
-        await expect(getPermissions()).resolves.toEqual({
-          dataSharing: true,
-          writeAccess: true,
-        })
-      })
-
-      it("withhold the sharing key while data sharing is off", async () => {
-        await connectWith({}, { dataSharing: false })
+      // Off until turned on for the app (#998).
+      it("withhold the sharing key by default", async () => {
+        await connectWith({})
 
         expect(lastInfo().permissions).toEqual({
           dataSharing: false,
@@ -1967,7 +1956,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       })
 
       it("refuse to publish as the identity without write access", async () => {
-        await connectWith({ writeAccess: false })
+        await connectWith({ dataSharing: true, writeAccess: false })
 
         await dispatch(
           {
@@ -1993,12 +1982,14 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       })
 
       it("take effect when the user flips a switch, as a storage event", async () => {
-        await connectWith({})
+        await connectWith({ dataSharing: true })
 
         updateAccount((account) => ({
           ...account,
-          settings: { dataSharing: false },
-          settingsAt: Date.now(),
+          connectedApps: account.connectedApps.map((app) => ({
+            ...app,
+            dataSharing: false,
+          })),
         }))
 
         await vi.waitFor(() =>

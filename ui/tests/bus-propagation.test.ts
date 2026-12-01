@@ -492,16 +492,12 @@ test('requestDrives() reaches a partitioned session over the bus when its popup 
 // pinned with the connect handover, and over the bus when the popup is blocked.
 // Chain-free: no drive is involved.
 
-/** An account whose data sharing is off account-wide, made on the identity origin. */
+/** A new account, made on the identity origin: its apps' switches start off (#998). */
 async function createAccountSharingOff(page: Page) {
   await page.goto(`${ID_ORIGIN}/`)
   await page.getByRole('link', { name: 'Get started' }).first().click()
   await completeCreateFlow(page)
   await page.getByRole('button', { name: 'Stay local for now' }).click()
-  await page.getByRole('tab', { name: 'Apps' }).click()
-  const dataSharing = page.getByRole('switch', { name: 'Cross-app data: Read' })
-  await dataSharing.click()
-  await expect(dataSharing).toHaveAttribute('aria-checked', 'false')
 }
 
 const dataSharingShown = (page: Page, state: 'on' | 'off') =>

@@ -8,7 +8,6 @@
  */
 import { BatchId } from '@ethersphere/bee-js'
 import {
-  type AccountSettings,
   type AppPermissions,
   type ConnectedApp,
   type DriveRequirement,
@@ -280,20 +279,14 @@ export const CROSS_APP_DATA = {
 }
 
 /** The two switches as the designs word them (SwarmID-MVP, PERMISSIONS). */
-export const SWITCH_COPY: Record<
-  PermissionName,
-  { label: string; description: string; accountDescription: string }
-> = {
+export const SWITCH_COPY: Record<PermissionName, { label: string; description: string }> = {
   dataSharing: {
     label: 'Read',
     description: 'Allow this app to access data shared by other apps',
-    /** The same switch as the account default, on the Apps tab: every app, not this one. */
-    accountDescription: 'Allow apps to access data shared by other apps',
   },
   writeAccess: {
     label: 'Write',
     description: 'Allow this app to share data with other apps',
-    accountDescription: 'Allow apps to share data with other apps',
   },
 }
 
@@ -325,8 +318,7 @@ export function switchesToAsk(
  * moved; write access when asked, enabled and moved — and, whenever data
  * sharing was just turned on, to what the screen showed: off unless it was
  * asked and turned on. The screen showed write access off, or not at all,
- * and what sits underneath (the account default, an old pin) is not what the
- * user agreed to.
+ * and an old pin underneath is not what the user agreed to.
  */
 export function askedPatch(
   initial: AppPermissions,
@@ -347,30 +339,12 @@ export function askedPatch(
 }
 
 /**
- * Whether the app holds anything of its own apart from the account defaults
- * — a pinned switch or its own session length — the Apps tab's "Custom
- * permissions" badge. A pin equal to the default counts: the app no longer
- * follows the account, so turning a switch off account-wide leaves it be.
+ * Whether the app holds anything apart from the defaults — a switch on, or
+ * its own session length — the Apps tab's "Custom permissions" badge and
+ * what "Reset permissions" puts back.
  */
 export function customised(
   app: Pick<ConnectedApp, 'dataSharing' | 'writeAccess' | 'sessionDuration'>,
-  settings: AccountSettings | undefined,
 ): boolean {
-  return pinned(app, settings).length > 0 || app.sessionDuration !== undefined
-}
-
-/**
- * The switches an app pins. Write access counts only while data sharing is
- * in effect: without it the pin changes nothing and has no row to be seen
- * on, so it is not custom — it is kept, and shows again once data sharing is
- * back on.
- */
-export function pinned(
-  app: Pick<ConnectedApp, 'dataSharing' | 'writeAccess'>,
-  settings: AccountSettings | undefined,
-): PermissionName[] {
-  const { dataSharing } = effectivePermissions(app, settings)
-  return PERMISSION_NAMES.filter(
-    (name) => app[name] !== undefined && (name !== 'writeAccess' || dataSharing),
-  )
+  return effectivePermissions(app).dataSharing || app.sessionDuration !== undefined
 }

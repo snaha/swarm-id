@@ -38,6 +38,7 @@ type ProxyInternals = {
   readonly drive?: DriveWritePath
   drives: Map<string, DriveWritePath>
   primaryBatchId?: string
+  appStorage?: boolean
   inFlightRequests: Map<string, AbortController>
   buildConnectionInfo: () => {
     canUpload: boolean
@@ -293,10 +294,9 @@ describe("SwarmIdProxy deriveAppSecret (#520)", () => {
     })
   })
 
-  // `effectivePermissions(undefined, undefined)` is on/on: without a session
-  // that would tell an app it may read and write with a key it does not hold
-  // (#885).
-  it("errors on getPermissions when not authenticated instead of answering on/on", () => {
+  // Without a session there is no answer to give: an app is told nothing
+  // about a key it does not hold (#885).
+  it("errors on getPermissions when not authenticated", () => {
     internals(proxy).handleGetPermissions(
       { type: "getPermissions", requestId: "r2" },
       { source, origin: PARENT_ORIGIN } as unknown as MessageEvent,
@@ -943,6 +943,49 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
         canUpload: false,
         uploadMode: "unavailable",
         uploadUnavailableReason: "no-stamp",
+      })
+    })
+
+    // The user's say on the app's own storage (#999), read off the grant.
+    describe("with the user's choice on the app's storage", () => {
+      it("uses the gateway when chosen, even with a stamp of their own", async () => {
+        await identify(GATEWAY_URL)
+        setAccountState({
+          postageBatchId: BATCH_ID,
+          signerKey: SIGNER_KEY,
+          stamper: true,
+        })
+        internals(proxy).appStorage = true
+
+        expect(connectionInfo().uploadMode).toBe("subsidised")
+        await expect(uploadTarget()).resolves.toMatchObject({
+          mode: "subsidised",
+        })
+      })
+
+      it("never falls back to the gateway when turned off", async () => {
+        await identify(GATEWAY_URL)
+        setAccountState({})
+        internals(proxy).appStorage = false
+
+        expect(connectionInfo()).toMatchObject({
+          canUpload: false,
+          uploadMode: "unavailable",
+          uploadUnavailableReason: "no-stamp",
+        })
+        await expect(uploadTarget()).rejects.toThrow()
+      })
+
+      it("stamps with the user's drive when chosen but no gateway is given", async () => {
+        await identify()
+        setAccountState({
+          postageBatchId: BATCH_ID,
+          signerKey: SIGNER_KEY,
+          stamper: true,
+        })
+        internals(proxy).appStorage = true
+
+        expect(connectionInfo().uploadMode).toBe("user-stamp")
       })
     })
 

@@ -171,7 +171,6 @@
     // A reconnect starts from what the app already holds.
     initialSharing = effectivePermissions(
       account.connectedApps.find((app) => app.appUrl === request.appOrigin),
-      account.settings,
     )
     sharing = { ...initialSharing }
     if (connectStore.verified) toastStore.show('Security verification successful')
@@ -206,6 +205,7 @@
     const grant = {
       ...driveGrantFor(),
       ...askedPatch(initialSharing, sharing, switches),
+      ...(offersStorage && { appStorage: useAppStorage }),
     }
     return Object.keys(grant).length > 0 ? grant : undefined
   }

@@ -620,28 +620,8 @@ describe("snapshotContainsContribution", () => {
   })
 })
 
-// The account-wide switches ride their own clocks inside `settings` (#885):
-// a "Keep apps connected for" change made on a stale copy outranks the whole
-// object on `settingsAt`, and must not take a data sharing "off" with it.
 describe("mergeAccountSettings", () => {
-  it("keeps each switch turned off under a newer unrelated edit made on a stale copy", () => {
-    const off = {
-      dataSharing: false,
-      dataSharingAt: 5,
-      writeAccess: false,
-      writeAccessAt: 5,
-    }
-    const merged = mergeAccountSettings(
-      { value: off, at: 5 },
-      { value: { appSessionDuration: 1 }, at: 9 },
-    )
-    expect(merged).toEqual({
-      value: { appSessionDuration: 1, ...off },
-      at: 9,
-    })
-  })
-
-  it("takes the newer settings whole when nothing is clocked apart", () => {
+  it("takes the newer settings whole", () => {
     expect(
       mergeAccountSettings(
         { value: { appSessionDuration: 1 }, at: 5 },

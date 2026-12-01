@@ -15,7 +15,6 @@ import {
   grantToConfirm,
   grantableOnRequest,
   parsePermissionsHash,
-  pinned,
   requestRows,
   switchesToAsk,
   unknownDriveLabel,
@@ -249,25 +248,12 @@ describe('the sharing switches', () => {
     })
   })
 
-  // A pin equal to the account default is a pin: the app no longer follows
-  // the account, so it is shown as custom and offered the default back.
-  it('count any pin, or an own session length, as custom', () => {
-    expect(customised({}, undefined)).toBe(false)
-    expect(customised({ dataSharing: false }, undefined)).toBe(true)
-    expect(customised({ dataSharing: true }, undefined)).toBe(true)
-    expect(customised({ sessionDuration: 7 }, { appSessionDuration: 7 })).toBe(true)
-  })
-
-  // Asked for both at connect, write access declined, data sharing turned off
-  // again on the app's page: the write pin can neither act nor be seen, so the
-  // app is not custom — until data sharing is back on.
-  it('do not count a write access pin while data sharing is off', () => {
-    expect(pinned({ dataSharing: false, writeAccess: false }, undefined)).toEqual(['dataSharing'])
-    expect(pinned({ writeAccess: false }, { dataSharing: false })).toEqual([])
-    expect(customised({ writeAccess: false }, { dataSharing: false })).toBe(false)
-    expect(pinned({ dataSharing: true, writeAccess: false }, { dataSharing: false })).toEqual([
-      'dataSharing',
-      'writeAccess',
-    ])
+  // Off is the default (#998): only a switch on, or an own session length,
+  // is custom. Write access never counts without data sharing.
+  it('count a switch on, or an own session length, as custom', () => {
+    expect(customised({})).toBe(false)
+    expect(customised({ dataSharing: false, writeAccess: true })).toBe(false)
+    expect(customised({ dataSharing: true })).toBe(true)
+    expect(customised({ sessionDuration: 7 })).toBe(true)
   })
 })

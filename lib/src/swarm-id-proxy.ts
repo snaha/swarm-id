@@ -435,6 +435,13 @@ export class SwarmIdProxy {
   private publishedCounters = new Map<string, Map<string, PublishedCounter>>()
   /** The primary drive's batch: where a write that names no drive goes. */
   private primaryBatchId: string | undefined
+  /**
+   * The user's say on the app's own storage (#999), off the grant like the
+   * primary: `true` writes through the app's gateway even with a drive to
+   * stamp with, `false` never falls back to it, absent falls back when no
+   * drive is usable.
+   */
+  private appStorage: boolean | undefined
   private storagePartitioned: boolean = false
   private pendingChallenge: string | undefined
   /**
@@ -870,7 +877,8 @@ export class SwarmIdProxy {
    * drive waits for its first write (`writePathFor`).
    */
   private async reconcileDrives(): Promise<void> {
-    const { primary, granted } = this.lookupDrivesForApp()
+    const { primary, granted, appStorage } = this.lookupDrivesForApp()
+    this.appStorage = appStorage
     if (this.drives.size > 0) {
       const account =
         granted.length > 0 ? await this.lookupAccountForApp() : undefined
@@ -1209,6 +1217,7 @@ export class SwarmIdProxy {
     for (const drive of [...this.drives.values()]) this.teardownDrive(drive)
     this.publishedCounters.clear()
     this.primaryBatchId = undefined
+    this.appStorage = undefined
     clearTimeout(this.expiryTimer)
     this.expiryTimer = undefined
     clearTimeout(this.warmUpTimer)
@@ -3126,6 +3135,7 @@ export class SwarmIdProxy {
   private lookupDrivesForApp(): {
     primary: PostageStamp | undefined
     granted: PostageStamp[]
+    appStorage?: boolean
   } {
     const none = { primary: undefined, granted: [] }
     if (!this.parentOrigin) return none
@@ -3144,6 +3154,7 @@ export class SwarmIdProxy {
           account,
           account.postageStamps,
         ).filter((stamp) => !stamp.deletedAt),
+        appStorage: app.appStorage,
       }
     } catch (error) {
       console.error("[Proxy] Error looking up postage stamps:", error)
@@ -3945,12 +3956,13 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Whether uploads go to the subsidised gateway: one is configured, and there
-   * is no usable user stamp to write with instead.
+   * Whether uploads go to the subsidised gateway: one is configured, and the
+   * user chose it for this app or, having not chosen, has no usable stamp to
+   * write with instead (#999).
    */
   private isSubsidisedModeActive(): boolean {
     if (!this.subsidisedGatewayUrl) return false
-    return !this.hasUsableUserStamp()
+    return this.appStorage ?? !this.hasUsableUserStamp()
   }
 
   /**
@@ -4048,7 +4060,7 @@ export class SwarmIdProxy {
           const { account } = connection
           const { sharingPublicKey, postageSignerAddress } =
             this.identityKeysFor(account.derivationKey)
-          permissions = effectivePermissions(connection.app, account.settings)
+          permissions = effectivePermissions(connection.app)
           identity = {
             id: account.id.toHex(),
             name: account.name,
@@ -4082,10 +4094,10 @@ export class SwarmIdProxy {
     // fail. Subsidised mode is the fallback when no user stamp is usable.
     let uploadMode: "user-stamp" | "subsidised" | "unavailable" = "unavailable"
     if (this.authenticated && this.appSecret) {
-      if (this.hasUsableUserStamp()) {
-        uploadMode = "user-stamp"
-      } else if (this.subsidisedGatewayUrl) {
+      if (this.isSubsidisedModeActive()) {
         uploadMode = "subsidised"
+      } else if (this.hasUsableUserStamp()) {
+        uploadMode = "user-stamp"
       }
     }
 
@@ -6116,7 +6128,7 @@ export class SwarmIdProxy {
   /** What this session may do with the sharing key right now (#885). */
   private sessionPermissions() {
     const connection = this.findConnectionForParent()
-    return effectivePermissions(connection?.app, connection?.account.settings)
+    return effectivePermissions(connection?.app)
   }
 
   /** The rejection for a sharing-key use the user has not allowed (#885). */

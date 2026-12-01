@@ -7,6 +7,43 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 The sharing switches are off until turned on for an app
+
+**Context.** Cross-app data Read and Write (#885) had account-wide defaults, on unless the user
+turned them off on the Apps tab, with each app able to pin its own value apart from them. The
+designs have no account-wide switches: the Apps tab holds only how long apps stay connected
+(SwarmID-MVP, APPS, Frame 31), and an app's switches start off
+([#998](https://github.com/snaha/swarm-id/issues/998)).
+
+**Decision.** The account settings keep the session length alone. An app's switches are off
+until turned on for it, on the connect screen, in the permissions popup or on its page; "Reset
+permissions" turns them off again. "Custom permissions" means a switch on or a session length of
+the app's own.
+
+**Why.** Read hands the app the sharing key, which is the same in every app and so identifies the
+user across them. That is consent to give per app, not a default to opt out of. One rule, off
+until asked, is also simpler to explain than defaults with pins on top.
+
+## 2026-12-01 The user's choice on an app's own storage outranks their stamp
+
+**Context.** An app that passes a `subsidisedGatewayUrl` offers storage of its own. The proxy
+used it only as a fallback when the session had no usable stamp, so the user could not pick the
+app's storage while holding a drive, and could not refuse it while holding none. The designs
+give that choice a switch, on the connect screen and on the app's page
+([#999](https://github.com/snaha/swarm-id/issues/999)).
+
+**Decision.** The connected-app record keeps the choice, `appStorage`, on its own clock like the
+rest of the grant, and `offersStorage`, whether the app offered storage at its last connect. On,
+writes that name no drive go to the gateway even with a stamp; off, they never fall back to it;
+absent, the fallback rule stands. A custom Bee node still drops the gateway whatever the choice.
+The drive grant is left as it is when the switch moves, so turning it off goes back to the same
+drives.
+
+**Why.** Whoever pays decides where the data lives, and the user has to be able to see and
+change that. Keeping the drives in the grant makes the switch reversible without asking for
+drives again; a fact about the app (`offersStorage`) on the record lets the app's page offer the
+switch without the app being open.
+
 ## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
 
 **Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its
