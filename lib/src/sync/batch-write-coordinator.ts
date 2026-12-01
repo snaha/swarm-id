@@ -139,6 +139,21 @@ export interface WithWriteOptions {
    * confirmation) stops there. A lane being taken for it is still taken.
    */
   signal?: AbortSignal
+  /**
+   * Hears `true` as the write starts waiting for its drive (for a lane, for an
+   * overdue confirmation before one can be taken, or for the write lock) and
+   * `false` as that wait ends. Reading the lane's published counter and the
+   * write itself are not waits.
+   */
+  onWait?: (waiting: boolean) => void
+}
+
+/** A lane acquisition in progress, shared by everyone waiting for it. */
+interface Acquisition {
+  done: Promise<void>
+  /** In a wait right now, as opposed to reading the lane's state. */
+  waiting: boolean
+  listeners: Set<(waiting: boolean) => void>
 }
 
 export interface BatchWriteCoordinatorDeps {
@@ -222,7 +237,7 @@ export class BatchWriteCoordinator {
   /** Uploads currently executing; a holder with one does not hand over. */
   private activeUploadCount: number = 0
   /** The one lane acquisition in progress, shared by everyone waiting. */
-  private acquiring: Promise<void> | undefined
+  private acquiring: Acquisition | undefined
   /** Counts acquisitions, so one that outlived its timeout binds nothing. */
   private acquireRun = 0
   /** Cuts the claim loop's sleep short: a lane was taken or lost. */
@@ -283,8 +298,8 @@ export class BatchWriteCoordinator {
       if (opts?.signal?.aborted) throw abortedError(opts.signal)
       // Outside the lock: waiting for a lane can take seconds, and the lock is
       // shared with every other context of this browser.
-      await orAbort(this.ensureLane(wait), opts?.signal)
-      const outcome = await this.lockAndFlush(opts?.signal, async () => {
+      await this.ensureLane(wait, opts)
+      const outcome = await this.lockAndFlush(opts, async () => {
         if (opts?.signal?.aborted) throw abortedError(opts.signal)
         if (!this.mayWrite()) return LANE_GONE
         // Counted with no await since the check above: from here a claim is
@@ -488,25 +503,62 @@ export class BatchWriteCoordinator {
   }
 
   /** Make sure a lane is held, taking one if not. */
-  private ensureLane(wait: "block" | "skip"): Promise<void> {
-    if (this.deps.partitionCount <= 1) return Promise.resolve()
+  private async ensureLane(
+    wait: "block" | "skip",
+    { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
+  ): Promise<void> {
+    if (this.deps.partitionCount <= 1) return
     if (this.disposed) {
-      return Promise.reject(
-        new Error("BatchWriteCoordinator has been torn down."),
-      )
+      throw new Error("BatchWriteCoordinator has been torn down.")
     }
-    if (this.mayWrite()) return Promise.resolve()
-    this.acquiring ??= withTimeout(
-      this.confirmedAgain().then(() =>
-        this.mayWrite() ? undefined : this.acquire(wait),
-      ),
+    if (this.mayWrite()) return
+    this.acquiring ??= this.startAcquiring(wait)
+    const { done, listeners, waiting } = this.acquiring
+    let heardWaiting = false
+    const listener = (now: boolean) => {
+      if (now === heardWaiting) return
+      heardWaiting = now
+      onWait?.(now)
+    }
+    // Joining an acquisition that is already waiting.
+    listener(waiting)
+    listeners.add(listener)
+    try {
+      await orAbort(done, signal)
+    } finally {
+      listeners.delete(listener)
+      listener(false)
+    }
+  }
+
+  private startAcquiring(wait: "block" | "skip"): Acquisition {
+    const acquisition: Acquisition = {
+      done: Promise.resolve(),
+      waiting: false,
+      listeners: new Set(),
+    }
+    const onWait = (waiting: boolean) => {
+      acquisition.waiting = waiting
+      for (const listener of [...acquisition.listeners]) listener(waiting)
+    }
+    const take = async () => {
+      onWait(true)
+      try {
+        await this.confirmedAgain()
+      } finally {
+        onWait(false)
+      }
+      if (!this.mayWrite()) await this.acquire(wait, onWait)
+    }
+    acquisition.done = withTimeout(
+      take(),
       LANE_ACQUIRE_TIMEOUT_MS,
       `Taking a partition timed out after ${LANE_ACQUIRE_TIMEOUT_MS}ms`,
     ).finally(() => {
       this.acquiring = undefined
       this.emitLeaseChange()
     })
-    return this.acquiring
+    return acquisition
   }
 
   /**
@@ -560,7 +612,10 @@ export class BatchWriteCoordinator {
   }
 
   /** Take a lane, read its published counter and bind it on the stamper. */
-  private async acquire(wait: "block" | "skip"): Promise<void> {
+  private async acquire(
+    wait: "block" | "skip",
+    onWait: (waiting: boolean) => void,
+  ): Promise<void> {
     const { stamper, partitionCount, lanes } = this.deps
     if (!lanes) {
       this.readOnly = true
@@ -577,7 +632,13 @@ export class BatchWriteCoordinator {
     )
 
     for (;;) {
-      const partition = await this.claimAny(order, lanes, deadline)
+      onWait(true)
+      let partition: number | undefined
+      try {
+        partition = await this.claimAny(order, lanes, deadline)
+      } finally {
+        onWait(false)
+      }
       if (partition === undefined) {
         if (!this.disposed) this.readOnly = true
         // Nobody answered because nobody was asked: a claim cannot start
@@ -725,18 +786,27 @@ export class BatchWriteCoordinator {
     }
   }
 
-  /** Take the cross-tab Web Lock, run `op`, then flush stamper state. */
+  /**
+   * Take the cross-tab Web Lock, run `op`, then flush stamper state. A
+   * `signal` that aborts while the lock is queued for ends the wait there, and
+   * `onWait` hears the wait.
+   */
   private async lockAndFlush<T>(
-    signal: AbortSignal | undefined,
+    { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
     op: () => Promise<T>,
   ): Promise<T> {
-    return withBatchWriteLock(this.deps.batchId, signal, async () => {
-      try {
-        return await op()
-      } finally {
-        await this.deps.flushStamperState?.()
-      }
-    })
+    return withBatchWriteLock(
+      this.deps.batchId,
+      async () => {
+        try {
+          return await op()
+        } finally {
+          await this.deps.flushStamperState?.()
+        }
+      },
+      signal,
+      onWait,
+    )
   }
 
   private emitLeaseChange(): void {

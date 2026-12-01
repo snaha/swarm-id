@@ -7,6 +7,57 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-01 What a write for a lane waits for, and what an abort leaves behind
+
+**Context.** "A request's timeout does not count the wait for its drive" (2026-11-18, #1042)
+was written for the lease held on Swarm: its waits were the write lock and the sleeps
+between partition-slot scans, and a write aborted in them claimed nothing. The lanes replace
+those scans.
+
+**Decision.** For a lane, the waits are the write lock, the claim, and an overdue
+confirmation before a lane is taken. Reading the lane's published counter, a confirmation
+that falls due during the write, and the write are the write's own time. An aborted write
+stops at once, but the lane being taken may still be taken.
+
+**Why.** The claim and the confirmation wait on other contexts, as the lock does; the rest
+is work that can hang, which the timeout is there to catch. One acquisition serves every
+write waiting for a lane, so one caller's abort is not a reason to end it, and a lane taken
+for nobody is handed over to the next context that asks once it is idle.
+
+## 2026-12-01 The workspace runs on Node 24 alone
+
+**Context.** `engines.node` was `>=22`. DigitalOcean's buildpack takes the Node version
+from it, not from `NODE_VERSION`, and its builds began failing with `corepack: command
+not found`: Node 25 and later ship without Corepack, which the build commands use to get
+pnpm.
+
+**Decision.** The root and the private packages say `24.x`. The published library keeps
+`>=22`: its range is for the people who install it.
+
+**Why.** An open range lets the platform pick the major, and the major changes without a
+commit of ours. `24.x` is what `.nvmrc` and CI use, and `engineStrict` holds every
+install to it. Moving to a later Node means replacing Corepack in the deploy commands.
+
+## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
+
+**Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its
+Select was the browser's native `<select>`. A native list cannot draw anything but text on its
+options, and the drive type icons that explain regular and scratch drives could only appear on
+the closed select ([#902](https://github.com/snaha/swarm-id/issues/902)). The SwarmID-MVP Figma
+file is built from the shadcn kit: its Select, Switch, Alert, Separator and Button are shadcn's.
+
+**Decision.** `ui/` depends on bits-ui, the headless library shadcn-svelte is built on. A Figma
+component is implemented as the shadcn-svelte component of the same name, copied from its registry
+with the nova style's classes (the style whose button, select and radii match the Figma kit), and
+composed or wrapped rather than rewritten. The Select is the first: `ui/select/` holds
+shadcn-svelte's parts, and `options-select.svelte` drives them from a list of options for the
+identity UI's callers. The demo keeps its own components.
+
+**Why.** Following the designs exactly is cheapest when the code is built from the same parts as
+the designs; a hand-written stand-in drifts, and some, like the select, cannot do what the design
+shows at all. bits-ui brings the keyboard, focus and screen-reader behaviour a popover-based control
+needs, which a hand-written one would have to get right on its own.
+
 ## 2026-11-24 Issues carry a type, at most one stage label, and topic labels
 
 **Context.** The `Design` label meant both "needs designing" and "visual fix to built UI", and
@@ -273,6 +324,52 @@ PR that no longer runs the suite. A shared concurrency group was rejected:
 GitHub holds one pending run per group, so a queued PR run would be dropped for
 a later run on another ref, and the nightly run tests `main`, never that PR's
 head. The 429s that remain are the suite's to handle (#1049).
+
+## 2026-11-18 A request's timeout does not count the wait for its drive
+
+**Context.** Writes to one drive run one at a time, under its cross-tab lock
+and its partition lease, and the client's timeout ran from the moment a
+request was posted. A write behind a long upload therefore timed out while
+nothing was wrong, and then ran anyway once the drive was free, spending
+stamps for a caller already told it had failed.
+
+**Decision.** Once a write has waited a second for its drive the proxy says
+`requestQueued`, then on a 5-second beat; the client waits the longer of the
+request's timeout and 90 seconds between beats, and `requestStarted`, said
+only after `requestQueued`, resumes the timeout with what the write's active
+time before the wait left of it: the timeout bounds the time a write is not
+queued, however often it queues, and the client ignores a `requestStarted`
+that follows no `requestQueued`. A write
+that gets its drive within the second says neither. A request that expires on
+that silence says so, and how long it waited. Nothing caps the queue, the
+request's timeout included: a write's time queued behind another write on the
+same drive is unbounded, and `requestOptions.signal` is how a caller caps it.
+Only the waits themselves beat: the queue for the drive's cross-tab lock and
+the sleeps between partition-slot scans, which end within 45 seconds. The
+timeout still covers everything else: the work before the write queues (its
+tag, ACT keys), that first second, and, resumed by `requestStarted`, the
+drive's setup, the lease scan and the upload, so a hung step anywhere times
+out.
+On the local cluster an encrypted upload moves about 1.8 MiB a second, so a
+file of a few GiB holds its drive for hours. Every request that expires on the
+client is aborted in the proxy, and a write aborted while it queues for the
+lock, or waits for a partition slot, stops waiting at once and claims none.
+This narrows "A per-call timeout bounds the whole round trip" below. An
+upload's progress is posted at most every 250 ms, the last report always.
+(#1042)
+
+**Why.** A lone write is most writes, and saying nothing for it costs no
+messages and shows an older client, which knows neither, nothing it would
+reject; a second is short enough that a caller's timeout does not run out
+before the client hears the write is queued. The beat is what tells a long
+queue from a proxy that has died: a dead one says nothing and is still caught
+within 90 seconds, or the request's timeout when that is longer. A browser may
+run a hidden page's repeating timers only once a minute, so a live proxy's
+beats can arrive a minute apart: 90 seconds is that minute plus slack. No
+fixed cap fits both a small write and one behind a multi-hour upload, and the
+holder is ended by its own deadlines; a caller who will not wait passes
+`requestOptions.signal`. A report per chunk is hundreds of thousands of
+messages for a large file, each parsed on the dApp's main thread.
 
 ## 2026-11-18 Every upload builds its Merkle tree as the chunks are sent
 

@@ -43,11 +43,9 @@ vi.mock("./lane-state", () => ({
 // where the runtime has Web Locks, one context's upload in flight would
 // otherwise hold up another's on a different lane.
 vi.mock("../utils/batch-write-lock", () => ({
-  withBatchWriteLock: <T>(
-    _batchId: string,
-    _signal: unknown,
-    op: () => Promise<T>,
-  ) => op(),
+  withBatchWriteLock: vi.fn(
+    <T>(_batchId: string, op: () => Promise<T>): Promise<T> => op(),
+  ),
 }))
 
 import {
@@ -64,6 +62,7 @@ import {
 } from "./batch-write-coordinator"
 import { BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
 import { makeRoom, type FakeLiveness } from "./bus-lease-test-utils"
+import { withBatchWriteLock } from "../utils/batch-write-lock"
 import { createTestSigner } from "../proxy/feeds/epochs/test-utils"
 
 // Chosen so the home lane at two partitions is lane 0.
@@ -807,6 +806,137 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     a.liveness.confirm(LEASE_STOP_MS)
     expect(await write).toBe("y")
     expect(a.coordinator.currentPartition).toBe(HOME)
+  })
+})
+
+// A caller's timeout does not run while its write waits for the drive, so what
+// counts as a wait decides whether a hung step can still time out.
+describe("BatchWriteCoordinator — what a write hears of its wait", () => {
+  it("queues for the write lock with the write's signal and onWait", async () => {
+    const a = makeContext("a")
+    const { signal } = new AbortController()
+    const onWait = vi.fn()
+
+    await a.coordinator.withWrite(async () => "x", { signal, onWait })
+
+    expect(withBatchWriteLock).toHaveBeenLastCalledWith(
+      BATCH_ID,
+      expect.any(Function),
+      signal,
+      onWait,
+    )
+  })
+
+  it("hears nothing when its lane is already held", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    const onWait = vi.fn()
+
+    await a.coordinator.withWrite(async () => "y", { onWait })
+
+    expect(onWait).not.toHaveBeenCalled()
+  })
+
+  it("hears one unbroken wait while it asks for a lane", async () => {
+    const a = makeContext("a")
+    a.liveness.absentFor = 0
+    const heard: boolean[] = []
+    const write = a.coordinator.withWrite(async () => "x", {
+      onWait: (waiting) => heard.push(waiting),
+    })
+    await advance(0)
+    heard.length = 0
+
+    // The claim loop wakes many times over; none of them ends the wait.
+    await advance(5000)
+    expect(heard).toEqual([])
+
+    a.liveness.absentFor = LEASE_WAIT_MS
+    a.liveness.confirm()
+    await advance(1000)
+    expect(await write).toBe("x")
+    expect(heard).toEqual([false])
+  })
+
+  it("does not count the read of the lane's counter, nor the write, as a wait", async () => {
+    const a = makeContext("a")
+    const heard: (boolean | string)[] = []
+    laneState.duringResume = () => {
+      heard.push("resume")
+    }
+
+    await a.coordinator.withWrite(
+      async () => {
+        heard.push("op")
+        return "x"
+      },
+      { onWait: (waiting) => heard.push(waiting) },
+    )
+
+    expect(heard.slice(-3)).toEqual([false, "resume", "op"])
+  })
+
+  it("hears the wait of an acquisition another write began", async () => {
+    const a = makeContext("a")
+    a.liveness.absentFor = 0
+    const first = a.coordinator.withWrite(async () => "x")
+    await advance(1000)
+
+    const heard: boolean[] = []
+    const second = a.coordinator.withWrite(async () => "y", {
+      onWait: (waiting) => heard.push(waiting),
+    })
+    expect(heard).toEqual([true])
+
+    a.liveness.absentFor = LEASE_WAIT_MS
+    a.liveness.confirm()
+    await advance(1000)
+    await Promise.all([first, second])
+    expect(heard).toEqual([true, false])
+  })
+
+  it("hears the wait for an overdue confirmation of the lane it holds", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    a.liveness.confirmedAgo = LEASE_STOP_MS
+    const heard: boolean[] = []
+
+    const write = a.coordinator.withWrite(async () => "y", {
+      onWait: (waiting) => heard.push(waiting),
+    })
+    await advance(1000)
+    expect(heard).toEqual([true])
+
+    a.liveness.confirm(LEASE_STOP_MS)
+    expect(await write).toBe("y")
+    expect(heard).toEqual([true, false])
+  })
+
+  it("stops waiting for a lane at once when it is aborted, and does not write", async () => {
+    const a = makeContext("a")
+    a.liveness.absentFor = 0
+    const abort = new AbortController()
+    const heard: boolean[] = []
+    const op = vi.fn(async () => "x")
+    const write = a.coordinator.withWrite(op, {
+      signal: abort.signal,
+      onWait: (waiting) => heard.push(waiting),
+    })
+    const failure = expect(write).rejects.toMatchObject({ code: "aborted" })
+    await advance(1000)
+
+    abort.abort()
+    await advance(0)
+    await failure
+    expect(heard.at(-1)).toBe(false)
+    const told = heard.length
+
+    // The acquisition goes on for whoever else waits; this write is done.
+    a.liveness.absentFor = LEASE_WAIT_MS
+    a.liveness.confirm()
+    await advance(1000)
+    expect(op).not.toHaveBeenCalled()
+    expect(heard).toHaveLength(told)
   })
 })
 
