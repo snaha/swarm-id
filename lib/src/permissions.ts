@@ -44,9 +44,10 @@ export function effectivePermissions(
  */
 export type FieldClocks = Readonly<Record<string, string>>
 
-/** What an app holds: the drives (#862), the two switches and its session length (#885). */
+/** What an app holds: the drives (#862), the two switches and its session length (#885), its storage (#999). */
 export const GRANT_CLOCKS: FieldClocks = {
   drives: "drivesAt",
+  appStorage: "appStorageAt",
   dataSharing: "dataSharingAt",
   writeAccess: "writeAccessAt",
   sessionDuration: "sessionDurationAt",

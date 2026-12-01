@@ -173,6 +173,13 @@ export const ConnectedAppSchemaV1 = z.object({
   // Applied at the next connect (`appSessionDuration`).
   sessionDuration: z.number().optional(),
   sessionDurationAt: z.number().optional(),
+  // Whether the app offered storage of its own (a subsidised gateway) the
+  // last time it connected, and the user's say on it (#999): `true` writes
+  // through the app's gateway even with a drive granted, `false` never falls
+  // back to it, absent falls back when no granted drive is usable.
+  offersStorage: z.boolean().optional(),
+  appStorage: z.boolean().optional(),
+  appStorageAt: z.number().optional(),
   // The grant — drives (on `drivesAt`), the two switches, the duration —
   // rides last-writer-wins clocks of its own, one per field (`GRANT_CLOCKS`,
   // `permissions.ts`), because a grant edit says nothing about whether the app
