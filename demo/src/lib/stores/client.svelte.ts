@@ -67,6 +67,12 @@ export interface SharingRequest {
 }
 const SHARING_REQUEST_STORAGE_KEY = 'swarm-id-demo-sharing-request'
 
+/** The switches as the demo asks for them, with what it does with each (#1031). */
+export const SWITCH_REQUESTS = {
+  dataSharing: { description: 'To show files other demo apps shared with you.' },
+  writeAccess: { description: 'To make your files available to other apps.' },
+} satisfies Pick<Permissions, 'dataSharing' | 'writeAccess'>
+
 /** What the next connect asks for: the drives preset and the switches ticked. */
 function requestedPermissions(
   preset: DriveRequestPreset,
@@ -75,8 +81,8 @@ function requestedPermissions(
   const { request } = DRIVE_REQUEST_PRESETS[preset]
   const permissions: Permissions = {
     ...(request !== undefined && { drives: request }),
-    ...(sharing.dataSharing && { dataSharing: true }),
-    ...(sharing.writeAccess && { writeAccess: true }),
+    ...(sharing.dataSharing && { dataSharing: SWITCH_REQUESTS.dataSharing }),
+    ...(sharing.writeAccess && { writeAccess: SWITCH_REQUESTS.writeAccess }),
   }
   return Object.keys(permissions).length > 0 ? permissions : undefined
 }
