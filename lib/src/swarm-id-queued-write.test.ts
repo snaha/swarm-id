@@ -44,9 +44,17 @@ type ProxyInternals = {
   primaryBatchId: string | undefined
 }
 
+/** Any odd stride walks every byte value, so neighbouring bytes differ. */
+const BYTE_STRIDE = 31
+/** Shifts the pattern every 4 KiB, so no two chunks of the data match. */
+const CHUNK_INDEX_SHIFT = 12
+const BYTE_MASK = 0xff
+
 function makeData(length: number): Uint8Array<ArrayBuffer> {
   const data = new Uint8Array(length)
-  for (let i = 0; i < length; i++) data[i] = (i * 31 + (i >> 12)) & 0xff
+  for (let i = 0; i < length; i++) {
+    data[i] = (i * BYTE_STRIDE + (i >> CHUNK_INDEX_SHIFT)) & BYTE_MASK
+  }
   return data
 }
 
