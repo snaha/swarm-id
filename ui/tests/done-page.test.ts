@@ -275,6 +275,42 @@ test('a drive request renders a row per drive and grants what was picked', async
   expect(await grantOf(page)).toBe('all')
 })
 
+// #1009, "Subsidised storage": an app with storage of its own offers it in place
+// of the regular drive, on by default for an account with no drive to use instead.
+test("the app's own storage stands in for the regular drive", async ({ page }) => {
+  await page.goto(DEMO_URL)
+  await page.evaluate(() => {
+    localStorage.setItem('swarm-id-demo-drive-request', 'regular-scratch')
+    localStorage.setItem('swarm-id-demo-subsidised-gateway', 'true')
+  })
+  await page.reload()
+  const popup = await openConnectPopup(page)
+  await completeCreateFlow(popup)
+
+  // No drive of the user's: the app's storage is on, the regular row is not
+  // shown, and the user is told who pays and offered a drive of their own.
+  const appStorage = popup.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+  await expect(popup.getByText(`${APP_NAME} pays for your storage.`)).toBeVisible()
+  await expect(popup.getByText('Use your own drive')).toHaveCount(0)
+  // The scratch row is not the app's to stand in for.
+  await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
+
+  // Off: the regular row is back, as the alternative.
+  await appStorage.click()
+  await expect(popup.getByText('Use your own drive')).toBeVisible()
+  await expect(popup.getByText(`${APP_NAME} pays for your storage.`)).toHaveCount(0)
+  await appStorage.click()
+
+  await goToApp(popup)
+  await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
+    timeout: CONNECTED_TIMEOUT_MS,
+  })
+  // On the app's storage, no drive of the user's is granted.
+  await page.goto('/')
+  expect(await grantOf(page)).toEqual([])
+})
+
 // #879: a row waits on a drive, and the drive is created in another tab of the
 // identity UI rather than through the popup's own dialog.
 test('a drive created in another tab fills the row waiting for it', async ({ page }) => {
