@@ -18,12 +18,14 @@
     CardTitle,
   } from '$lib/components/ui/card'
   import { Checkbox } from '$lib/components/ui/checkbox'
+  import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import {
     DRIVE_REQUEST_PRESETS,
     type DriveRequestPreset,
-    SWITCH_REQUESTS,
+    DEFAULT_SWITCH_DESCRIPTIONS,
     clientStore,
+    switchRequest,
   } from '$lib/stores/client.svelte'
 
   /** What a later request asks for, ticked here. */
@@ -32,17 +34,29 @@
   let askAll = $state(false)
   let askRegular = $state(false)
   let askScratch = $state(false)
+  /** What "Ask now" says it does with each item; an empty one sends none. */
+  let readDescription = $state(DEFAULT_SWITCH_DESCRIPTIONS.read)
+  let writeDescription = $state(DEFAULT_SWITCH_DESCRIPTIONS.write)
+  let regularDescription = $state('To save your notes.')
+  let scratchDescription = $state('To stream live updates.')
   let lastResult = $state<string | undefined>(undefined)
+  let noteResult = $state<string | undefined>(undefined)
+
+  /** A drive row as asked for, with its description when one was typed. */
+  function driveRow(kind: DriveKind, description: string) {
+    const trimmed = description.trim()
+    return trimmed ? { kind, description: trimmed } : { kind }
+  }
 
   const request = $derived.by((): Permissions | undefined => {
     const drives = [
-      ...(askRegular ? [{ kind: 'regular' as DriveKind }] : []),
-      ...(askScratch ? [{ kind: 'scratch' as DriveKind }] : []),
+      ...(askRegular ? [driveRow('regular', regularDescription)] : []),
+      ...(askScratch ? [driveRow('scratch', scratchDescription)] : []),
     ]
     const permissions: Permissions = {
       ...(askAll ? { drives: 'all' } : drives.length > 0 && { drives }),
-      ...(askDataSharing && { dataSharing: SWITCH_REQUESTS.dataSharing }),
-      ...(askWriteAccess && { writeAccess: SWITCH_REQUESTS.writeAccess }),
+      ...(askDataSharing && { dataSharing: switchRequest(readDescription) }),
+      ...(askWriteAccess && { writeAccess: switchRequest(writeDescription) }),
     }
     return Object.keys(permissions).length > 0 ? permissions : undefined
   })
@@ -61,6 +75,30 @@
             .join(', ') || 'none'
         }`
       : 'The request failed — see the console'
+  }
+
+  /**
+   * Asking only when needed (#1009): check what the app holds, ask for a
+   * drive from the click that needs one, and cope with being refused. The
+   * user may have left the drive out at connect, or taken it away since.
+   */
+  async function saveNote() {
+    const client = clientStore.client
+    if (!client) return
+    let drive = (await client.getDrives()).find((held) => held.kind === 'regular')
+    if (!drive) {
+      const granted = await client.requestDrives([
+        { kind: 'regular', description: 'To save your notes.' },
+      ])
+      drive = granted.find((held) => held.kind === 'regular')
+    }
+    if (!drive) {
+      noteResult = 'No drive granted, so the note was not saved.'
+      return
+    }
+    const note = new TextEncoder().encode(`A note saved at ${new Date().toISOString()}`)
+    const { reference } = await client.uploadData(note, { batchID: drive.batchID })
+    noteResult = `Saved to drive ${drive.batchID.slice(0, 8)}…: ${reference}`
   }
 </script>
 
@@ -104,6 +142,16 @@
         <Label for="connect-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label
         >
       </div>
+      <Input
+        aria-label="At connect, the description under Cross-app data: Read"
+        placeholder="No description: Swarm ID shows its own"
+        value={clientStore.sharingRequest.readDescription}
+        oninput={(event) =>
+          (clientStore.sharingRequest = {
+            ...clientStore.sharingRequest,
+            readDescription: event.currentTarget.value,
+          })}
+      />
       <div class="flex items-center gap-2">
         <Checkbox
           id="connect-write-access"
@@ -115,6 +163,16 @@
           >Cross-app data: Write</Label
         >
       </div>
+      <Input
+        aria-label="At connect, the description under Cross-app data: Write"
+        placeholder="No description: Swarm ID shows its own"
+        value={clientStore.sharingRequest.writeDescription}
+        oninput={(event) =>
+          (clientStore.sharingRequest = {
+            ...clientStore.sharingRequest,
+            writeDescription: event.currentTarget.value,
+          })}
+      />
     </CardContent>
   </Card>
 
@@ -164,10 +222,20 @@
         <Checkbox id="ask-data-sharing" bind:checked={askDataSharing} />
         <Label for="ask-data-sharing" class="cursor-pointer text-sm">Cross-app data: Read</Label>
       </div>
+      <Input
+        aria-label="Now, the description under Cross-app data: Read"
+        placeholder="No description: Swarm ID shows its own"
+        bind:value={readDescription}
+      />
       <div class="flex items-center gap-2">
         <Checkbox id="ask-write-access" bind:checked={askWriteAccess} />
         <Label for="ask-write-access" class="cursor-pointer text-sm">Cross-app data: Write</Label>
       </div>
+      <Input
+        aria-label="Now, the description under Cross-app data: Write"
+        placeholder="No description: Swarm ID shows its own"
+        bind:value={writeDescription}
+      />
       <div class="flex items-center gap-2">
         <Checkbox id="ask-all" bind:checked={askAll} />
         <Label for="ask-all" class="cursor-pointer text-sm">All drives</Label>
@@ -176,10 +244,22 @@
         <Checkbox id="ask-regular" bind:checked={askRegular} disabled={askAll} />
         <Label for="ask-regular" class="cursor-pointer text-sm">A regular drive</Label>
       </div>
+      <Input
+        aria-label="Now, the description under the regular drive"
+        placeholder="No description: Swarm ID shows its own"
+        bind:value={regularDescription}
+        disabled={askAll}
+      />
       <div class="flex items-center gap-2">
         <Checkbox id="ask-scratch" bind:checked={askScratch} disabled={askAll} />
         <Label for="ask-scratch" class="cursor-pointer text-sm">A scratch drive</Label>
       </div>
+      <Input
+        aria-label="Now, the description under the scratch drive"
+        placeholder="No description: Swarm ID shows its own"
+        bind:value={scratchDescription}
+        disabled={askAll}
+      />
       <AsyncButton
         onclick={requestNow}
         disabled={!clientStore.authenticated || request === undefined}
@@ -189,6 +269,30 @@
       </AsyncButton>
       {#if lastResult}
         <p class="text-sm text-muted-foreground">{lastResult}</p>
+      {/if}
+    </CardContent>
+  </Card>
+
+  <Card>
+    <CardHeader>
+      <CardTitle>Ask when you need it</CardTitle>
+      <CardDescription>
+        What the docs recommend: connect asking for nothing, and ask for a drive from the click that
+        needs one. "Save a note" checks <code class="bg-muted px-1 rounded">getDrives()</code>, asks
+        with <code class="bg-muted px-1 rounded">requestDrives()</code> only when there is no regular
+        drive, and saves nothing when the user declines.
+      </CardDescription>
+    </CardHeader>
+    <CardContent class="space-y-4">
+      <AsyncButton
+        onclick={saveNote}
+        disabled={!clientStore.authenticated}
+        loadingText="Saving…"
+      >
+        Save a note
+      </AsyncButton>
+      {#if noteResult}
+        <p class="text-sm text-muted-foreground break-all">{noteResult}</p>
       {/if}
     </CardContent>
   </Card>
