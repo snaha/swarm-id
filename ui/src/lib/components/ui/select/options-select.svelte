@@ -47,6 +47,9 @@
   }: Props = $props()
 
   const selected = $derived(options.find((option) => option.value === value))
+  // When some options have an icon, the ones without keep its space, so the
+  // text does not jump sideways as the selection changes.
+  const iconColumn = $derived(options.some((option) => option.icon !== undefined))
 </script>
 
 <SelectRoot type="single" bind:value {disabled} onValueChange={(next) => onchange?.(next)}>
@@ -60,6 +63,8 @@
     >
       {#if selected?.icon}
         <selected.icon />
+      {:else if iconColumn}
+        <span class="size-4 shrink-0" aria-hidden="true"></span>
       {/if}
       {selected?.label ?? ''}
     </span>
@@ -69,6 +74,8 @@
       <SelectItem value={option.value} label={option.label} disabled={option.disabled}>
         {#if option.icon}
           <option.icon />
+        {:else if iconColumn}
+          <span class="size-4 shrink-0" aria-hidden="true"></span>
         {/if}
         {option.label}
       </SelectItem>

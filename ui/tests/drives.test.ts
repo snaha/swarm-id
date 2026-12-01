@@ -128,7 +128,15 @@ test('drive management: add, rename, set default, remove', async ({ page }) => {
     timeout: DRIVE_SETTLE_TIMEOUT_MS,
   })
   await expect(page.getByRole('img', { name: 'Default drive' })).toBeVisible()
-  await expect(page.getByRole('img', { name: /^Regular drive/ })).toBeVisible()
+  // The kind icon says what the kind is for, on hover as on a screen reader (#902).
+  const kindIcon = page.getByRole('img', { name: /^Regular drive/ })
+  await expect(kindIcon).toHaveAccessibleName(
+    'Regular drive: Stores data permanently, no overwrites',
+  )
+  await expect(kindIcon).toHaveAttribute(
+    'title',
+    'Regular drive: Stores data permanently, no overwrites',
+  )
 
   // Rename it (the name input renders in the expanded card).
   await page.getByRole('button', { name: 'Expand drive' }).click()
@@ -212,6 +220,17 @@ test('a funded account is still asked which payment method to use', async ({ pag
   await page.getByRole('tab', { name: 'Storage' }).click()
   await page.getByRole('button', { name: 'Add drive' }).click()
   const dialog = page.getByRole('dialog')
+  // Each drive type shows its icon on its option and, once chosen, in the trigger (#902).
+  const kind = dialog.getByRole('combobox').first()
+  await expect(kind.locator('svg.lucide-archive')).toBeVisible()
+  await kind.click()
+  await expect(
+    page.getByRole('option', { name: 'Regular' }).locator('svg.lucide-archive'),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('option', { name: 'Scratch' }).locator('svg.lucide-refresh-cw'),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
   // Drive type, Storage, Size up to, lifespan unit.
   await chooseOption(dialog.getByRole('combobox').nth(2), { index: 1 })
   await dialog.getByRole('spinbutton').fill('30')
