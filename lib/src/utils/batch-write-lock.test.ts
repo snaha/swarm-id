@@ -58,6 +58,34 @@ describe("withBatchWriteLock", () => {
       expect(op).not.toHaveBeenCalled()
     })
 
+    it("rejects with aborted when the lock manager rejects a queued abort with its own AbortError", async () => {
+      const controller = new AbortController()
+      const reason = new Error("left the page")
+      vi.stubGlobal("navigator", {
+        locks: {
+          request: (
+            _name: string,
+            options: { signal?: AbortSignal },
+          ): Promise<never> =>
+            new Promise((_resolve, reject) =>
+              options.signal?.addEventListener("abort", () =>
+                reject(new DOMException("request aborted", "AbortError")),
+              ),
+            ),
+        },
+      })
+      const op = vi.fn(async () => {})
+
+      const write = withBatchWriteLock(BATCH_ID, op, controller.signal)
+      controller.abort(reason)
+
+      await expect(write).rejects.toMatchObject({
+        code: "aborted",
+        cause: reason,
+      })
+      expect(op).not.toHaveBeenCalled()
+    })
+
     it("says when a write starts waiting for the lock, and when it gets it", async () => {
       vi.stubGlobal("navigator", { locks: new FakeLockManager() })
       const first = holdTheLock()

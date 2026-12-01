@@ -40,10 +40,15 @@ export async function withBatchWriteLock<T>(
         },
       )
     } catch (error) {
-      // A request aborted while it queues rejects with the signal's reason, as
-      // does an `op` that ends on the abort itself: either way the write was
-      // aborted.
-      if (signal?.aborted && error === signal.reason) {
+      // A request aborted while it queues rejects with the signal's reason, or,
+      // in some Web Locks implementations, with a fresh `AbortError` of its
+      // own; an `op` that ends on the abort itself rejects with the reason too.
+      // Any of these means the write was aborted.
+      if (
+        signal?.aborted &&
+        (error === signal.reason ||
+          (error instanceof DOMException && error.name === "AbortError"))
+      ) {
         throw abortedError(signal)
       }
       throw error
