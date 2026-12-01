@@ -6,14 +6,12 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
 
-  import Archive from '@lucide/svelte/icons/archive'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
   import Copy from '@lucide/svelte/icons/copy'
   import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical'
   import ExternalLink from '@lucide/svelte/icons/external-link'
   import Pencil from '@lucide/svelte/icons/pencil'
   import Plus from '@lucide/svelte/icons/plus'
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import Star from '@lucide/svelte/icons/star'
   import Trash2 from '@lucide/svelte/icons/trash-2'
   import {
@@ -26,6 +24,7 @@
   import DriveAddDialog from '$lib/components/drive-add-dialog.svelte'
   import DriveDefaultDialog from '$lib/components/drive-default-dialog.svelte'
   import DriveExtendDialog from '$lib/components/drive-extend-dialog.svelte'
+  import DriveKindIcon from '$lib/components/drive-kind-icon.svelte'
   import DriveRemoveDialog from '$lib/components/drive-remove-dialog.svelte'
   import DriveResizeDialog from '$lib/components/drive-resize-dialog.svelte'
   import KeyCard from '$lib/components/key-card.svelte'
@@ -178,11 +177,7 @@
                  for a regular drive, a cycle for a scratch one, a star on the
                  default (always regular). -->
             <span class="flex shrink-0 items-center gap-1">
-              {#if d.scratch}
-                <RefreshCw class="size-4" role="img" aria-label="Scratch drive" />
-              {:else}
-                <Archive class="size-4" role="img" aria-label="Regular drive" />
-              {/if}
+              <DriveKindIcon kind={d.scratch ? 'scratch' : 'regular'} />
               {#if isDefault}
                 <Star class="size-4 fill-current" role="img" aria-label="Default drive" />
               {/if}

@@ -127,7 +127,7 @@ test('drive management: add, rename, set default, remove', async ({ page }) => {
     timeout: DRIVE_SETTLE_TIMEOUT_MS,
   })
   await expect(page.getByRole('img', { name: 'Default drive' })).toBeVisible()
-  await expect(page.getByRole('img', { name: 'Regular drive' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /^Regular drive/ })).toBeVisible()
 
   // Rename it (the name input renders in the expanded card).
   await page.getByRole('button', { name: 'Expand drive' }).click()

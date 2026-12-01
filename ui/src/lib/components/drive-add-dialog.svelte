@@ -16,6 +16,7 @@
 
   import { type Attempt, createAttemptTracker } from '$lib/attempt'
   import DriveDialogStatus from '$lib/components/drive-dialog-status.svelte'
+  import { DRIVE_KIND_ICON } from '$lib/components/drive-kind-icon.svelte'
   import PaymentDialog from '$lib/components/payment-dialog.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Dialog } from '$lib/components/ui/dialog'
@@ -93,6 +94,7 @@
   const KIND_OPTIONS = (['regular', 'scratch'] as const).map((value) => ({
     value,
     label: DRIVE_KIND_LABEL[value],
+    icon: DRIVE_KIND_ICON[value],
   }))
   const KIND_HELP = (['regular', 'scratch'] as const)
     .map((value) => `${DRIVE_KIND_LABEL[value]}: ${DRIVE_KIND_DESCRIPTION[value]}.`)

@@ -10,6 +10,7 @@
 -->
 <script lang="ts">
   import DriveAddDialog from '$lib/components/drive-add-dialog.svelte'
+  import { DRIVE_KIND_ICON } from '$lib/components/drive-kind-icon.svelte'
   import { Select, type SelectOption } from '$lib/components/ui/select'
   import { ADD_NEW_DRIVE, type PickerRow, kindOf, rowChoices } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
@@ -40,10 +41,11 @@
   let batchesBeforeAdd = new Set<string>()
 
   function optionsFor(index: number): SelectOption[] {
-    const choices = rowChoices(rows, index, drives).map((drive) => ({
+    const choices: SelectOption[] = rowChoices(rows, index, drives).map((drive) => ({
       value: drive.batchID.toHex(),
       label:
         driveDisplayName(drive) + (drive.batchID.toHex() === defaultBatchHex ? ' (default)' : ''),
+      icon: DRIVE_KIND_ICON[kindOf(drive)],
     }))
     // A granted drive this device has no record of: keep it selectable, so
     // leaving it keeps it and "None" is the only way to drop it.
