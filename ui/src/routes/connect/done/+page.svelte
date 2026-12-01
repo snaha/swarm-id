@@ -37,7 +37,7 @@
   import { appStorageOffered } from '$lib/app-storage'
   import AccountAvatar from '$lib/components/account-avatar.svelte'
   import AppHeader from '$lib/components/app-header.svelte'
-  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
+  import AskedSwitches from '$lib/components/asked-switches.svelte'
   import DriveAddDialog from '$lib/components/drive-add-dialog.svelte'
   import { DRIVE_KIND_ICON } from '$lib/components/drive-kind-icon.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -54,7 +54,7 @@
     rowsGrant,
   } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
-  import { SWITCH_COPY, askedPatch, switchAriaLabel, switchesToAsk } from '$lib/permissions-request'
+  import { askedPatch, switchesToAsk } from '$lib/permissions-request'
   import routes from '$lib/routes'
   import { accountsStore } from '$lib/stores/accounts.svelte'
   import { connectStore } from '$lib/stores/connect.svelte'
@@ -92,11 +92,13 @@
   let initialSharing = $state<AppPermissions>({
     dataSharing: true,
     writeAccess: true,
+    revealPublic: false,
     revealSecrets: false,
   })
   let sharing = $state<AppPermissions>({
     dataSharing: true,
     writeAccess: true,
+    revealPublic: false,
     revealSecrets: false,
   })
 
@@ -318,23 +320,7 @@
               {/if}
             {/each}
           {/if}
-          {#if switches.length > 0}
-            <CrossAppDataHeading />
-          {/if}
-          {#each switches as name (name)}
-            <div class="flex w-full items-start gap-3">
-              <Switch
-                checked={sharing[name]}
-                disabled={name === 'writeAccess' && !sharing.dataSharing}
-                aria-label={switchAriaLabel(name)}
-                onclick={() => flip(name)}
-              />
-              <div class="flex flex-col gap-1 text-sm">
-                <span class="font-medium">{SWITCH_COPY[name].label}</span>
-                <span class="text-muted-foreground">{SWITCH_COPY[name].description}</span>
-              </div>
-            </div>
-          {/each}
+          <AskedSwitches names={switches} shown={sharing} onflip={flip} />
           <Button class="w-full" onclick={goToApp}>
             Go to app
             <ArrowRight />

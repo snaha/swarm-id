@@ -4123,7 +4123,8 @@ export class SwarmIdProxy {
             publicKey: account.publicKey,
             // Not advertised while the app may not read with it (#885).
             ...(permissions.dataSharing && { sharingPublicKey }),
-            postageSignerAddress,
+            // The owner of the account's batches on chain (#746).
+            ...(permissions.revealPublic && { postageSignerAddress }),
             avatar: generatedAvatar(account.id.toHex()),
           }
         }
@@ -6215,7 +6216,7 @@ export class SwarmIdProxy {
     return effectivePermissions(connection?.app)
   }
 
-  /** The rejection for a sharing-key use the user has not allowed (#885). */
+  /** The rejection for a use the user has not allowed this app (#885, #889). */
   private permissionDenied(permission: PermissionName): SwarmIdError {
     return new SwarmIdError(
       "permission-denied",
@@ -6223,7 +6224,9 @@ export class SwarmIdProxy {
         ? "This app is not allowed to access data shared by other apps. Ask with requestPermissions({ dataSharing: true })."
         : permission === "writeAccess"
           ? "This app is not allowed to share data with other apps. Ask with requestPermissions({ writeAccess: true })."
-          : "This app is not allowed to read its keys and postage batches as raw values. Ask with requestPermissions({ revealSecrets: true }).",
+          : permission === "revealPublic"
+            ? "This app is not allowed to see your public keys and postage batch IDs. Ask with requestPermissions({ revealPublic: true })."
+            : "This app is not allowed to read its derived private keys. Ask with requestPermissions({ revealSecrets: true }).",
       { permission },
     )
   }
@@ -6610,14 +6613,14 @@ export class SwarmIdProxy {
     }
   }
 
-  /** `Drive.revealPostageBatch()`: the batch behind a drive, under `revealSecrets` (#746). */
+  /** `Drive.revealPostageBatch()`: the batch behind a drive, under `revealPublic` (#746). */
   private async handleRevealPostageBatch(
     message: RevealPostageBatchMessage,
     event: MessageEvent,
   ): Promise<void> {
     try {
-      if (!this.sessionPermissions().revealSecrets) {
-        throw this.permissionDenied("revealSecrets")
+      if (!this.sessionPermissions().revealPublic) {
+        throw this.permissionDenied("revealPublic")
       }
       const stamp = await this.stampForDriveId(message.driveId)
       this.postMessage(event, {

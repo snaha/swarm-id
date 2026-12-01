@@ -114,8 +114,8 @@ await client.uploadData(frame, { driveId: scratch?.driveId })
 A drive id is the app's own name for the drive, derived per app from the batch id: the same on
 every device and after a reload, so an app can keep it, but different in every app and nothing
 that identifies the batch on chain. The batch itself — its id, amount and block — is the user's,
-and an app sees it only through `drive.revealPostageBatch()` under the **key export** switch
-below.
+and an app sees it only through `drive.revealPostageBatch()` under the Privacy switch **View
+public keys and batch IDs** below.
 
 A scratch drive is never the primary, so a write that names nothing never lands on one. Naming a
 drive outside the grant rejects with `drive-not-granted`.
@@ -196,12 +196,14 @@ Two switches under **Cross-app data** decide what an app may do with it (`dataSh
 - **Write** — publish and manage shares as the identity (`publisher: "identity"` on
   `actUploadData`, and adding or revoking grantees of such a share). Never on without Read.
 
-A third switch gates what the app may take out of Swarm ID as raw values:
+Two switches under **Privacy** decide what the app may see of the account itself, each on its own:
 
-- **Key export** (`revealSecrets`) — read the bytes of a secret from `deriveAppSecret()` with
-  `AppSecret.reveal()`, and the postage batch behind a drive with `drive.revealPostageBatch()`.
-  Without it both work only as handles: the proxy derives from the secret and writes to the
-  drive on the app's behalf, and the app never holds the value. Off until granted, per app only.
+- **View public keys and batch IDs** (`revealPublic`) — the postage batch behind a drive with
+  `drive.revealPostageBatch()`, and `identity.postageSignerAddress`, the address that owns the
+  account's batches on chain. Without it the app knows its drives only by their drive ids.
+- **Access derived private keys** (`revealSecrets`) — read the bytes of a secret from
+  `deriveAppSecret()` with `AppSecret.reveal()`. Without it the secret works only as a handle:
+  the proxy derives from it on the app's behalf, and the app never holds the value.
 
 The app key is never gated: a share made out to it, or published by it, works whatever the
 switches say. Drives are not affected either.

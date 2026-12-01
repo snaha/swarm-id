@@ -208,12 +208,17 @@ describe('an edit', () => {
 
 // #885: the two sharing switches beside the drives.
 describe('the sharing switches', () => {
-  const off = { dataSharing: false, writeAccess: false, revealSecrets: false }
-  const readOnly = { dataSharing: true, writeAccess: false, revealSecrets: false }
+  const off = { dataSharing: false, writeAccess: false, revealPublic: false, revealSecrets: false }
+  const readOnly = {
+    dataSharing: true,
+    writeAccess: false,
+    revealPublic: false,
+    revealSecrets: false,
+  }
   const both = ['dataSharing', 'writeAccess'] as const
 
   it('are asked for only while not in effect, data sharing along with write access', () => {
-    const on = { dataSharing: true, writeAccess: true, revealSecrets: false }
+    const on = { dataSharing: true, writeAccess: true, revealPublic: false, revealSecrets: false }
     expect(switchesToAsk(undefined, off)).toEqual([])
     expect(switchesToAsk({ drives: [] }, off)).toEqual([])
     expect(switchesToAsk({ dataSharing: true, writeAccess: true }, on)).toEqual([])
@@ -225,8 +230,20 @@ describe('the sharing switches', () => {
   // #889: key export stands alone — asked when requested and off, pinned
   // when the user turned it on, untouched by the sharing switches.
   it('ask for key export on its own, and pin it when moved', () => {
-    const noExport = { dataSharing: true, writeAccess: true, revealSecrets: false }
+    const noExport = {
+      dataSharing: true,
+      writeAccess: true,
+      revealPublic: false,
+      revealSecrets: false,
+    }
+    expect(switchesToAsk({ revealPublic: true, revealSecrets: true }, noExport)).toEqual([
+      'revealPublic',
+      'revealSecrets',
+    ])
     expect(switchesToAsk({ revealSecrets: true }, noExport)).toEqual(['revealSecrets'])
+    expect(
+      askedPatch(noExport, { ...noExport, revealPublic: true }, ['revealPublic', 'revealSecrets']),
+    ).toEqual({ revealPublic: true })
     expect(switchesToAsk({ revealSecrets: true }, { ...noExport, revealSecrets: true })).toEqual([])
     expect(askedPatch(noExport, { ...noExport, revealSecrets: true }, ['revealSecrets'])).toEqual({
       revealSecrets: true,
@@ -238,9 +255,11 @@ describe('the sharing switches', () => {
     expect(askedPatch(off, off, both)).toEqual({})
     expect(askedPatch(readOnly, readOnly, ['writeAccess'])).toEqual({})
     expect(
-      askedPatch(readOnly, { dataSharing: true, writeAccess: true, revealSecrets: false }, [
-        'writeAccess',
-      ]),
+      askedPatch(
+        readOnly,
+        { dataSharing: true, writeAccess: true, revealPublic: false, revealSecrets: false },
+        ['writeAccess'],
+      ),
     ).toEqual({ writeAccess: true })
   })
 
@@ -249,21 +268,31 @@ describe('the sharing switches', () => {
   // turning data sharing on grants exactly what was shown.
   it('pin write access to what was shown once data sharing is turned on', () => {
     expect(
-      askedPatch(off, { dataSharing: true, writeAccess: false, revealSecrets: false }, both),
+      askedPatch(
+        off,
+        { dataSharing: true, writeAccess: false, revealPublic: false, revealSecrets: false },
+        both,
+      ),
     ).toEqual({
       dataSharing: true,
       writeAccess: false,
     })
     expect(
-      askedPatch(off, { dataSharing: true, writeAccess: true, revealSecrets: false }, both),
+      askedPatch(
+        off,
+        { dataSharing: true, writeAccess: true, revealPublic: false, revealSecrets: false },
+        both,
+      ),
     ).toEqual({
       dataSharing: true,
       writeAccess: true,
     })
     expect(
-      askedPatch(off, { dataSharing: true, writeAccess: false, revealSecrets: false }, [
-        'dataSharing',
-      ]),
+      askedPatch(
+        off,
+        { dataSharing: true, writeAccess: false, revealPublic: false, revealSecrets: false },
+        ['dataSharing'],
+      ),
     ).toEqual({
       dataSharing: true,
       writeAccess: false,

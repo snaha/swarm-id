@@ -271,6 +271,7 @@ describe("SwarmIdProxy deriveAppSecret (#520)", () => {
     vi.spyOn(internals(proxy), "sessionPermissions").mockReturnValue({
       dataSharing: true,
       writeAccess: true,
+      revealPublic: false,
       revealSecrets,
     })
 

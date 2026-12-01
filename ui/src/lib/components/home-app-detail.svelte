@@ -18,8 +18,9 @@
 
   App permissions (#998): the session length, applied at the app's next
   connect (a running session keeps its deadline), with the account default
-  as its first option, and the cross-app data switches, off until turned on
-  here or asked for by the app. "Reset permissions" puts them all back. Not here yet: Privacy, which waits on #922.
+  as its first option, and the Cross-app data and Privacy switches, off
+  until turned on here or asked for by the app. "Reset permissions" puts
+  them all back.
 -->
 <script lang="ts">
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
@@ -40,9 +41,9 @@
   import { appStorageOffered } from '$lib/app-storage'
   import AppDrivesDialog from '$lib/components/app-drives-dialog.svelte'
   import AppStorageDialog from '$lib/components/app-storage-dialog.svelte'
-  import CrossAppDataHeading from '$lib/components/cross-app-data-heading.svelte'
   import DriveKindIcon from '$lib/components/drive-kind-icon.svelte'
   import DriveStatus from '$lib/components/drive-status.svelte'
+  import SwitchGroupHeading from '$lib/components/switch-group-heading.svelte'
   import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
@@ -56,7 +57,9 @@
     CROSS_APP_DATA,
     type Grant,
     PERMISSION_NAMES,
+    PRIVACY,
     SWITCH_COPY,
+    SWITCH_GROUPS,
     askedPatch,
     customised,
     drivesTakenAway,
@@ -88,8 +91,12 @@
   )
   const connected = $derived(app.connectedUntil !== undefined && app.connectedUntil > Date.now())
   const sharing = $derived(effectivePermissions(app))
-  const switches = $derived(
-    PERMISSION_NAMES.filter((name) => name !== 'writeAccess' || sharing.dataSharing),
+  // Write shows once Read is on; the privacy switches stand alone (#998).
+  const groups = $derived(
+    SWITCH_GROUPS.map((group) => ({
+      group,
+      names: group.names.filter((name) => name !== 'writeAccess' || sharing.dataSharing),
+    })),
   )
   const defaultDays = $derived(msToDays(appSessionDuration(account.settings)))
   const durationOptions = $derived([
@@ -234,8 +241,7 @@
 
   function resetPermissions() {
     account.setAppPermissions(app.appUrl, {
-      dataSharing: undefined,
-      writeAccess: undefined,
+      ...Object.fromEntries(PERMISSION_NAMES.map((name) => [name, undefined])),
       sessionDuration: undefined,
     })
     toastStore.show('Permissions reset')
@@ -397,29 +403,31 @@
       />
     </div>
 
-    <div class="flex w-full items-start gap-2">
-      <div class="flex-1">
-        <CrossAppDataHeading class="font-normal" />
+    {#each groups as { group, names } (group.title)}
+      <div class="flex w-full items-start gap-2">
+        <div class="flex-1">
+          <SwitchGroupHeading {group} class="font-normal" />
+        </div>
+        <div class="flex flex-1 flex-col gap-2">
+          {#each names as name (name)}
+            <label class="flex w-full cursor-pointer items-start gap-2 text-sm">
+              <Switch
+                checked={sharing[name]}
+                aria-label={switchAriaLabel(name)}
+                onclick={() => flip(name)}
+              />
+              <span>{SWITCH_COPY[name].label}</span>
+            </label>
+          {/each}
+        </div>
       </div>
-      <div class="flex flex-1 flex-col gap-2">
-        {#each switches as name (name)}
-          <label class="flex w-full cursor-pointer items-start gap-2 text-sm">
-            <Switch
-              checked={sharing[name]}
-              aria-label={switchAriaLabel(name)}
-              onclick={() => flip(name)}
-            />
-            <span>{SWITCH_COPY[name].label}</span>
-          </label>
-        {/each}
-      </div>
-    </div>
+    {/each}
 
     <Alert role="note">
       <CircleAlert class="text-muted-foreground" />
       <AlertDescription>
         App may be able to recognise you and track your activity if you turn on
-        {CROSS_APP_DATA.title} permissions.
+        {PRIVACY.title} or {CROSS_APP_DATA.title} permissions.
       </AlertDescription>
     </Alert>
   </section>

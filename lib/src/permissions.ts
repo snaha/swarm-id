@@ -12,13 +12,17 @@ import type { AppPermissions, ConnectedApp } from "./types"
  */
 export function effectivePermissions(
   app:
-    | Pick<ConnectedApp, "dataSharing" | "writeAccess" | "revealSecrets">
+    | Pick<
+        ConnectedApp,
+        "dataSharing" | "writeAccess" | "revealPublic" | "revealSecrets"
+      >
     | undefined,
 ): AppPermissions {
   const dataSharing = app?.dataSharing === true
   return {
     dataSharing,
     writeAccess: dataSharing && app?.writeAccess === true,
+    revealPublic: app?.revealPublic === true,
     revealSecrets: app?.revealSecrets === true,
   }
 }
@@ -30,12 +34,13 @@ export function effectivePermissions(
  */
 export type FieldClocks = Readonly<Record<string, string>>
 
-/** What an app holds: the drives (#862), the three switches and its session length (#885, #889), its storage (#999). */
+/** What an app holds: the drives (#862), the four switches and its session length (#885, #889), its storage (#999). */
 export const GRANT_CLOCKS: FieldClocks = {
   drives: "drivesAt",
   appStorage: "appStorageAt",
   dataSharing: "dataSharingAt",
   writeAccess: "writeAccessAt",
+  revealPublic: "revealPublicAt",
   revealSecrets: "revealSecretsAt",
   sessionDuration: "sessionDurationAt",
 } satisfies Partial<Record<keyof ConnectedApp, keyof ConnectedApp>>

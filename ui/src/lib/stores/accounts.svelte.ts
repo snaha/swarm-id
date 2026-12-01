@@ -693,6 +693,7 @@ function revoked(app: ConnectedApp, tombstone: boolean): ConnectedApp {
             drives: undefined,
             dataSharing: undefined,
             writeAccess: undefined,
+            revealPublic: undefined,
             revealSecrets: undefined,
             sessionDuration: undefined,
           },

@@ -98,6 +98,7 @@ describe("connectionInfoEqual", () => {
       permissions: {
         dataSharing: true,
         writeAccess: true,
+        revealPublic: false,
         revealSecrets: false,
       },
     }
@@ -107,6 +108,7 @@ describe("connectionInfoEqual", () => {
         permissions: {
           dataSharing: true,
           writeAccess: false,
+          revealPublic: false,
           revealSecrets: false,
         },
       }),

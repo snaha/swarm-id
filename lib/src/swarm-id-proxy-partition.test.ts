@@ -1469,7 +1469,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
 
       it("adopts what revealPostageBatch() read from the chain (#927)", async () => {
         await connectWithTwoDrives(undefined, undefined, undefined, {
-          revealSecrets: true,
+          revealPublic: true,
         })
         await vi.waitFor(() =>
           expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
@@ -1535,7 +1535,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             ],
             A_DAY_MS,
             undefined,
-            { revealSecrets: true },
+            { revealPublic: true },
           )
           await vi.waitFor(() =>
             expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
@@ -1846,7 +1846,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(coordinatorFor(SECOND_BATCH_ID_HEX)).toBeUndefined()
     })
 
-    it("reveals the postage batch behind a drive only under revealSecrets", async () => {
+    it("reveals the postage batch behind a drive only under revealPublic", async () => {
       nextStamper()
       await connectWithTwoDrives()
 
@@ -1864,7 +1864,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           expect.objectContaining({
             requestId: "rv1",
             code: "permission-denied",
-            permission: "revealSecrets",
+            permission: "revealPublic",
           }),
         ),
       )
@@ -1874,14 +1874,14 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         ...account,
         connectedApps: account.connectedApps.map((app) => ({
           ...app,
-          revealSecrets: true,
-          revealSecretsAt: Date.now(),
+          revealPublic: true,
+          revealPublicAt: Date.now(),
         })),
       }))
       await vi.waitFor(() =>
         expect(
           messagesOfType("connectionInfoChanged").at(-1)!.permissions,
-        ).toMatchObject({ revealSecrets: true }),
+        ).toMatchObject({ revealPublic: true }),
       )
 
       await dispatch(
@@ -2035,14 +2035,32 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         await expect(getPermissions()).resolves.toEqual({
           dataSharing: true,
           writeAccess: true,
+          revealPublic: false,
           revealSecrets: false,
         })
         expect(lastInfo().permissions).toEqual({
           dataSharing: true,
           writeAccess: true,
+          revealPublic: false,
           revealSecrets: false,
         })
         expect(lastInfo().identity.sharingPublicKey).toMatch(/^0[23]/)
+      })
+
+      // The address an app buys a batch for (#815): the account's own postage
+      // signer, derived from the derivation key the way the drive flows do.
+      // It owns the account's batches on chain, so it is `revealPublic`'s.
+      it("hand out the postage signer's address only under revealPublic", async () => {
+        await connectWith({ revealPublic: true })
+
+        expect(lastInfo().identity.postageSignerAddress).toBe(
+          new PrivateKey(
+            derivePostageSignerKeySync(makeSyncedAccount().derivationKey),
+          )
+            .publicKey()
+            .address()
+            .toHex(),
+        )
       })
 
       // Off until turned on for the app (#998).
@@ -2052,6 +2070,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         expect(lastInfo().permissions).toEqual({
           dataSharing: false,
           writeAccess: false,
+          revealPublic: false,
           revealSecrets: false,
         })
         expect(lastInfo().identity.sharingPublicKey).toBeUndefined()
@@ -2098,12 +2117,14 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           expect(lastInfo().permissions).toEqual({
             dataSharing: false,
             writeAccess: false,
+            revealPublic: false,
             revealSecrets: false,
           }),
         )
         await expect(getPermissions()).resolves.toEqual({
           dataSharing: false,
           writeAccess: false,
+          revealPublic: false,
           revealSecrets: false,
         })
       })
@@ -2350,7 +2371,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         { type: "getDrives" },
         { type: "revealPostageBatch", driveId: FIRST_DRIVE_ID },
       ]
-      const KEY_EXPORT = { revealSecrets: true }
+      const SEE_BATCHES = { revealPublic: true }
 
       it.each(BATCH_READS)(
         "$type reads Bee with the call's headers and abort signal",
@@ -2360,7 +2381,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             [stampOf(BATCH_ID_HEX)],
             undefined,
             undefined,
-            KEY_EXPORT,
+            SEE_BATCHES,
           )
           const headers = { "x-test": "1" }
           vi.mocked(fetchBatchDetails).mockClear()
@@ -2387,7 +2408,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             [stampOf(BATCH_ID_HEX)],
             undefined,
             undefined,
-            KEY_EXPORT,
+            SEE_BATCHES,
           )
           let finishBeeRead: () => void = () => {}
           vi.mocked(fetchBatchDetails).mockClear()
@@ -3454,14 +3475,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     expect(last.canUpload).toBe(true)
     expect(last.uploadUnavailableReason).toBeUndefined()
     expect(last.identity?.name).toBe("Partition Test Account")
-    // The address an app buys a batch for (#815): the account's own postage
-    // signer, derived from the derivation key the way the drive flows do.
-    expect(last.identity?.postageSignerAddress).toBe(
-      new PrivateKey(derivePostageSignerKeySync(account.derivationKey))
-        .publicKey()
-        .address()
-        .toHex(),
-    )
+    // The owner of the account's batches stays out until the app may see
+    // them (`revealPublic`, #746).
+    expect(last.identity?.postageSignerAddress).toBeUndefined()
 
     // The default stamp was bound from the hydrated account view.
     const createCalls = vi.mocked(UtilizationAwareStamper.create).mock.calls

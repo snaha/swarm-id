@@ -163,6 +163,8 @@ export const ConnectedAppSchemaV1 = z.object({
   // Whether the app may read its derived secrets and the postage batches
   // behind its drives as raw values (#889, #746). Per app only, no account
   // default: absent is off.
+  revealPublic: z.boolean().optional(),
+  revealPublicAt: z.number().optional(),
   revealSecrets: z.boolean().optional(),
   revealSecretsAt: z.number().optional(),
   // How long this app's connections last, in ms, when the user set it for

@@ -320,12 +320,14 @@ describe("SwarmIdClient connect()", () => {
         permissions: {
           dataSharing: true,
           writeAccess: false,
+          revealPublic: false,
           revealSecrets: false,
         },
       }
       const held = {
         dataSharing: true,
         writeAccess: false,
+        revealPublic: false,
         revealSecrets: false,
       }
       vi.spyOn(client, "getPermissions").mockResolvedValue(held)
@@ -346,12 +348,14 @@ describe("SwarmIdClient connect()", () => {
           permissions: {
             dataSharing: true,
             writeAccess: false,
+            revealPublic: false,
             revealSecrets: false,
           },
         }
         const held = {
           dataSharing: true,
           writeAccess: true,
+          revealPublic: false,
           revealSecrets: false,
         }
         vi.spyOn(client, "getPermissions").mockResolvedValue(held)

@@ -279,9 +279,9 @@ export class Device {
     // batch (#924). A named drive has its own "Setting up" line meanwhile.
     const uploadButton = page.getByRole('button', { name: 'Upload Data' })
     await expect(uploadButton).toBeEnabled({ timeout: WARM_UP_TIMEOUT_MS })
-    if (batchHex) {
+    if (driveId) {
       await expect(
-        page.getByText(`Setting up ${batchHex.slice(0, LANE_PREFIX_LENGTH)}…`),
+        page.getByText(`Setting up ${driveId.slice(0, LANE_PREFIX_LENGTH)}…`),
       ).toHaveCount(0, { timeout: WARM_UP_TIMEOUT_MS })
     }
     await uploadButton.click()

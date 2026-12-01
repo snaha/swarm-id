@@ -36,7 +36,6 @@ export type {
   Permissions,
   AppPermissions,
   PermissionName,
-  SharingSwitchName,
   DriveTargetOptions,
   AppMetadata,
   ButtonConfig,

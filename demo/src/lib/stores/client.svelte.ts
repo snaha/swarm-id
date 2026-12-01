@@ -545,7 +545,7 @@ export const clientStore = {
       const held = await client.requestPermissions(request)
       drives = await client.getDrives()
       logStore.log(
-        `Permissions after the request: cross-app data read ${held.dataSharing ? 'on' : 'off'}, write ${held.writeAccess ? 'on' : 'off'}, key export ${held.revealSecrets ? 'on' : 'off'}, drives ${drives.map((drive) => `${drive.label} (${drive.kind})`).join(', ') || 'none'}`,
+        `Permissions after the request: cross-app data read ${held.dataSharing ? 'on' : 'off'}, write ${held.writeAccess ? 'on' : 'off'}, public keys ${held.revealPublic ? 'on' : 'off'}, private keys ${held.revealSecrets ? 'on' : 'off'}, drives ${drives.map((drive) => `${drive.label} (${drive.kind})`).join(', ') || 'none'}`,
       )
       return held
     } catch (error) {
@@ -570,7 +570,7 @@ export const clientStore = {
     return { driveId: targetDriveId }
   },
   /**
-   * The postage batch behind the primary drive (#746): needs the `revealSecrets`
+   * The postage batch behind the primary drive (#746): needs the `revealPublic`
    * permission, so a refusal here is the permission at work, not a bug.
    */
   async revealPrimaryBatch(): Promise<void> {

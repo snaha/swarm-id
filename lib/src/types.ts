@@ -411,7 +411,7 @@ export type DriveCapacity = z.infer<typeof DriveCapacitySchema>
  * stable across reloads and devices, different for every app, and nothing an
  * app can link to the on-chain batch. The batch's on-chain fields (block,
  * amount, owner) stay out for the same reason; `revealPostageBatch()` returns
- * them under the `revealSecrets` permission.
+ * them under the `revealPublic` permission.
  */
 export const DriveRowSchema = z.object({
   driveId: BatchIdSchema,
@@ -450,7 +450,7 @@ export type DriveRow = z.infer<typeof DriveRowSchema>
 export interface Drive extends DriveRow {
   /**
    * The postage batch behind the drive, batch id and on-chain fields
-   * included. Needs the `revealSecrets` permission; rejects with
+   * included. Needs the `revealPublic` permission; rejects with
    * `permission-denied` without it (#746).
    */
   revealPostageBatch(): Promise<PostageBatch>
@@ -501,33 +501,37 @@ export const PermissionsSchema = z.object({
   /** Ask to publish and manage ACTs with that key; implies `dataSharing` */
   writeAccess: z.literal(true).optional(),
   /**
-   * Ask to read the app's derived secrets (`AppSecret.reveal()`) and the
-   * postage batches behind its drives (`Drive.revealPostageBatch()`) as raw
-   * values (#889, #746). Off until the user grants it; no account default.
+   * Ask to see the account's public keys and postage batch ids: the batch
+   * behind a drive (`Drive.revealPostageBatch()`, #746) and the postage
+   * signer's address (`identity.postageSignerAddress`), the batches' owner
+   * on chain
    */
+  revealPublic: z.literal(true).optional(),
+  /** Ask to read the app's derived private keys as bytes (`AppSecret.reveal()`, #889) */
   revealSecrets: z.literal(true).optional(),
 })
 export type Permissions = z.infer<typeof PermissionsSchema>
 
-/** The switches, as the account and its apps store them (#885, #889) */
+/**
+ * The switches each app holds (#885, #889): cross-app data (`dataSharing`,
+ * `writeAccess`) and privacy (`revealPublic`, `revealSecrets`)
+ */
 export const PermissionNameSchema = z.enum([
   "dataSharing",
   "writeAccess",
+  "revealPublic",
   "revealSecrets",
 ])
 export type PermissionName = z.infer<typeof PermissionNameSchema>
 
-/** The switches with an account-wide default; `revealSecrets` is per app only */
-export type SharingSwitchName = Exclude<PermissionName, "revealSecrets">
-
 /**
- * What the app holds right now (#885, #889): its own pinned values, else the
- * account defaults, else on — except `revealSecrets`, off unless granted.
- * `writeAccess` is never on without `dataSharing`.
+ * What the app holds right now (#885, #889): every switch off until turned
+ * on for it (#998). `writeAccess` is never on without `dataSharing`.
  */
 export const AppPermissionsSchema = z.object({
   dataSharing: z.boolean(),
   writeAccess: z.boolean(),
+  revealPublic: z.boolean(),
   revealSecrets: z.boolean(),
 })
 export type AppPermissions = z.infer<typeof AppPermissionsSchema>
@@ -1007,7 +1011,8 @@ export const ConnectionIdentitySchema = z.object({
    * The address the account's postage signer stamps with (#815). An app that
    * funds storage for the account buys a batch with this as `createBatch`'s
    * owner; the account then adopts it in the identity UI with its own key.
-   * Bare hex like `address`.
+   * Bare hex like `address`. It owns the account's batches on chain, so it is
+   * absent unless the app may see them (`revealPublic`).
    */
   postageSignerAddress: AddressSchema.optional(),
   /** Ready-to-render account avatar — every identity has one. */
@@ -1535,7 +1540,7 @@ export const ActGetGranteesMessageSchema = z.object({
   requestOptions: RequestOptionsSchema,
 })
 
-/** The postage batch behind a drive, under `revealSecrets` (#746) */
+/** The postage batch behind a drive, under `revealPublic` (#746) */
 export const RevealPostageBatchMessageSchema = z.object({
   type: z.literal("revealPostageBatch"),
   requestId: z.string(),

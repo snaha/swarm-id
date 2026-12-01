@@ -76,7 +76,7 @@
       <!-- A drive bought moments ago, until the network has seen its batch (#924). -->
       {#if !drive.usable}
         <div class="text-xs text-muted-foreground pl-6">
-          Setting up {drive.batchID.slice(0, 8)}…
+          Setting up {drive.driveId.slice(0, 8)}…
         </div>
       {/if}
     {/each}
@@ -101,13 +101,13 @@
         <dt class="text-muted-foreground">Depth</dt>
         <dd class="font-mono text-foreground">{clientStore.stamp.depth}</dd>
       </dl>
-      <!-- The batch id is the user's, not the app's (#746): the proxy hands it out only under "Key export". -->
+      <!-- The batch id is the user's, not the app's (#746): the proxy hands it out only under "View public keys and batch IDs". -->
       <button
         type="button"
         class="mt-1 pl-6 text-xs text-muted-foreground underline"
         onclick={() => clientStore.revealPrimaryBatch()}
       >
-        Reveal postage batch (needs Key export)
+        Reveal postage batch (needs View public keys and batch IDs)
       </button>
     {:else if clientStore.uploadMode === 'subsidised'}
       <div class="text-xs text-muted-foreground pl-6">Using public gateway for uploads</div>

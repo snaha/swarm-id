@@ -1029,7 +1029,7 @@ export class SwarmIdClient {
    * whether it is the primary — the one a write goes to when it names none.
    * Name any of them on a write with `driveId`; one outside the grant rejects
    * with `drive-not-granted`. The postage batch behind a drive is
-   * `drive.revealPostageBatch()`, under the `revealSecrets` permission.
+   * `drive.revealPostageBatch()`, under the `revealPublic` permission.
    *
    * @example
    * ```typescript
@@ -1057,7 +1057,7 @@ export class SwarmIdClient {
     }))
   }
 
-  /** `Drive.revealPostageBatch()`: the batch behind `driveId`, under `revealSecrets` (#746). */
+  /** `Drive.revealPostageBatch()`: the batch behind `driveId`, under `revealPublic` (#746). */
   private async revealPostageBatch(driveId: string): Promise<PostageBatch> {
     this.ensureReady()
     const response = await this.sendRequest<
@@ -1336,6 +1336,7 @@ export class SwarmIdClient {
       permissions.drives === undefined &&
       (!permissions.dataSharing || held?.dataSharing === true) &&
       (!permissions.writeAccess || held?.writeAccess === true) &&
+      (!permissions.revealPublic || held?.revealPublic === true) &&
       (!permissions.revealSecrets || held?.revealSecrets === true)
     if (!satisfied) await this.openPermissions(permissions)
     return this.getPermissions()

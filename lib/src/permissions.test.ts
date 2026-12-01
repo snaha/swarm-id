@@ -11,7 +11,12 @@ import {
 } from "./permissions"
 
 describe("effectivePermissions", () => {
-  const OFF = { dataSharing: false, writeAccess: false, revealSecrets: false }
+  const OFF = {
+    dataSharing: false,
+    writeAccess: false,
+    revealPublic: false,
+    revealSecrets: false,
+  }
 
   it("is off unless turned on for the app (#998)", () => {
     expect(effectivePermissions(undefined)).toEqual(OFF)
@@ -25,12 +30,18 @@ describe("effectivePermissions", () => {
     ).toEqual({ ...OFF, dataSharing: true, writeAccess: true })
   })
 
-  // #889: the app's own secrets, apart from the sharing key.
-  it("grants key export only when turned on for the app", () => {
+  // The privacy switches (#889, #746): each on its own, apart from the
+  // sharing key.
+  it("grants each privacy switch only when turned on for the app", () => {
+    expect(effectivePermissions({ revealPublic: true })).toEqual({
+      ...OFF,
+      revealPublic: true,
+    })
     expect(effectivePermissions({ revealSecrets: true })).toEqual({
       ...OFF,
       revealSecrets: true,
     })
+    expect(GRANT_CLOCKS.revealPublic).toBe("revealPublicAt")
     expect(GRANT_CLOCKS.revealSecrets).toBe("revealSecretsAt")
   })
 })
