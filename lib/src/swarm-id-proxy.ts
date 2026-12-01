@@ -4603,6 +4603,7 @@ export class SwarmIdProxy {
         challenge,
         permissions: message.permissions,
         permissionsFor: connection.account.id.toHex(),
+        appStorage: this.subsidisedGatewayUrl !== undefined,
       },
     )
     const mode = message.popupMode ?? this.popupMode
@@ -4663,7 +4664,11 @@ export class SwarmIdProxy {
       window.location.origin + basePath,
       this.parentOrigin,
       this.appMetadata,
-      { challenge, permissions: this.permissionsRequest },
+      {
+        challenge,
+        permissions: this.permissionsRequest,
+        appStorage: this.subsidisedGatewayUrl !== undefined,
+      },
     )
 
     // Open as popup or full window based on popupMode (per-call override takes precedence)

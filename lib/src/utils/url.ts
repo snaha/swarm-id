@@ -49,6 +49,13 @@ export interface BuildAuthUrlOptions {
    * page waits for the delta to go out before it closes (#711).
    */
   handOverViaBus?: boolean
+  /**
+   * The app offers storage of its own, a subsidised gateway: the screens
+   * offer it in place of the user's regular drive (#1009). The page applies
+   * the proxy's rule on top, so a user on their own Bee node is not offered
+   * a gateway their session will not use.
+   */
+  appStorage?: boolean
 }
 
 /**
@@ -99,6 +106,10 @@ export function buildAuthUrl(
 
   if (options?.permissions !== undefined) {
     params.set("permissions", JSON.stringify(options.permissions))
+  }
+
+  if (options?.appStorage) {
+    params.set("appStorage", "1")
   }
 
   if (options?.permissionsFor !== undefined) {
