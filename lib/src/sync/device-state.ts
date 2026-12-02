@@ -43,6 +43,7 @@ import {
   serializePostageStamp,
 } from "../utils/storage-managers"
 import { hexToUint8Array } from "../utils/hex"
+import { TimeoutError } from "../utils/promise"
 import { AsyncEpochFinder, BasicEpochUpdater } from "../proxy/feeds/epochs"
 import { uploadData, type UploadTarget } from "../proxy/upload"
 import { downloadDataWithChunkAPI } from "../proxy/download-data"
@@ -192,20 +193,81 @@ export function deserializeDeviceState(data: Uint8Array): DeviceStateSnapshot {
   return DeviceStateSnapshotSchemaV1.parse(json)
 }
 
-/**
- * Write this device's view to its own feed. No merge / no verifyWon — the feed
- * is owned exclusively by this device. Runs inside the caller's
- * `BatchWriteCoordinator.withWrite` (partition lease + Web Lock already held),
- * which supplies `target`.
- */
-export async function writeDeviceState(opts: {
+interface WriteDeviceStateOptions {
   accountId: string
   deviceId: string
   accountKey: PrivateKey
   encryptionKey: string
   view: DeviceStateView
   target: UploadTarget
-}): Promise<{ reference: string; chunkAddresses: Uint8Array[] }> {
+}
+
+/** How long a device-state write waits for its feed's lock. */
+export const DEVICE_STATE_LOCK_WAIT_MS = 30_000
+
+/**
+ * Run `op` under a Web Lock named after this device's feed (#1113). One device
+ * writes its feed from several contexts, such as the identity UI and a
+ * same-site app's proxy, each under its own batch's lock
+ * (`withBatchWriteLock`). Without this, two of them read the same newest
+ * update and write the same next epoch. A device id lives in one storage
+ * partition, and so do Web Locks, so every context that can write the feed
+ * takes the same lock. Where Web Locks are unavailable (Node), `op` runs as is.
+ *
+ * The wait is bounded: a context stalled on its own drive must not stop the
+ * device's other contexts for good. The write fails before it uploads
+ * anything, for a later publish to retry, and the holder keeps the lock,
+ * since its write may still land.
+ */
+async function withDeviceStateFeedLock<T>(
+  accountId: string,
+  deviceId: string,
+  op: () => Promise<T>,
+): Promise<T> {
+  if (typeof navigator === "undefined" || !navigator.locks) return op()
+  const giveUp = new AbortController()
+  const timer = setTimeout(() => giveUp.abort(), DEVICE_STATE_LOCK_WAIT_MS)
+  let ran = false
+  try {
+    return await navigator.locks.request(
+      `swarm-devstate-${accountId}-${deviceId}`,
+      { mode: "exclusive", signal: giveUp.signal },
+      () => {
+        ran = true
+        clearTimeout(timer)
+        return op()
+      },
+    )
+  } catch (error) {
+    // Only a wait that ended unanswered is a timeout. Once granted, `op`
+    // ran, and its own failure is the one to report.
+    if (ran || !giveUp.signal.aborted) throw error
+    throw new TimeoutError(
+      `the device-state feed of ${deviceId} stayed busy for ${DEVICE_STATE_LOCK_WAIT_MS} ms`,
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Write this device's view to its own feed. No merge / no verifyWon — the feed
+ * is this device's alone, and its contexts take turns on it
+ * (`withDeviceStateFeedLock`). Runs inside the caller's
+ * `BatchWriteCoordinator.withWrite` (partition lease + the batch's Web Lock
+ * already held), which supplies `target`.
+ */
+export function writeDeviceState(
+  opts: WriteDeviceStateOptions,
+): Promise<{ reference: string; chunkAddresses: Uint8Array[] }> {
+  return withDeviceStateFeedLock(opts.accountId, opts.deviceId, () =>
+    writeDeviceStateLocked(opts),
+  )
+}
+
+async function writeDeviceStateLocked(
+  opts: WriteDeviceStateOptions,
+): Promise<{ reference: string; chunkAddresses: Uint8Array[] }> {
   const topic = deviceStateTopic(opts.accountId, opts.deviceId)
   const json = serializeDeviceState(opts.accountId, opts.deviceId, opts.view)
   const bytes = new TextEncoder().encode(JSON.stringify(json))
