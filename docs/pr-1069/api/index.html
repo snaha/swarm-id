@@ -112,7 +112,7 @@
 <td><code dir="auto">options.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds (defaults to <code dir="auto">30000</code>). Bounds each call’s whole round trip through the iframe; a call’s own <code dir="auto">requestOptions.timeout</code> replaces it for that call</td>
+<td>Request timeout in milliseconds (defaults to <code dir="auto">30000</code>). Bounds each call’s whole round trip through the iframe; a call’s own <code dir="auto">requestOptions.timeout</code> replaces it for that call. A write’s time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">options.initializationTimeout</code></td>
@@ -530,7 +530,7 @@
 <tr>
 <td><code dir="auto">identity.sharingPublicKey</code></td>
 <td><code dir="auto">string | undefined</code></td>
-<td>The account-wide ACT key: grant to it to share with this person in every app they use. Absent while this app’s data sharing is off (see <code dir="auto">permissions</code>). See <a href="#which-key-do-i-grant-to">Which key do I grant to?</a></td>
+<td>The account-wide ACT key: grant to it to share with this person in every app they use. Absent while this app’s Cross-app data Read switch is off (<code dir="auto">permissions.dataSharing</code>). See <a href="#which-key-do-i-grant-to">Which key do I grant to?</a></td>
 </tr>
 <tr>
 <td><code dir="auto">identity.postageSignerAddress</code></td>
@@ -730,8 +730,33 @@
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="typescript"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">const </span><span style="--0:#82AAFF;--1:#3B61B0">scratch</span><span style="--0:#C792EA;--1:#8844AE"> = </span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">await </span><span style="--0:#D6DEEB;--1:#403F53">client</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">getDrives</span><span style="--0:#D6DEEB;--1:#403F53">())</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">find</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#D7DBE0;--1:#403F53">drive</span><span style="--0:#D9F5DD;--1:#111111">)</span><span style="--0:#C792EA;--1:#8844AE"> =&gt; </span><span style="--0:#D6DEEB;--1:#403F53">drive</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#7FDBCA;--1:#096E72">kind</span><span style="--0:#C792EA;--1:#8844AE"> === </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">scratch</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">await</span><span style="--0:#D6DEEB;--1:#403F53"> client</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">uploadData</span><span style="--0:#D6DEEB;--1:#403F53">(frame, { batchID: scratch</span><span style="--0:#C792EA;--1:#8844AE">?.</span><span style="--0:#7FDBCA;--1:#096E72">batchID</span><span style="--0:#D6DEEB;--1:#403F53"> })</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="const scratch = (await client.getDrives()).find((drive) => drive.kind === &#x27;scratch&#x27;)await client.uploadData(frame, { batchID: scratch?.batchID })"><div></div></button></div></figure></div>
 <div class="sl-heading-wrapper level-h3"><h3 id="getdrivecapacityoptions"><code dir="auto">getDriveCapacity(options?)</code></h3><a class="sl-anchor-link" href="#getdrivecapacityoptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “getDriveCapacity(options?)”</span></a></div>
 <p>How much a drive holds and has left for this device: the primary, or the one <code dir="auto">options.batchID</code> names.</p>
-<p>A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at <code dir="auto">DEFAULT_FIT_CONFIDENCE</code> (0.999): <code dir="auto">leftBytes</code> is a save that fits 999 times in 1000, and <code dir="auto">sizeBytes</code> is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save’s own manifest and feed update, are already taken off. They assume encrypted saves; plain ones fit under 1% more. They also assume no erasure coding: pass <code dir="auto">options.redundancyLevel</code> to count the parity chunks and root replicas a save at that level adds (see <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>).</p>
+<p>A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at <code dir="auto">DEFAULT_FIT_CONFIDENCE</code> (0.999): <code dir="auto">leftBytes</code> is a save that fits 999 times in 1000, and <code dir="auto">sizeBytes</code> is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save’s own manifest and feed update, are already taken off. They assume encrypted saves without erasure coding. Pass <code dir="auto">options.redundancyLevel</code> to count the parity chunks and replicas a save at that level adds (see <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>); every figure, <code dir="auto">usedBytes</code> included, is then in bytes saved at that level, so a drive holds less: about 85% as much at level <code dir="auto">1</code> and 18% at level <code dir="auto">4</code>. Plain saves fit a little more than encrypted ones: under 1% more without erasure coding, about 8% more at level <code dir="auto">1</code>, and two thirds more at level <code dir="auto">4</code>, since an encrypted chunk carries more parity.</p>
 <p>A drive is split into partitions, so two devices can write to it at once, and one save goes into the one partition this device writes to: the one it holds, or else the one it would claim first. The figures are that partition’s; <code dir="auto">partitions</code> breaks the whole drive down.</p>
+<p><strong>Parameters:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">options.batchID</code></td>
+<td><code dir="auto">string</code></td>
+<td>No</td>
+<td>The drive, from <a href="#getdrives"><code dir="auto">getDrives()</code></a>; defaults to the primary</td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>The saves’ erasure-coding level (defaults to <code dir="auto">0</code>); every figure is then in bytes saved at that level</td>
+</tr>
+</tbody>
+</table>
 <table>
 <thead>
 <tr>
@@ -754,7 +779,7 @@
 <tr>
 <td><code dir="auto">usedBytes</code></td>
 <td><code dir="auto">number</code></td>
-<td>What has been written to it, as raw slots: a save’s added chunks count here too, so <code dir="auto">leftBytes</code> reaches <code dir="auto">0</code> a little (under 2%) before <code dir="auto">usedBytes</code> reaches <code dir="auto">sizeBytes</code></td>
+<td>What has been written to it, in the same bytes as <code dir="auto">sizeBytes</code>: the slots written, each counted at what a save at this level puts in a slot</td>
 </tr>
 <tr>
 <td><code dir="auto">leftBytes</code></td>
@@ -897,6 +922,7 @@
 <div class="sl-heading-wrapper level-h3"><h3 id="uploaddatadata-options-requestoptions"><code dir="auto">uploadData(data, options?, requestOptions?)</code></h3><a class="sl-anchor-link" href="#uploaddatadata-options-requestoptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “uploadData(data, options?, requestOptions?)”</span></a></div>
 <p>Uploads raw binary data to the Swarm network. The reference it returns is read back with <a href="#downloaddatareference-options-requestoptions"><code dir="auto">downloadData</code></a>, or from a gateway at <code dir="auto">/bytes/&lt;reference&gt;</code>; it carries no manifest, so <code dir="auto">downloadFile</code> and <code dir="auto">/bzz/</code> cannot resolve it.</p>
 <p>The data is uploaded using the authenticated user’s postage stamp. Progress can be tracked via the <code dir="auto">options.onProgress</code> callback.</p>
+<p>No write’s timeout counts the wait for its drive past its first second: an upload queued behind another one to the same drive waits its turn, however long that takes, because the identity iframe keeps saying it is still there. That wait is unbounded; to cap it, pass <code dir="auto">requestOptions.signal</code> and abort it. The timeout does count the rest of the write: the work before it queues, such as creating its tag, and all of it once it has its drive, so a hung step anywhere still times out. A request that does time out, or is aborted, is stopped inside the iframe too, so a queued write never runs after its promise rejected.</p>
 <p><strong>Parameters:</strong></p>
 <table>
 <thead>
@@ -978,7 +1004,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in <code dir="auto">new SwarmIdClient({ timeout })</code></td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in <code dir="auto">new SwarmIdClient({ timeout })</code>. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -1207,7 +1233,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in <code dir="auto">new SwarmIdClient({ timeout })</code></td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in <code dir="auto">new SwarmIdClient({ timeout })</code>. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -1550,7 +1576,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -1763,7 +1789,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -2156,7 +2182,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -2603,7 +2629,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -2727,7 +2753,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -2770,7 +2796,7 @@
 </ul>
 <p>The proxy tries both of the reader’s keys on download, so nothing changes on the reading side. Trust consequence: anything granted to a sharing key can be read by every app that user connects — the person granting chooses which key to grant to.</p>
 <p>By default the ACT is published with the app key, and only that origin can add or revoke grantees afterwards. Pass <code dir="auto">publisher: "identity"</code> to <code dir="auto">actUploadData</code> to publish with the sharing key instead, so any of the user’s apps can manage the grantee list.</p>
-<p><strong>The user decides which apps get the sharing key.</strong> Two switches in Swarm ID, on by default, account-wide or per app: <strong>Data sharing</strong> (reading a share made out to the sharing key, listing the grantees of one the identity published) and <strong>Write access</strong> (publishing as the identity, adding or revoking grantees of such a share). A call that needs a switch that is off rejects with <code dir="auto">permission-denied</code>: on download the proxy still tries both keys, and refuses only when the sharing key is the one the share names, so the error means “ask the user”, not “not a grantee”. Read the switches with <a href="#getpermissions"><code dir="auto">getPermissions()</code></a> and ask with <a href="#requestpermissionspermissions"><code dir="auto">requestPermissions()</code></a>. While data sharing is off, <code dir="auto">identity.sharingPublicKey</code> is absent.</p>
+<p><strong>The user decides which apps get the sharing key.</strong> Two switches in Swarm ID under <strong>Cross-app data</strong>, on by default, account-wide or per app: <strong>Read</strong> (<code dir="auto">dataSharing</code>: reading a share made out to the sharing key, listing the grantees of one the identity published) and <strong>Write</strong> (<code dir="auto">writeAccess</code>: publishing as the identity, adding or revoking grantees of such a share). A call that needs a switch that is off rejects with <code dir="auto">permission-denied</code>: on download the proxy still tries both keys, and refuses only when the sharing key is the one the share names, so the error means “ask the user”, not “not a grantee”. Read the switches with <a href="#getpermissions"><code dir="auto">getPermissions()</code></a> and ask with <a href="#requestpermissionspermissions"><code dir="auto">requestPermissions()</code></a>. While Read is off, <code dir="auto">identity.sharingPublicKey</code> is absent.</p>
 <div class="sl-heading-wrapper level-h3"><h3 id="actuploaddatadata-grantees-options-requestoptions"><code dir="auto">actUploadData(data, grantees, options?, requestOptions?)</code></h3><a class="sl-anchor-link" href="#actuploaddatadata-grantees-options-requestoptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “actUploadData(data, grantees, options?, requestOptions?)”</span></a></div>
 <p>Uploads encrypted data to the Swarm network with access control for specific grantees.</p>
 <p>The data is encrypted using ACT (Access Control Tries) and can only be downloaded by users who have one of the grantee public keys.</p>
@@ -2855,7 +2881,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -3054,7 +3080,7 @@
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
@@ -3166,7 +3192,7 @@ under a new ACT.</p></div></aside>
 <td><code dir="auto">requestOptions.timeout</code></td>
 <td><code dir="auto">number</code></td>
 <td>No</td>
-<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request</td>
+<td>Request timeout in milliseconds for this call. Replaces the client’s default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass <code dir="auto">requestOptions.signal</code> to cap it</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions.headers</code></td>
