@@ -7,6 +7,30 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-02 A device's contexts take turns on its device-state feed
+
+**Context.** The device-state feed is one per device, and was written as if it had one
+writer. A device has several: the identity UI publishes through the default drive, and a
+same-site app's proxy, which shares the device id, through the app's drive. Each held only
+its own batch's Web Lock, so both could read the same newest update and write the same next
+epoch (#1113).
+
+**Decision.** `writeDeviceState` runs whole, the content upload and the feed update, under a
+Web Lock named after the feed, `swarm-devstate-<accountId>-<deviceId>`. It waits at most 30 s
+for it, then fails for a later publish to retry.
+
+**Why.** A device id lives in one storage partition, and Web Locks are scoped to it, so the
+lock reaches every context that can write the feed and no other. The batch lock and the bus
+lease guard a batch's slots, not a feed. The wait is bounded because a context stalled on its
+own drive would otherwise stop the device's other contexts from writing; taking the lock
+before the upload means a write that gives up has stamped nothing, and the holder keeps the
+lock, since its write may still land.
+
+Not covered: a read served stale still picks the epoch of an update it missed. Keeping the
+last epoch locally runs into the epoch feed's dependence on the clock (a step back, a clock
+that ran ahead, several writes in one second), so the feed is to become numbered entries
+instead (#1115).
+
 ## 2026-12-01 The workspace runs on Node 24 alone
 
 **Context.** `engines.node` was `>=22`. DigitalOcean's buildpack takes the Node version
