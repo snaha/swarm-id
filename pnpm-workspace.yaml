@@ -51,7 +51,9 @@ overrides:
   # No fix in 4.x; 5 has the same API.
   nanoid@^4: 5.1.16
   picomatch@^2: 2.3.2
-  ws@^8: 8.22.1
+  terser@^5: 5.51.3
+  ws@^7: 7.5.14
+  ws@^8: 8.23.0
   # Scoped: a bare zod@^4 also rewrites abitype's zod peer range.
   '@ethersphere/bee-js>zod': 4.6.7
   # Dev tooling only (`pnpm audit`, not --prod), same rule. Not overridden:
@@ -104,6 +106,7 @@ auditConfig:
     - GHSA-phwv-c562-gvmh
     - GHSA-pr6f-5x2q-rwfp
     - GHSA-rcqx-6q8c-2c42
-    # minimatch 10 under eslint and prettier plugins: lint tooling, fed only
-    # this repo's own globs. #1023
+    # minimatch 9 and 10 under eslint and prettier plugins: lint tooling, fed
+    # only this repo's own globs. The fixes are in minimatch 11 alone. #1023
     - GHSA-g3hv-75wg-m249
+    - GHSA-c859-jr93-m5j4
