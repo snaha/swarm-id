@@ -48,6 +48,7 @@ import {
 } from "@ethersphere/core-sdk"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
+import { yieldToEventLoop } from "../utils/promise"
 import { createTagIfSupported, tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
@@ -101,6 +102,12 @@ export type UploadTarget =
       workerPool?: StampWorkerPool
       counter?: ChunkCounter
       signal?: AbortSignal
+      /**
+       * Awaited before every stamp. For a write path that may have to wait
+       * before it is allowed to stamp again (a partition whose holder has
+       * not heard from the signaling server for too long).
+       */
+      ready?: () => Promise<void>
     }
   | {
       mode: "subsidised"
@@ -263,12 +270,14 @@ function makeStampFn(
   workerPool?: StampWorkerPool,
   counter?: ChunkCounter,
   signal?: AbortSignal,
+  ready?: () => Promise<void>,
 ): StampChunkFn {
   const stamp: StampChunkFn = workerPool
     ? (address) => workerPool.stampChunkData(address)
     : (address) => Promise.resolve(stamper.stamp(address))
   return async (address) => {
     if (signal?.aborted) throw abortedError(signal)
+    await ready?.()
     const envelope = await stamp(address)
     if (counter) counter.chunks++
     return envelope
@@ -477,10 +486,10 @@ async function openChunkSender(
     }
   }
 
-  const { bee, stamper, workerPool, counter, signal } = target
+  const { bee, stamper, workerPool, counter, signal, ready } = target
   // Built before the stream opens, so nothing can throw between opening the
   // stream and the caller holding a sender that ends it.
-  const stamp = makeStampFn(stamper, workerPool, counter, signal)
+  const stamp = makeStampFn(stamper, workerPool, counter, signal, ready)
   const tag = await stamperUploadTag(bee, options)
 
   if (options?.webSocket) {
@@ -817,6 +826,15 @@ async function writeTree(
   return writeTreeIn(encryptedMode(explicitKey), target, source, options, known)
 }
 
+/**
+ * How long chunk preparation runs before it gives way. Encrypting and
+ * addressing a chunk is over a millisecond of CPU, so a large payload in one
+ * stretch keeps the thread from answering anything for seconds: a write-path
+ * holder that cannot confirm its connection for six may not stamp until it is
+ * confirmed again.
+ */
+const PREPARE_SLICE_MS = 30
+
 async function writeTreeIn<R extends PlainRef>(
   mode: TreeMode<R>,
   target: UploadTarget,
@@ -859,7 +877,12 @@ async function writeTreeIn<R extends PlainRef>(
   let closed = false
   try {
     let hasContent = false
+    let sliceStartedAt = performance.now()
     while (true) {
+      if (performance.now() - sliceStartedAt >= PREPARE_SLICE_MS) {
+        await yieldToEventLoop()
+        sliceStartedAt = performance.now()
+      }
       // A send can fail while the source has nothing to give.
       const next = await sends.orFailure(payloads.next())
       if (next.done) break
@@ -997,6 +1020,7 @@ export async function uploadSOC(
 
     const { signal } = withSignal(options?.requestOptions, target.signal) ?? {}
     if (signal?.aborted) throw abortedError(signal)
+    await target.ready?.()
     const envelope = stamper.stamp(socAddressBytes)
     if (target.counter) target.counter.chunks++
 
@@ -1066,7 +1090,13 @@ export async function uploadChunk(
   } else {
     const { bee, stamper } = target
     const address = await calculateChunkAddress(chunkData)
-    const stamp = makeStampFn(stamper, undefined, target.counter, target.signal)
+    const stamp = makeStampFn(
+      stamper,
+      undefined,
+      target.counter,
+      target.signal,
+      target.ready,
+    )
     const requestOptions = withSignal(options?.requestOptions, target.signal)
 
     await uploadStampedChunkViaHttp(
