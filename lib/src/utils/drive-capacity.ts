@@ -16,9 +16,10 @@
  * Buckets with the same headroom share a factor, so this costs one pass over
  * the distinct headroom values. Independence overstates the fit a little, as
  * one bucket's chunks are another's missing ones, and the Poisson marginals
- * understate it a little; at 65,536 buckets both are small. Sizes are in
- * payload bytes: the chunk tree's intermediate chunks and a save's own extra
- * chunks are already taken off.
+ * understate it a little; at 65,536 buckets both are small. Every figure is
+ * in payload bytes at the options' encryption and erasure-coding level: the
+ * chunk tree's intermediate chunks, the level's parity and replicas, and a
+ * save's own extra chunks are already taken off.
  */
 
 import {
@@ -27,12 +28,12 @@ import {
   PARTITION_COUNT,
   partitionCapacity,
 } from "./batch-utilization"
-import {
-  ENCRYPTED_REFS_PER_CHUNK,
-  PLAIN_REFS_PER_CHUNK,
-  estimateTotalChunks,
-} from "../proxy/chunking"
-import type { DriveCapacity, PartitionCapacity } from "../types"
+import { estimateTotalChunks, replicaCount } from "../proxy/chunking"
+import type {
+  DriveCapacity,
+  PartitionCapacity,
+  RedundancyLevel,
+} from "../types"
 
 /**
  * The fit probability `leftBytes` and `sizeBytes` are reported at. The
@@ -48,6 +49,13 @@ export const DEFAULT_FIT_CONFIDENCE = 0.999
  */
 export const SAVE_OVERHEAD_CHUNKS = 4
 
+/**
+ * The manifest nodes among {@link SAVE_OVERHEAD_CHUNKS}, each replicated at a
+ * redundancy level. Like that overhead, it assumes a file save: a bare
+ * `uploadData` writes no manifest, so it is counted a little high, never low.
+ */
+export const SAVE_MANIFEST_NODES = 3
+
 /** Buckets per headroom: how many more chunks each bucket still takes */
 export type HeadroomHistogram = ReadonlyMap<number, number>
 
@@ -60,21 +68,30 @@ export interface CapacityOptions {
   partitionCount?: number
   /** Whether the saves are encrypted, which halves the tree's fan-out */
   encrypt?: boolean
+  /** The saves' erasure-coding level, whose parity takes slots too (#928) */
+  redundancyLevel?: RedundancyLevel
 }
 
 /** Every chunk a save of `bytes` writes */
-export function chunksForBytes(bytes: number, encrypt = true): number {
+export function chunksForBytes(
+  bytes: number,
+  encrypt = true,
+  redundancyLevel: RedundancyLevel = 0,
+): number {
   return (
-    estimateTotalChunks(
-      bytes,
-      encrypt ? ENCRYPTED_REFS_PER_CHUNK : PLAIN_REFS_PER_CHUNK,
-    ) + SAVE_OVERHEAD_CHUNKS
+    estimateTotalChunks(bytes, encrypt, redundancyLevel) +
+    SAVE_OVERHEAD_CHUNKS +
+    SAVE_MANIFEST_NODES * replicaCount(redundancyLevel)
   )
 }
 
 /** The largest save, in bytes, that writes at most `chunks` chunks */
-export function bytesForChunks(chunks: number, encrypt = true): number {
-  if (chunks < chunksForBytes(0, encrypt)) {
+export function bytesForChunks(
+  chunks: number,
+  encrypt = true,
+  redundancyLevel: RedundancyLevel = 0,
+): number {
+  if (chunks < chunksForBytes(0, encrypt, redundancyLevel)) {
     return 0
   }
   // `chunksForBytes` grows with the leaf count, so search on whole leaves
@@ -82,7 +99,9 @@ export function bytesForChunks(chunks: number, encrypt = true): number {
   let high = chunks
   while (low < high) {
     const leaves = Math.ceil((low + high) / 2)
-    if (chunksForBytes(leaves * CHUNK_SIZE, encrypt) <= chunks) {
+    if (
+      chunksForBytes(leaves * CHUNK_SIZE, encrypt, redundancyLevel) <= chunks
+    ) {
       low = leaves
     } else {
       high = leaves - 1
@@ -166,23 +185,35 @@ export function estimatePartitionCapacity(
     confidence = DEFAULT_FIT_CONFIDENCE,
     partitionCount = PARTITION_COUNT,
     encrypt = true,
+    redundancyLevel = 0,
   } = options
   const capacity = Math.max(0, partitionCapacity(depth, partitionCount))
   let usedChunks = 0
   for (const counter of dataCounters) {
     usedChunks += Math.min(counter, capacity)
   }
-  const sizeBytes = bytesForChunks(
-    chunksThatFitEmpty(capacity, depth, partitionCount, confidence),
-    encrypt,
+  const emptyChunks = chunksThatFitEmpty(
+    capacity,
+    depth,
+    partitionCount,
+    confidence,
   )
-  const usedBytes = usedChunks * CHUNK_SIZE
+  const sizeBytes = bytesForChunks(emptyChunks, encrypt, redundancyLevel)
+  // In the unit `sizeBytes` is in: the slots used, valued at what a save at
+  // this level and encryption puts in a slot, parity and tree included. Raw
+  // slots would read a drive full early, by a level's parity share (#1069)
+  const usedBytes =
+    emptyChunks > 0 ? Math.round((usedChunks * sizeBytes) / emptyChunks) : 0
   const current = headroomHistogram(dataCounters, depth, partitionCount)
   // Chunks already placed are no longer a gamble, so the model alone leaves
   // `used + left` above `size`; capped, "left of size" adds up. Once used
   // passes size, left reads 0 while a small save may still fit
   const leftBytes = Math.min(
-    bytesForChunks(chunksThatFit(current, confidence), encrypt),
+    bytesForChunks(
+      chunksThatFit(current, confidence),
+      encrypt,
+      redundancyLevel,
+    ),
     Math.max(0, sizeBytes - usedBytes),
   )
   return { partition, sizeBytes, usedBytes, leftBytes }

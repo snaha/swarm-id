@@ -2239,16 +2239,18 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         const { capacity } = await askCapacity()
 
         expect(capacity?.partition).toBe(0)
-        expect(capacity?.usedBytes).toBe(5 * CHUNK_SIZE)
-        expect(
-          capacity?.partitions.map(({ partition, usedBytes }) => ({
-            partition,
-            usedBytes,
-          })),
-        ).toEqual([
-          { partition: 0, usedBytes: 5 * CHUNK_SIZE },
-          { partition: 1, usedBytes: 3 * CHUNK_SIZE },
+        // Used slots are counted at what a save puts in a slot, a little
+        // under a chunk each: 5 slots held live, 3 as published
+        const perSlot = (capacity?.usedBytes ?? 0) / 5
+        expect(perSlot).toBeGreaterThan(0)
+        expect(perSlot).toBeLessThanOrEqual(CHUNK_SIZE)
+        expect(capacity?.partitions.map(({ partition }) => partition)).toEqual([
+          0, 1,
         ])
+        expect(capacity?.partitions[0].usedBytes).toBe(capacity?.usedBytes)
+        expect(
+          Math.abs((capacity?.partitions[1].usedBytes ?? 0) - 3 * perSlot),
+        ).toBeLessThanOrEqual(1)
         // Only the partition this session does not hold is read from Swarm
         expect(
           vi.mocked(readPublishedCounter).mock.calls.map(([opts]) => ({
@@ -2375,7 +2377,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         const second = await askCapacity(SECOND_BATCH_ID_HEX)
 
         expect(primary.capacity?.partition).toBe(0)
-        expect(primary.capacity?.usedBytes).toBe(2 * CHUNK_SIZE)
+        // Two slots, each counted at a little under a chunk of payload
+        expect(primary.capacity?.usedBytes).toBeGreaterThan(CHUNK_SIZE)
+        expect(primary.capacity?.usedBytes).toBeLessThanOrEqual(2 * CHUNK_SIZE)
         // No write path is built for the second drive just to read it
         expect(second.capacity?.usedBytes).toBe(0)
         expect(UtilizationAwareStamper.create).toHaveBeenCalledTimes(1)
