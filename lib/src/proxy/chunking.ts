@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { getMaxShards, getParities } from "@ethersphere/core-sdk"
+import type { RedundancyLevel } from "../types"
 
 // Constants
 export const CHUNK_SIZE = 4096
-export const PLAIN_REFS_PER_CHUNK = 128 // 4096 / 32 = 128 plain (unencrypted) refs per intermediate chunk
-export const ENCRYPTED_REFS_PER_CHUNK = 64 // 4096 / 64 = 64 encrypted refs per intermediate chunk
 
 /**
  * Root replicas Bee spreads per redundancy level (`replicas.Counts`), each a
@@ -16,7 +15,7 @@ export const ENCRYPTED_REFS_PER_CHUNK = 64 // 4096 / 64 = 64 encrypted refs per 
 const REPLICA_COUNTS = [0, 2, 4, 8, 16]
 
 /** The dispersed replicas Bee keeps of a tree's root or a manifest node */
-export function replicaCount(redundancyLevel: number): number {
+export function replicaCount(redundancyLevel: RedundancyLevel): number {
   return REPLICA_COUNTS[redundancyLevel]
 }
 
@@ -31,7 +30,7 @@ export function replicaCount(redundancyLevel: number): number {
 export function estimateTotalChunks(
   span: number,
   encrypted: boolean,
-  redundancyLevel = 0,
+  redundancyLevel: RedundancyLevel = 0,
   { dataOnly = false } = {},
 ): number {
   const fanout = getMaxShards(redundancyLevel, encrypted)

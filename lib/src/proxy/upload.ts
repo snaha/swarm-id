@@ -215,8 +215,8 @@ export interface UploadSOCOptions {
   encryptionKey?: Uint8Array | true
   /** Pin the uploaded SOC (stamper mode only; a subsidised gateway never sees it, #752) */
   pin?: boolean
-  /** Use deferred upload mode. Stamper mode sends `false` when unset; a
-   *  subsidised gateway is left to its own default. */
+  /** Use deferred upload mode: `false` is sent when unset, to a gateway too,
+   *  since a deferred SOC is never replaced at its address (#1026). */
   deferred?: boolean
   /** Tag for tracking */
   tag?: number
@@ -1021,7 +1021,7 @@ async function postSOC(
 export async function uploadReplicas(
   target: UploadTarget,
   chunkData: Uint8Array,
-  redundancyLevel: number,
+  redundancyLevel: RedundancyLevel,
   options: Pick<
     UploadSOCOptions,
     "tag" | "deferred" | "pin" | "requestOptions"

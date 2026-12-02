@@ -31,7 +31,11 @@ import {
 } from "@ethersphere/core-sdk"
 import { estimateTotalChunks } from "./chunking"
 import type { UploadProgress } from "./types"
-import type { SingleOwnerChunk } from "../types"
+import {
+  RedundancyLevelSchema,
+  type RedundancyLevel,
+  type SingleOwnerChunk,
+} from "../types"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 
 /**
@@ -165,7 +169,7 @@ function extractReferences(
   payload: Uint8Array,
   totalSpan: number,
   isEncrypted: boolean,
-  redundancyLevel: number,
+  redundancyLevel: RedundancyLevel,
 ): ChunkRef[] {
   const refs: ChunkRef[] = []
   const refSize = isEncrypted ? ENCRYPTED_REF_SIZE : UNENCRYPTED_REF_SIZE
@@ -218,7 +222,7 @@ async function downloadAndProcessChunk(
   bee: ChunkDownloader,
   ref: ChunkRef,
   requestOptions?: BeeRequestOptions,
-): Promise<{ span: number; level: number; payload: Uint8Array }> {
+): Promise<{ span: number; level: RedundancyLevel; payload: Uint8Array }> {
   const addressHex = uint8ArrayToHex(ref.address)
   let rawChunk: Uint8Array
   try {
@@ -238,12 +242,19 @@ async function downloadAndProcessChunk(
     chunkData = rawChunk
   }
 
-  const { level, span } = decodeRedundancyLevel(
+  const decoded = decodeRedundancyLevel(
     readRawSpan(chunkData.subarray(0, SPAN_SIZE)),
   )
+  // The level byte comes off the wire: one Bee never writes is a bad chunk
+  const level = RedundancyLevelSchema.safeParse(decoded.level)
+  if (!level.success) {
+    throw new Error(
+      `Chunk ${addressHex} has an unknown redundancy level ${decoded.level}`,
+    )
+  }
   const payload = chunkData.slice(SPAN_SIZE)
 
-  return { span: Number(span), level, payload }
+  return { span: Number(decoded.span), level: level.data, payload }
 }
 
 /**

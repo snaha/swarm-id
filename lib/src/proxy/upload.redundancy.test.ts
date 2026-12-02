@@ -16,24 +16,23 @@ import {
 } from "@ethersphere/core-sdk"
 import { uploadData, uploadDataStream, type UploadTarget } from "./upload"
 import { downloadDataWithChunkAPI } from "./download-data"
-import { CHUNK_SIZE, estimateTotalChunks } from "./chunking"
+import { CHUNK_SIZE, estimateTotalChunks, replicaCount } from "./chunking"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
-import { uint8ArrayToHex } from "../utils/hex"
-import { SPAN_SIZE } from "../chunk"
+import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
+import { SPAN_SIZE, decryptChunkData } from "../chunk"
 
 const LEVELS = [1, 2, 3, 4] as const
 // Enough leaves for more than one batch at every level, so the tree has two
 // levels of intermediates and a short last batch.
 const LEAF_COUNT = 140
 const PLAIN_REF_BYTES = 32
+const ENCRYPTED_REF_BYTES = 64
 // Fewer leaves than any level's batch: one root holds them and their parity
 const BATCH_LEAVES = 10
-// Bee's `replicas.Counts`: root replicas per level
-const REPLICAS = [0, 2, 4, 8, 16]
 
 function makeData(length: number): Uint8Array {
   const data = new Uint8Array(length)
@@ -93,7 +92,7 @@ describe("uploadData with a redundancy level", () => {
           })
 
           expect(await downloadDataWithChunkAPI(bee, reference)).toEqual(data)
-          expect(socPosts).toHaveLength(REPLICAS[level])
+          expect(socPosts).toHaveLength(replicaCount(level))
           for (const url of socPosts) {
             expect(url).toContain(`/soc/${uint8ArrayToHex(REPLICAS_OWNER)}/`)
           }
@@ -143,7 +142,7 @@ describe("uploadData with a redundancy level", () => {
     expect(bodies).toEqual([stored.length, stored.length])
   })
 
-  it("leaves a gateway's replicas to its own deferred default, as the content", async () => {
+  it("sends a gateway's replicas direct, as every SOC, while the content keeps the gateway's default", async () => {
     const GATEWAY = "https://gateway.example"
     const deferredHeaders: (string | undefined)[] = []
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -160,8 +159,12 @@ describe("uploadData with a redundancy level", () => {
       { redundancyLevel: 1 },
     )
 
-    expect(deferredHeaders).toHaveLength(1 + REPLICAS[1])
-    expect(deferredHeaders.every((header) => header === undefined)).toBe(true)
+    // A SOC goes direct unless the caller asks for deferred (#1026): a
+    // deferred one is never replaced at its address
+    expect(deferredHeaders).toEqual([
+      undefined,
+      ...Array.from({ length: replicaCount(1) }, () => "false"),
+    ])
   })
 
   it("reports download progress within its total for an erasure-coded tree", async () => {
@@ -239,6 +242,56 @@ describe("uploadData with a redundancy level", () => {
     const lost = shards[0]
     shards[0] = null
     const rebuilt = rsDecode(shards, BATCH_LEAVES, parities)
+    expect(rebuilt[0]).toEqual(lost)
+  })
+
+  it("sends parity that rebuilds a lost chunk of an encrypted tree", async () => {
+    const { store, target } = setup()
+    const level = 1
+    const data = makeData(BATCH_LEAVES * CHUNK_SIZE)
+
+    const { reference } = await uploadData(target, data, {
+      redundancyLevel: level,
+      encryptionKey: true,
+    })
+
+    // The root is encrypted: its key is the reference's second half
+    const rootAddress = reference.slice(0, 2 * PLAIN_REF_BYTES)
+    const rootKey = hexToUint8Array(reference.slice(2 * PLAIN_REF_BYTES))
+    const root = decryptChunkData(rootKey, await store.get(rootAddress))
+    const payload = root.subarray(SPAN_SIZE)
+    // Data refs carry a key (64 bytes); parity goes out plain (32 bytes)
+    const dataRefs = Array.from({ length: BATCH_LEAVES }, (_, i) =>
+      payload.subarray(
+        i * ENCRYPTED_REF_BYTES,
+        i * ENCRYPTED_REF_BYTES + PLAIN_REF_BYTES,
+      ),
+    )
+    const parityStart = BATCH_LEAVES * ENCRYPTED_REF_BYTES
+    const parityRefs: Uint8Array[] = []
+    for (
+      let offset = parityStart;
+      offset + PLAIN_REF_BYTES <= payload.length;
+      offset += PLAIN_REF_BYTES
+    ) {
+      const ref = payload.subarray(offset, offset + PLAIN_REF_BYTES)
+      if (ref.every((byte) => byte === 0)) break
+      parityRefs.push(ref)
+    }
+    expect(parityRefs.length).toBeGreaterThan(0)
+
+    // The code runs over the chunks as stored: the data chunks encrypted
+    const shards: (Uint8Array | null)[] = await Promise.all(
+      [...dataRefs, ...parityRefs].map(async (ref) => {
+        const chunk = await store.get(uint8ArrayToHex(ref))
+        const padded = new Uint8Array(SPAN_SIZE + CHUNK_SIZE)
+        padded.set(chunk)
+        return padded
+      }),
+    )
+    const lost = shards[0]
+    shards[0] = null
+    const rebuilt = rsDecode(shards, BATCH_LEAVES, parityRefs.length)
     expect(rebuilt[0]).toEqual(lost)
   })
 })

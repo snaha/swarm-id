@@ -282,14 +282,42 @@ describe("estimatePartitionCapacity", () => {
     expect(figures.sizeBytes).toBeGreaterThan(0)
   })
 
-  it("counts every written slot as used", () => {
-    const counters = emptyCounters()
-    counters[0] = 2
-    counters[1] = 5
-    const figures = estimatePartitionCapacity(0, counters, DEPTH)
-    expect(figures.usedBytes).toBe(7 * CHUNK_SIZE)
+  it("counts every written slot as used, at what a save puts in a slot", () => {
+    const seven = emptyCounters()
+    seven[0] = 2
+    seven[1] = 5
+    const fourteen = emptyCounters()
+    fourteen[0] = 4
+    fourteen[1] = 10
+    const figures = estimatePartitionCapacity(0, seven, DEPTH)
+    const twice = estimatePartitionCapacity(0, fourteen, DEPTH)
+    // A slot holds a little under a chunk of payload: the tree takes the rest
+    expect(figures.usedBytes).toBeGreaterThan(0)
+    expect(figures.usedBytes).toBeLessThan(7 * CHUNK_SIZE)
+    expect(
+      Math.abs(twice.usedBytes - 2 * figures.usedBytes),
+    ).toBeLessThanOrEqual(1)
     expect(figures.leftBytes).toBeLessThan(figures.sizeBytes)
   })
+
+  it.each([1, 2, 3, 4] as const)(
+    "reads the same share used at level %i as without erasure coding",
+    (redundancyLevel) => {
+      // A quarter of every bucket's lane, about three quarters of `sizeBytes`
+      // (what fits at 0.999 is well under every raw slot), whatever share of
+      // the writes was parity
+      const counters = emptyCounters().fill(Math.floor(capacity / 4))
+      const plain = estimatePartitionCapacity(0, counters, DEPTH)
+      const figures = estimatePartitionCapacity(0, counters, DEPTH, {
+        redundancyLevel,
+      })
+      const share = figures.usedBytes / figures.sizeBytes
+      const precision = 3
+      expect(share).toBeCloseTo(plain.usedBytes / plain.sizeBytes, precision)
+      expect(share).toBeLessThan(1)
+      expect(figures.leftBytes).toBe(figures.sizeBytes - figures.usedBytes)
+    },
+  )
 
   it("has a little left once one bucket is full", () => {
     const counters = emptyCounters()
@@ -326,8 +354,12 @@ describe("estimatePartitionCapacity", () => {
   it("caps a wrapped counter at the lane's capacity", () => {
     const counters = emptyCounters()
     counters[0] = capacity * 3
+    const full = emptyCounters()
+    full[0] = capacity
     const figures = estimatePartitionCapacity(0, counters, DEPTH)
-    expect(figures.usedBytes).toBe(capacity * CHUNK_SIZE)
+    expect(figures.usedBytes).toBe(
+      estimatePartitionCapacity(0, full, DEPTH).usedBytes,
+    )
   })
 
   // The identity UI labels a drive with bee-js's effective volume one depth

@@ -113,7 +113,7 @@ describe("erasure-coded uploads against live cluster", () => {
   }
 
   it(
-    "replicates every manifest node and file root of a folder, as Bee does",
+    "serves the level's replicas of every manifest node and file root of a folder",
     async () => {
       const level = 2
       const files = [

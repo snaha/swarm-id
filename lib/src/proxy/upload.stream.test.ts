@@ -17,17 +17,17 @@ import {
   type ChunkCounter,
   type UploadTarget,
 } from "./upload"
-import {
-  CHUNK_SIZE,
-  ENCRYPTED_REFS_PER_CHUNK,
-  PLAIN_REFS_PER_CHUNK,
-} from "./chunking"
+import { CHUNK_SIZE } from "./chunking"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
 import type { UploadProgress } from "./types"
+
+// References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
+const PLAIN_REFS_PER_CHUNK = 128
+const ENCRYPTED_REFS_PER_CHUNK = 64
 import { withTimeout } from "../utils/promise"
 
 const GATEWAY = "https://gateway.example"

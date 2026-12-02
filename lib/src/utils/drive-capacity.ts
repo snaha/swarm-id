@@ -16,9 +16,10 @@
  * Buckets with the same headroom share a factor, so this costs one pass over
  * the distinct headroom values. Independence overstates the fit a little, as
  * one bucket's chunks are another's missing ones, and the Poisson marginals
- * understate it a little; at 65,536 buckets both are small. Sizes are in
- * payload bytes: the chunk tree's intermediate chunks and a save's own extra
- * chunks are already taken off.
+ * understate it a little; at 65,536 buckets both are small. Every figure is
+ * in payload bytes at the options' encryption and erasure-coding level: the
+ * chunk tree's intermediate chunks, the level's parity and replicas, and a
+ * save's own extra chunks are already taken off.
  */
 
 import {
@@ -191,12 +192,18 @@ export function estimatePartitionCapacity(
   for (const counter of dataCounters) {
     usedChunks += Math.min(counter, capacity)
   }
-  const sizeBytes = bytesForChunks(
-    chunksThatFitEmpty(capacity, depth, partitionCount, confidence),
-    encrypt,
-    redundancyLevel,
+  const emptyChunks = chunksThatFitEmpty(
+    capacity,
+    depth,
+    partitionCount,
+    confidence,
   )
-  const usedBytes = usedChunks * CHUNK_SIZE
+  const sizeBytes = bytesForChunks(emptyChunks, encrypt, redundancyLevel)
+  // In the unit `sizeBytes` is in: the slots used, valued at what a save at
+  // this level and encryption puts in a slot, parity and tree included. Raw
+  // slots would read a drive full early, by a level's parity share (#1069)
+  const usedBytes =
+    emptyChunks > 0 ? Math.round((usedChunks * sizeBytes) / emptyChunks) : 0
   const current = headroomHistogram(dataCounters, depth, partitionCount)
   // Chunks already placed are no longer a gamble, so the model alone leaves
   // `used + left` above `size`; capped, "left of size" adds up. Once used

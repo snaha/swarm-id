@@ -206,8 +206,9 @@ export interface UploadOptions {
    * root, so the content can be read with some chunks gone. The parity takes
    * drive space: pass the same level to `getDriveCapacity`/`fitProbability`.
    * A file or folder upload replicates each manifest node too, as Bee does.
-   * An ACT upload erasure-codes its content only. SOC and feed writes take no
-   * level: they accept the option and ignore it.
+   * An ACT upload erasure-codes its content only. SOC and feed writes,
+   * `uploadChunk`, `gsocSend` and `createFeedManifest` take no level: they
+   * accept the option and ignore it.
    */
   redundancyLevel?: RedundancyLevel
   tag?: number
@@ -396,17 +397,16 @@ export const DriveKindSchema = z.enum(["regular", "scratch"])
 export type DriveKind = z.infer<typeof DriveKindSchema>
 
 /**
- * One partition's share of a drive (#772, #334). `sizeBytes` and `leftBytes`
- * are payload bytes of encrypted saves; plain ones fit under 1% more
+ * One partition's share of a drive (#772, #334). Every figure is in payload
+ * bytes of encrypted saves at the asked erasure-coding level
  */
 export const PartitionCapacitySchema = z.object({
   partition: z.number().int().min(0),
   /** What the partition holds when empty */
   sizeBytes: z.number(),
   /**
-   * Slots already written, as bytes: raw, so a save's intermediate chunks
-   * and overhead count here too, and `leftBytes` reaches 0 a little (under
-   * 2%) before `usedBytes` reaches `sizeBytes`
+   * Slots already written, in the same bytes as `sizeBytes`: each counted at
+   * what a save at the asked level puts in a slot, parity and tree included
    */
   usedBytes: z.number(),
   /**
