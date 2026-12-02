@@ -86,6 +86,11 @@ answered and fails as `Request timeout after 30000ms`, which says nothing about 
 the node with `getNodeInfo()` and set `deferred` from `beeMode === 'dev'`, the way the demo
 does. Neither the [local cluster](../local-development/) nor the public gateway is in dev mode.
 
+The same goes for single-owner chunk and feed writes, which are direct by default too: pass
+`deferred: true` to the SOC writer's `upload` and `rawUpload`, to `gsocSend`, and to the
+sequential feed writer's uploads. An epoch feed update always writes its SOC direct, so it does
+not work against a dev-mode node.
+
 ## The local development cluster
 
 The [local Bee cluster](../local-development/#starting-the-local-bee-cluster) started by
