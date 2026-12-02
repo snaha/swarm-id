@@ -7,6 +7,25 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-02 A partition with no `v2` state resumes from its `v1` state
+
+Replaces "State under `v1` is not read" in the 2026-11-17 entry on SBU1 leaves.
+
+**Context.** A drive used with 0.8.x has its counter under `v1` only. Starting such
+a partition from zero restamps every slot it used, and each restamp evicts the chunk
+stored there. The proxy is hosted, so an app on 0.8.x gets the new code at deploy,
+and its users would lose data without anyone upgrading anything (#1109).
+
+**Decision.** When the `v2` pointer search finds no entry, the takeover reads the
+`v1` state as 0.8.x did: the partition lock's `leasedUntil` names the 30 s epochs
+its pointer was written at. A `v1` read that does not settle leaves the lane
+read-only, as a `v2` one does. Nothing writes `v1`.
+
+**Why.** The `0.x` rule covers breaking on upgrade, not breaking an app that did
+nothing. Reading costs one lock and a few pointer reads, once per partition, until
+its first `v2` publish. Not covered: a 0.8.x tab left open across the deploy writes
+beside a new one (mixed use, accepted in #1109).
+
 ## 2026-12-01 What a write for a lane waits for, and what an abort leaves behind
 
 **Context.** "A request's timeout does not count the wait for its drive" (2026-11-18, #1042)

@@ -382,5 +382,5 @@ decided on the room's membership and the server round trip.
   address proved unreliable (#1017). All of it was replaced by lanes on the account bus
   (§7); nothing on Swarm says who holds a partition.
 - The **fixed-width counter chunks** (uint16 or uint32 by batch depth, 32 or 64 chunks per
-  publish, topic domain `v1`) were replaced by SBU1 leaves under `v2` (§5–6). State under
-  `v1` is not read: a lane's first take under `v2` starts from zero.
+  publish, topic domain `v1`) were replaced by SBU1 leaves under `v2` (§5–6). A partition
+  with no state under `v2` resumes from its `v1` state (`partition-state-v1.ts`, #1109).
