@@ -227,17 +227,21 @@ async function withDeviceStateFeedLock<T>(
   if (typeof navigator === "undefined" || !navigator.locks) return op()
   const giveUp = new AbortController()
   const timer = setTimeout(() => giveUp.abort(), DEVICE_STATE_LOCK_WAIT_MS)
+  let ran = false
   try {
     return await navigator.locks.request(
       `swarm-devstate-${accountId}-${deviceId}`,
       { mode: "exclusive", signal: giveUp.signal },
       () => {
+        ran = true
         clearTimeout(timer)
         return op()
       },
     )
   } catch (error) {
-    if (!giveUp.signal.aborted) throw error
+    // Only a wait that ended unanswered is a timeout. Once granted, `op`
+    // ran, and its own failure is the one to report.
+    if (ran || !giveUp.signal.aborted) throw error
     throw new TimeoutError(
       `the device-state feed of ${deviceId} stayed busy for ${DEVICE_STATE_LOCK_WAIT_MS} ms`,
     )

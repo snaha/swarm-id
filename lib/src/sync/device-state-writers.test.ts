@@ -117,7 +117,11 @@ describe("two contexts of one device publishing its device state", () => {
       )
       await vi.advanceTimersByTimeAsync(DEVICE_STATE_LOCK_WAIT_MS)
       await outcome
-      // Nothing was stamped for a write that never ran.
+      // Nothing was stamped for a write that never ran, and it does not run
+      // once the holder lets go.
+      expect(store.size()).toBe(0)
+      release()
+      await vi.runAllTimersAsync()
       expect(store.size()).toBe(0)
     } finally {
       vi.useRealTimers()
