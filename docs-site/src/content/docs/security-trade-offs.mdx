@@ -181,17 +181,17 @@ All five tighten the browser model. None of them changes where the keys live.
 ## Where else the keys could live
 
 The question behind most proposals is not "how do we harden the web page" but "should a web
-page hold the root at all". There are four places a root key can live.
+page hold the root at all". There are three places a root key can live and still do the work.
 
-|                         | Trusted web page (today)       | Browser extension              | Native app, mobile or desktop      | Hardware wallet            |
-| ----------------------- | ------------------------------ | ------------------------------ | ---------------------------------- | -------------------------- |
-| Install                 | None                           | Per browser                    | Per device                         | A device to buy            |
-| Code that sees the root | Served on every page load      | A reviewed, signed release     | A reviewed, signed release         | Firmware                   |
-| Root at rest            | Encrypted in web storage       | Encrypted in extension storage | OS keystore, secure hardware       | Never leaves the device    |
-| Phishing the unlock     | A look-alike site can ask      | Hard: no page to imitate       | Hard: no page to imitate           | Hard, if the user reads it |
-| Reach                   | Every browser, mobile included | Desktop browsers, mostly       | Wherever the app is published      | Wherever a wallet connects |
-| Gatekeeper              | The domain and its host        | Extension stores               | App stores                         | The vendor                 |
-| Signs every chunk       | Yes                            | Yes                            | Yes, if the upload runs in the app | No                         |
+|                         | Trusted web page (today)       | Browser extension              | Native app, mobile or desktop      |
+| ----------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
+| Install                 | None                           | Per browser                    | Per device                         |
+| Code that sees the root | Served on every page load      | A reviewed, signed release     | A reviewed, signed release         |
+| Root at rest            | Encrypted in web storage       | Encrypted in extension storage | OS keystore, secure hardware       |
+| Phishing the unlock     | A look-alike site can ask      | Hard: no page to imitate       | Hard: no page to imitate           |
+| Reach                   | Every browser, mobile included | Desktop browsers, mostly       | Wherever the app is published      |
+| Gatekeeper              | The domain and its host        | Extension stores               | App stores                         |
+| Signs every chunk       | Yes                            | Yes                            | Yes, if the upload runs in the app |
 
 ### A native app
 
@@ -229,11 +229,27 @@ It remains what the proposal said it was, a better keyholder that fails the no-i
 
 ### A hardware wallet
 
-A hardware wallet can guard a root and cannot run an account. It cannot sign a stamp per
-chunk, and a smart account cannot sign a single-owner chunk at all. Its place is the one
-proposed for succession: a cold key that can name a successor when the hot one is lost or
-stolen, while the operational keys stay in software
-([#1079](https://github.com/snaha/swarm-id/issues/1079)).
+A hardware wallet is not a fourth place for the root. An existing device, a Ledger or a
+Trezor, signs one Ethereum message at a time behind a button press. It does not export a
+key and has no operation for deriving secrets, and those limits decide what it can do here:
+
+- **It cannot be the root the account derives from.** Every app secret is an HMAC of the
+  master key, and the device offers no HMAC. The workaround, signing a fixed message and
+  using the signature as entropy, is the scheme rejected in
+  [#200](https://github.com/snaha/swarm-id/issues/200): a look-alike site can ask for the
+  same signature.
+- **It cannot sign uploads.** A stamp per chunk would be a button press per chunk.
+- **It can unlock the vault.** The Ethereum wallet access method takes a signature over a
+  fixed message, so a hardware wallet behind a wallet app fits it with no new protocol, as
+  long as the device returns the same signature every time. That protects the seed at rest
+  only: once unlocked, the seed is in the browser's memory as with any other access method.
+- **It can be a cold succession key.** A key that signs one rare message, "this account is
+  replaced by that one", is work a hardware wallet does well, and it is the role proposed in
+  [#1079](https://github.com/snaha/swarm-id/issues/1079). The device is the easy part. The
+  hard part is around it: where a rotation is published, how a reader checks for one before
+  trusting a feed's owner, and how each app's keys follow the new identity.
+
+So a hardware wallet adds to whichever keyholder is in use. It does not replace one.
 
 ## What the browser model cannot give
 
