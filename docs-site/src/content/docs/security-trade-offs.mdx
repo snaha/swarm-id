@@ -1,16 +1,91 @@
 ---
 title: Security Trade-offs
-description: How Swarm ID came to hold keys in a plain browser, what each step bought and cost, and where else the keys could live
+description: What Swarm ID gives up in key security to run in a plain browser, how it got there, and where else the keys could live
 ---
 
 Swarm ID runs in the browser the user already has, with nothing to install. That was the
-project's first requirement, and it sets a ceiling on how well a key can be protected. This
-page is the history of that choice and of the ones that followed, so that a question of the
-form "could the keys be safer?" has one place to start from. [Architecture](../architecture/)
-says what is protected today; this page says how it got there and what was given up on the
-way.
+project's first requirement, and it limits how well a key can be protected. This page says
+what was given up for it, in what order and why, so that the question "could the keys be
+safer?" has one place to start from. [Architecture](../architecture/) describes what is
+protected; this page describes the limits.
+
+## In short
+
+- **The account is a recovery phrase.** Whoever has the phrase has the account, for good.
+  Passkeys, wallets and passwords only unlock it on one device.
+- **A web page holds the keys.** The identity site unlocks the phrase and keeps the working
+  keys in the browser. That is what makes Swarm ID work everywhere with no install, and it
+  is also the ceiling on its security.
+- **Apps never get the account.** An app gets a secret made for it alone and the right to
+  spend the drives it was granted. It cannot reach the phrase, the master key, or another
+  app's secret.
+- **Every later step chose usability and recorded the cost.** Recovery, multi-device sync
+  and uploads on Safari each put more key material in the browser. The steps are listed
+  [below](#how-we-got-here).
+- **Two kinds of improvement are possible.** Hardening the web page, which is open work, and
+  moving the root key into something that is not a web page, which is a product decision.
+  See [Where else the keys could live](#where-else-the-keys-could-live).
+
+Three terms are used throughout. The **root** is the recovery phrase and the master key made
+from it. The **keyholder** is the software that holds the root. The **identity site** is the
+trusted domain, `swarm-id.snaha.net` or a self-hosted copy.
+
+## What it means for you
+
+### If you use Swarm ID
+
+- **Keep the recovery phrase offline, and enter it only on your identity site.** Check the
+  address bar first. A site that looks like Swarm ID and asks for the phrase gets the whole
+  account, and a stolen phrase cannot be revoked.
+- **Your passkey, wallet or password protects one device.** Losing it does not lose the
+  account, because the phrase restores it. Someone who gets past it on an unlocked device
+  gets the phrase.
+- **Sign out on a computer you share.** Signing out leaves every key on it encrypted.
+- **Disconnect apps you no longer use.** A connected app can spend the drives you granted it
+  until you revoke it or its session ends.
+- **A drive links what is stored on it.** Anyone can see that two uploads were paid for by
+  the same drive. Use separate drives for things that should not be connected.
+
+### If you build an app
+
+- **Your page never holds the account.** It holds what it asks for: the output of
+  `deriveAppSecret`, and feed and GSOC keys. Those are plain bytes in your page, so any
+  script you load can read them. Treat them like a session token, and keep third-party
+  scripts off pages that use them.
+- **The worst case for your users is bounded by your app.** A compromised app page loses
+  that app's data and can spend the drives the user granted it. It cannot reach other apps
+  or the account.
+- **`iframeOrigin` is a decision about trust.** The identity site you name is the one your
+  users type their recovery phrase into. Name one you would trust with it, or
+  [host your own](../self-hosting/) and accept that its security is then yours.
+- **Ask for the drives you need, not all of them.** The grant is the limit of what a
+  compromised session can spend. See [Drives & Permissions](../drives-and-permissions/).
+
+### If you decide where the product goes
+
+- **The no-install requirement and stronger custody pull against each other.** Every option
+  that protects the root better than a web page asks the user to install something.
+- **Hardening has a ceiling.** The open work [listed below](#late-2026-the-open-questions)
+  reduces what a bug or a compromised app can reach. None of it changes the fact that the
+  identity site's code sees the phrase at unlock.
+- **A second keyholder is additive.** A native app can hold the root for users who install
+  it, while the browser flow stays for everyone else. The account is the same either way,
+  because every key derives from the phrase.
 
 ## How we got here
+
+| When            | Decision                                         | Gained                                     | Cost                                                    |
+| --------------- | ------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------- |
+| Before the PoC  | Requirement: nothing to install                  | Anyone with a browser can use it           | An extension or app cannot be the keyholder             |
+| Nov 2025        | Trusted domain with an iframe                    | Works by visiting the app                  | One domain to trust; Safari storage limits              |
+| Nov 2025        | Keys derived from a passkey, nothing stored      | Root bound to hardware                     | A deleted passkey is a lost account                     |
+| Feb to Mar 2026 | Safari sessions read-only                        | A partitioned iframe holds nothing         | No uploads on iPhone or iPad                            |
+| Apr to Jun 2026 | One recovery phrase; access methods unlock it    | Recovery, portability, one account model   | Root no longer in hardware; the phrase can be phished   |
+| Jun 2026        | A stored `derivationKey`                         | Background sync and uploads, no prompts    | More keys reachable by script on the identity origin    |
+| Aug to Sep 2026 | Safari iframe receives the account view          | Uploads on Safari, sessions survive reload | An embedded frame holds signer keys                     |
+| Aug to Oct 2026 | App keys in the app page; wallet libraries added | Apps self-serve keys; wallets on mobile    | App scripts can read app keys; more code near the vault |
+
+The sections below give the reasoning for each row.
 
 ### Before the PoC: the research canvas
 
@@ -23,21 +98,21 @@ node's wallet. Its model had three layers:
 - **session keys**, short-lived and limited, that a persona hands to an app, so the main key
   is never exposed to it
 
-It also asked for recovery, by multisig or trusted contacts. Keep this model in mind: most of
-what is asked for today is a return to it.
+It also asked for recovery, by multisig or trusted contacts. Much of what is asked for today
+is a return to this model.
 
 ### The requirement: nothing to install
 
-The PoC requirements narrowed the canvas to "gateway usage with gated content" and added the
-line that decided the architecture:
+The PoC requirements narrowed the canvas to one use case, uploading and sharing gated
+content through a gateway, and added the line that decided the architecture:
 
 > The solution must rely entirely on the JavaScript-based client application – i.e. no
 > download/installation of other applications is needed (node, extension, etc).
 
-The user was assumed to have a current browser and perhaps an off-the-shelf wallet, nothing
-made for this project. The gateway was assumed untrusted. Session keys became a
-nice-to-have. One privacy limit was accepted in writing: the PoC did not have to prevent a
-postage batch from leaking who uploaded what.
+The user was assumed to have a current browser and perhaps an ordinary wallet, nothing made
+for this project. The gateway was assumed untrusted. Session keys became a nice-to-have.
+One privacy limit was accepted in writing: the PoC did not have to stop a postage batch from
+revealing which uploads belong together.
 
 ### November 2025: a trusted domain, not an extension
 
@@ -62,126 +137,122 @@ things that still matter:
 
 ### The first version: keys derived, nothing stored
 
-The first build stored no seed at all. A passkey's PRF output, produced inside the device's
-secure hardware, was turned into the master key on every sign-in. An Ethereum wallet account
-kept a "secret seed" that a wallet signature unlocked.
+The first build stored no seed at all. On every sign-in the passkey produced a secret inside
+the device's secure hardware (the WebAuthn PRF extension), and the master key was computed
+from it. An Ethereum wallet account kept a "secret seed" that a wallet signature unlocked.
 
-- **Bought:** a root bound to hardware, and nothing on disk worth stealing.
-- **Paid:** see the next section. Each of the three costs showed up within four months.
+- **Gained:** a root bound to hardware, and nothing on disk worth stealing.
+- **Cost:** three problems, all found within four months:
+  - **The wallet scheme was weak.** The secret seed was protected by the wallet's public
+    key, which anyone can read from an on-chain transaction
+    ([#85](https://github.com/snaha/swarm-id/issues/85)).
+  - **Deleting a passkey deleted the account.** Platforms let a user delete a passkey behind
+    one confirmation, and the master key went with it
+    ([#191](https://github.com/snaha/swarm-id/issues/191)).
+  - **A signature alone could not be the root.** Deriving the master key from a wallet
+    signature was considered and rejected: a look-alike site can ask a wallet to sign the
+    same message, and that mistake could never be undone
+    ([#200](https://github.com/snaha/swarm-id/issues/200)).
 
-### December 2025 to March 2026: what that cost
+Two rules were stated in those threads and still hold:
 
-- **The wallet scheme was weak.** The secret seed was protected by the wallet's public key,
-  which anyone can read off an on-chain transaction. The interim answer was a warning to use
-  a wallet that had never transacted
-  ([#85](https://github.com/snaha/swarm-id/issues/85)).
-- **Deleting a passkey deleted the account.** Platforms let a user delete a passkey behind
-  one confirmation, and the master key went with it
-  ([#191](https://github.com/snaha/swarm-id/issues/191)).
-- **A signature alone could not be the root.** Deriving the master key from a wallet
-  signature was considered and rejected: a look-alike site can ask a wallet to sign the same
-  message, and that mistake could never be undone
-  ([#200](https://github.com/snaha/swarm-id/issues/200)).
+- The master key is never stored unencrypted, and it stays in memory only for the operation
+  that needs it.
+- A wallet signature is never the only secret an account depends on.
 
-Two rules were stated in those threads and still hold. The master key is never stored
-unencrypted and stays in memory only for the operation that needs it. A wallet signature is
-never the only source of entropy.
+### February to March 2026: read-only on Safari
 
-### February to March 2026: Safari, safe and unusable
-
-Safari partitions an iframe's storage, so the proxy iframe could not see what the connect
-popup had written. The first workaround handed the iframe only the app's secret and switched
-off everything that changes state, uploads included
+Safari gives an embedded iframe a storage area of its own, so the proxy iframe could not see
+what the connect popup had written. The first workaround handed the iframe only the app's
+secret and switched off everything that changes state, uploads included
 ([#277](https://github.com/snaha/swarm-id/issues/277)).
 
-- **Bought:** a partitioned iframe that held no credentials worth taking.
-- **Paid:** a read-only Swarm ID on every iPhone and iPad.
+- **Gained:** an iframe that held no credentials worth taking.
+- **Cost:** a read-only Swarm ID on every iPhone and iPad.
 
 ### April to June 2026: one recovery phrase
 
-Every account became a BIP-39 seed. A passkey, a wallet or a password encrypts that seed on
-one device, and none of them is the account
+Every account became a BIP-39 recovery phrase. A passkey, a wallet or a password encrypts it
+on one device, and none of them is the account
 ([#308](https://github.com/snaha/swarm-id/issues/308),
 [#377](https://github.com/snaha/swarm-id/pull/377)).
 
-- **Bought:** recovery when a passkey is lost, the same account on every device and every
+- **Gained:** recovery when a passkey is lost, the same account on every device and every
   identity site, and one account model in place of three.
-- **Paid:** the root is no longer bound to hardware. A compromised access method or device
-  yields the seed itself, not one session. The phrase can be typed into a look-alike site,
-  and a stolen seed cannot be revoked.
+- **Cost:** the root is no longer bound to hardware. A compromised access method or device
+  yields the phrase itself, not one session. The phrase can be typed into a look-alike site,
+  and a stolen phrase cannot be revoked.
 
-This is the step that moved furthest from the canvas, and it was taken for usability: an
-account a user can lose by tidying their passkeys is not one they can rely on.
+This is the step that moved furthest from the canvas. It was taken for usability: an account
+that a user can lose by tidying their passkeys is not one they can rely on.
 
 ### June 2026: multi-device, and a key that needs no unlock
 
-Accounts began to sync through Swarm feeds, and several devices began to share a postage
-batch. For that to run in the background, a `derivationKey` is derived from the master key
-once and stored on the account in the clear while the account is signed in. Signing out
-replaces it with an encrypted snapshot.
+Accounts began to sync through Swarm, and several devices began to share one drive. For that
+to run in the background, a `derivationKey` is computed from the master key once and stored
+on the account, unencrypted while the account is signed in. Signing out replaces it with an
+encrypted copy.
 
-- **Bought:** uploads, account sync and later the [account bus](../account-bus/), with no
+- **Gained:** uploads, account sync and later the [account bus](../account-bus/), with no
   prompt.
-- **Paid:** the sharing key, the postage signer, the backup signer and the bus keys all
-  derive from it, so script running on the identity origin, the proxy iframe included, can
-  reach all four. Per-app secrets and the master key stay out of reach.
+- **Cost:** four keys derive from it: the sharing key, the postage signer, the backup signer
+  and the bus key. Script running on the identity site, the proxy iframe included, can reach
+  all four. Per-app secrets and the master key stay out of reach.
 
-Every drive bought through the identity site is owned by the one derived postage signer, so
-that any device can stamp with any drive from the phrase alone. The cost is that a context
-holding the signer for one drive can spend the others.
+Every drive bought through the identity site is owned by the one postage signer, so that any
+device can use any drive from the phrase alone. The cost is that code holding the signer for
+one drive can spend the others.
 
 ### August to September 2026: Safari gets to write
 
-The connect popup began handing a partitioned iframe the account view as well as the app's
-secret, and the iframe began keeping the session across reloads
+The connect popup began handing the Safari iframe the account's drives and signer keys as
+well as the app's secret, and the iframe began keeping the session across reloads
 ([#578](https://github.com/snaha/swarm-id/issues/578),
 [#635](https://github.com/snaha/swarm-id/issues/635)).
 
-- **Bought:** uploads on Safari and iOS, and a reload that is not a logout.
-- **Paid:** a frame embedded by an arbitrary app page now holds signer keys. The handover
-  was then narrowed to the drives the app was granted, but `derivationKey` stays, because
-  the frame cannot write without it. A restored session starts working before it has
-  checked the account's state on Swarm, so a revoke made while the tab was closed lands a
-  moment after the app loads, not before.
+- **Gained:** uploads on Safari and iOS, and a reload that is not a logout.
+- **Cost:** a frame embedded by any app page now holds signer keys. The handover was then
+  narrowed to the drives the app was granted, but `derivationKey` stays, because the frame
+  cannot write without it. A restored session also starts working before it has checked the
+  account's state on Swarm, so a revoke made while the tab was closed takes effect a moment
+  after the app loads, not before.
 
 ### August to October 2026: what apps hold
 
 - **Apps got a secret of their own to derive from.** `deriveAppSecret` and the feed and GSOC
   keys are returned to the app page as plain bytes
-  ([#520](https://github.com/snaha/swarm-id/issues/520)). That keeps the proposal's split:
-  low-stakes keys may be shared with the app, high-stakes ones, the postage signer and the
+  ([#520](https://github.com/snaha/swarm-id/issues/520)). This keeps the proposal's split.
+  Low-stakes keys may be shared with the app. High-stakes keys, the postage signer and the
   sharing key, are only ever used on its behalf. The cost is that any script in the app's
   page can read what the app was given.
-- **Wallet libraries moved onto the key-holding origin.** WalletConnect and Coinbase Wallet
-  made a wallet usable on browsers with no extension, at the price of a large dependency
-  tree running beside the vault
+- **Wallet libraries were added to the identity site.** WalletConnect and Coinbase Wallet
+  made a wallet usable on browsers with no extension. The cost is a large set of third-party
+  code running on the origin that holds the vault
   ([#734](https://github.com/snaha/swarm-id/issues/734)).
-- **Self-hosting became a supported deployment**, which moves the trust from one host to the
-  app's own, and raised the next question: the app, not the user, picks the identity site
-  the user types their phrase into
+- **Self-hosting became a supported deployment.** It moves the trust from one host to the
+  app's own. It also raised the next question: the app, not the user, picks the identity
+  site the user types their phrase into
   ([#849](https://github.com/snaha/swarm-id/issues/849)).
 
-### Late 2026: the questions being asked now
+### Late 2026: the open questions
 
-The open security work is the bill for the steps above, itemised:
+The open security work answers the costs above, one by one:
 
-- a `derivationKey` that the proxy iframe does not need to hold, and one signer per drive
-  ([#917](https://github.com/snaha/swarm-id/issues/917))
-- secrets handed to apps wrapped, with the raw bytes behind a permission
-  ([#889](https://github.com/snaha/swarm-id/issues/889))
-- recovery phrase entry that resists look-alike sites
-  ([#1087](https://github.com/snaha/swarm-id/issues/1087))
-- succession for a lost or stolen seed
-  ([#1079](https://github.com/snaha/swarm-id/issues/1079))
-- an identity site the user chooses
-  ([#849](https://github.com/snaha/swarm-id/issues/849))
+| Open work                                                          | Answers                                      | Issue                                                  |
+| ------------------------------------------------------------------ | -------------------------------------------- | ------------------------------------------------------ |
+| Keep `derivationKey` out of the proxy iframe; one signer per drive | Keys reachable from an embedded frame        | [#917](https://github.com/snaha/swarm-id/issues/917)   |
+| Hand apps wrapped secrets, with the raw bytes behind a permission  | App scripts reading app keys                 | [#889](https://github.com/snaha/swarm-id/issues/889)   |
+| Recovery phrase entry that resists look-alike sites                | Phishing the phrase                          | [#1087](https://github.com/snaha/swarm-id/issues/1087) |
+| Succession for a lost or stolen phrase                             | A phrase that cannot be revoked              | [#1079](https://github.com/snaha/swarm-id/issues/1079) |
+| An identity site the user chooses                                  | Typing the phrase into a site the app picked | [#849](https://github.com/snaha/swarm-id/issues/849)   |
 
 All five tighten the browser model. None of them changes where the keys live.
 
 ## Where else the keys could live
 
 The question behind most proposals is not "how do we harden the web page" but "should a web
-page hold the root at all". There are three places a root key can live and still do the work.
+page hold the root at all". There are three places a root key can live and still do the
+work.
 
 |                         | Trusted web page (today)       | Browser extension              | Native app, mobile or desktop      |
 | ----------------------- | ------------------------------ | ------------------------------ | ---------------------------------- |
@@ -193,12 +264,17 @@ page hold the root at all". There are three places a root key can live and still
 | Gatekeeper              | The domain and its host        | Extension stores               | App stores                         |
 | Signs every chunk       | Yes                            | Yes                            | Yes, if the upload runs in the app |
 
+Neither alternative has been designed or decided. What follows is what each would take.
+
 ### A native app
 
-A mobile or desktop app is the strongest keyholder that can still do the work. The seed sits
-in the operating system's keystore behind secure hardware, the code that touches it is a
-signed release instead of whatever a server sends that day, and there is no web page for an
-attacker to imitate. What it costs is the reason it was not built first:
+A mobile or desktop app is the strongest keyholder that can still do the work:
+
+- the phrase sits in the operating system's keystore, behind secure hardware
+- the code that touches it is a signed release, not whatever a server sends that day
+- there is no web page for an attacker to imitate
+
+What it costs is the reason it was not built first:
 
 - **Install, per device, through a store.** This is the friction the founding requirement
   ruled out, and the gatekeeper the proposal named for extensions.
@@ -211,11 +287,11 @@ attacker to imitate. What it costs is the reason it was not built first:
   browser for the session. The second is the canvas's session key: the root stays in the
   app, and the browser holds something limited and replaceable.
 
-That last point is what makes a native app a natural second keyholder and not a
-replacement. The browser flow keeps working for a user with nothing installed. A user who
-installs the app gets a root that never enters a web page, and the web flow then holds only
-what the app delegates to it: an app's secret, and the signers for the drives that app was
-granted. Those are the same pieces a partitioned iframe is handed today.
+That last point is why a native app would be a second keyholder and not a replacement. The
+browser flow keeps working for a user with nothing installed. A user who installs the app
+gets a root that never enters a web page. The web flow then holds only what the app hands
+it: one app's secret, and the signers for the drives that app was granted. Those are the
+same pieces the Safari iframe is handed today.
 
 Nothing in the account ties it to one keyholder. Every key derives from the recovery phrase,
 so an app that implements [Key Derivation](../key-derivation/#porting) holds the same
@@ -223,26 +299,26 @@ account, with the same apps and drives, as the identity site does.
 
 ### A browser extension
 
-The extension is the native app's trade on desktop, with less reach: stronger custody and
+An extension makes the same trade as a native app, with less reach: stronger custody and
 phishing resistance, an install per browser, a store's rules, and little presence on mobile.
 It remains what the proposal said it was, a better keyholder that fails the no-install test.
 
 ### A hardware wallet
 
 A hardware wallet is not a fourth place for the root. An existing device, a Ledger or a
-Trezor, signs one Ethereum message at a time behind a button press. It does not export a
-key and has no operation for deriving secrets, and those limits decide what it can do here:
+Trezor, signs one Ethereum message at a time behind a button press. It does not export a key
+and cannot derive other secrets from one, and those limits decide what it can do here:
 
-- **It cannot be the root the account derives from.** Every app secret is an HMAC of the
-  master key, and the device offers no HMAC. The workaround, signing a fixed message and
-  using the signature as entropy, is the scheme rejected in
+- **It cannot be the root the account derives from.** Every app secret is computed from the
+  master key with an operation (HMAC) the device does not offer. The workaround, signing a
+  fixed message and using the signature as the secret, is the scheme rejected in
   [#200](https://github.com/snaha/swarm-id/issues/200): a look-alike site can ask for the
   same signature.
 - **It cannot sign uploads.** A stamp per chunk would be a button press per chunk.
 - **It can unlock the vault.** The Ethereum wallet access method takes a signature over a
   fixed message, so a hardware wallet behind a wallet app fits it with no new protocol, as
-  long as the device returns the same signature every time. That protects the seed at rest
-  only: once unlocked, the seed is in the browser's memory as with any other access method.
+  long as the device returns the same signature every time. That protects the phrase at rest
+  only: once unlocked, it is in the browser's memory as with any other access method.
 - **It can be a cold succession key.** A key that signs one rare message, "this account is
   replaced by that one", is work a hardware wallet does well, and it is the role proposed in
   [#1079](https://github.com/snaha/swarm-id/issues/1079). The device is the easy part. The
@@ -255,27 +331,28 @@ So a hardware wallet adds to whichever keyholder is in use. It does not replace 
 
 While the root is held by a web page, no hardening changes these:
 
-- **The trusted domain's code sees the seed at unlock.** The browser runs whatever that
+- **The identity site's code sees the phrase at unlock.** The browser runs whatever that
   origin serves on that load. Nothing pins it to a reviewed version, so the host, and every
   dependency in the build, is trusted with the account.
   [Self-hosting](../self-hosting/) moves that trust; it does not remove it.
-- **Operational keys are hot**, in JavaScript memory, for as long as an upload runs.
-- **The trusted domain is a single point.** If it is down or blocked, no app that names it
+- **Working keys are in memory.** The keys that sign uploads sit in JavaScript memory for as
+  long as an upload runs.
+- **The identity site is a single point.** If it is down or blocked, no app that names it
   can connect.
-- **On Safari the proxy iframe shares a process with the app page.** WebKit does not give
-  cross-site frames a process of their own, so the origin boundary there is enforced by the
-  engine alone.
+- **On Safari the proxy iframe shares a process with the app page.** Chrome and Firefox on
+  desktop put a cross-site frame in a process of its own; WebKit does not, so on Safari the
+  separation between the two is enforced by the browser engine alone.
 
 ## Privacy
 
 - **Apps cannot be linked to each other or to the account by their keys.** An app's secret
-  is an HMAC of the master key and the app's origin, so it says nothing about any other.
-- **A postage batch is a link.** Every chunk carries the id of the batch that paid for it,
+  is computed from the master key and the app's origin, so it says nothing about any other.
+- **A drive is a link.** Every chunk carries the id of the postage batch that paid for it,
   and an app sees the ids of its drives. Two apps on one drive, or two accounts sharing a
   batch, can be correlated by anyone reading the chunks. This is the limit accepted in the
   PoC requirements ([#746](https://github.com/snaha/swarm-id/issues/746)).
 - **The signaling server learns that an account is online, not which.** It sees a room name
-  that cannot be linked to the account id, connection timing, and ciphertext.
+  that cannot be linked to the account id, connection timing, and encrypted messages.
 - **A gateway sees what passes through it.** That is what is uploaded, when, and from which
   address. Content that must stay private has to be uploaded encrypted.
 
