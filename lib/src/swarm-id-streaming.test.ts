@@ -654,6 +654,7 @@ describe("streaming across the bridge", () => {
             return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
           },
           opts?.signal,
+          opts?.onWait,
         ),
     }
     drive.attach(
