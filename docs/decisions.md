@@ -7,6 +7,24 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 A restored session ends only on an end newer than its connection
+
+**Context.** A reloaded partitioned session checks the account's published state on Swarm
+(#635, #667) and ended itself when the app's entry was missing or carried any `revokedAt`.
+The published state can lag: a connect is written locally first, and with an expired drive
+it is never published, so every reload signed the user out (#1148).
+
+**Decision.** A missing entry says nothing and the session stays. A removal ends the session
+only when its `revokedAt` is newer than the session's own connection, the comparison a
+`disconnectedAt` already had.
+
+**Why.** Entries are tombstoned, never deleted, so a missing one can only mean the published
+state never saw this connection. A reconnect clears the tombstone, so a removal older than
+the connection was answered by it. The cost is a removal made on a device whose state this
+session could not read: it ends the session at the next live overlap on the bus rather than
+at the reload. Requiring every roster device to be read before trusting a missing entry was
+left out, since it would sign users out whenever one device's feed is slow.
+
 ## 2026-12-07 An app is told that the person runs their own Bee node, not where
 
 **Context.** `checkAuthStatus()` returned `beeApiUrl`, the Bee node from the person's Network
