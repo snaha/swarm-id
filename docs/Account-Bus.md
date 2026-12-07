@@ -489,6 +489,10 @@ Not yet written:
 
 ## Known gaps
 
+The gaps that concern the bus itself are the subject of
+[#1035](https://github.com/snaha/swarm-id/pull/1035), which holds a partition over the bus
+instead of in a lock on Swarm.
+
 - **A mixed-version window means two holders of one lane.** The lock, intent and occupancy
   addresses derive from the batch since [#589](https://github.com/snaha/swarm-id/issues/589), so an
   old bundle and a new one compute different addresses for the same `(batch, partition)` and each
@@ -499,13 +503,16 @@ Not yet written:
   message.
 - A revocation made while a dApp partition is **closed** is not pushed to it: the room has no
   mailbox. Since #635 the popup re-handshake is no longer what catches it either — a restored
-  session reads the account's published state once instead, and ends itself on a tombstone.
-  Two holes remain, both fail-open by choice (failing closed would make every offline load a
-  logout): a session restored while the gateway is **unreachable** stays up, and an account
-  that has **never published** — no drive, so no feed to read — has nothing to check against.
-  Either way the revoke waits for the next live overlap on the bus.
-- That check asks only whether the connection ENDED — a missing entry, a `revokedAt` (Remove), or
-  a `disconnectedAt` newer than the connection the session came from (Disconnect). A **rotated
+  session reads the account's published state once instead, and ends itself on an end newer
+  than its own connection. Three holes remain, all fail-open by choice (failing closed would
+  make every offline load a logout): a session restored while the gateway is **unreachable**
+  stays up; an account that has **never published** — no drive, so no feed to read — has
+  nothing to check against; and a published state with **no entry for the app** says nothing,
+  which also covers a removal held only by a device whose feed could not be read
+  ([#1148](https://github.com/snaha/swarm-id/issues/1148)). Either way the revoke waits for the
+  next live overlap on the bus.
+- That check asks only whether the connection ENDED — a `revokedAt` (Remove) or a
+  `disconnectedAt` (Disconnect) newer than the connection the session came from. A **rotated
   signer key or moved default stamp** made while the tab was closed is not adopted on restore;
   the session comes up on the handed-over view and corrects at the next live overlap. Changes
   that arrive while it IS live are folded and re-persisted, so they survive a reload.
