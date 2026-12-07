@@ -730,8 +730,33 @@
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="typescript"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">const </span><span style="--0:#82AAFF;--1:#3B61B0">scratch</span><span style="--0:#C792EA;--1:#8844AE"> = </span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">await </span><span style="--0:#D6DEEB;--1:#403F53">client</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">getDrives</span><span style="--0:#D6DEEB;--1:#403F53">())</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">find</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#D9F5DD;--1:#111111">(</span><span style="--0:#D7DBE0;--1:#403F53">drive</span><span style="--0:#D9F5DD;--1:#111111">)</span><span style="--0:#C792EA;--1:#8844AE"> =&gt; </span><span style="--0:#D6DEEB;--1:#403F53">drive</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#7FDBCA;--1:#096E72">kind</span><span style="--0:#C792EA;--1:#8844AE"> === </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">scratch</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">await</span><span style="--0:#D6DEEB;--1:#403F53"> client</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">uploadData</span><span style="--0:#D6DEEB;--1:#403F53">(frame, { batchID: scratch</span><span style="--0:#C792EA;--1:#8844AE">?.</span><span style="--0:#7FDBCA;--1:#096E72">batchID</span><span style="--0:#D6DEEB;--1:#403F53"> })</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="const scratch = (await client.getDrives()).find((drive) => drive.kind === &#x27;scratch&#x27;)await client.uploadData(frame, { batchID: scratch?.batchID })"><div></div></button></div></figure></div>
 <div class="sl-heading-wrapper level-h3"><h3 id="getdrivecapacityoptions"><code dir="auto">getDriveCapacity(options?)</code></h3><a class="sl-anchor-link" href="#getdrivecapacityoptions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “getDriveCapacity(options?)”</span></a></div>
 <p>How much a drive holds and has left for this device: the primary, or the one <code dir="auto">options.batchID</code> names.</p>
-<p>A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at <code dir="auto">DEFAULT_FIT_CONFIDENCE</code> (0.999): <code dir="auto">leftBytes</code> is a save that fits 999 times in 1000, and <code dir="auto">sizeBytes</code> is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save’s own manifest and feed update, are already taken off. They assume encrypted saves; plain ones fit under 1% more.</p>
+<p>A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at <code dir="auto">DEFAULT_FIT_CONFIDENCE</code> (0.999): <code dir="auto">leftBytes</code> is a save that fits 999 times in 1000, and <code dir="auto">sizeBytes</code> is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save’s own manifest and feed update, are already taken off. They assume encrypted saves without erasure coding. Pass <code dir="auto">options.redundancyLevel</code> to count the parity chunks and replicas a save at that level adds (see <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>); every figure, <code dir="auto">usedBytes</code> included, is then in bytes saved at that level, so a drive holds less: about 85% as much at level <code dir="auto">1</code> and 18% at level <code dir="auto">4</code>. Plain saves fit a little more than encrypted ones: under 1% more without erasure coding, about 8% more at level <code dir="auto">1</code>, and two thirds more at level <code dir="auto">4</code>, since an encrypted chunk carries more parity.</p>
 <p>A drive is split into partitions, so two devices can write to it at once, and one save goes into the one partition this device writes to: the one it holds, or else the one it would claim first. The figures are that partition’s; <code dir="auto">partitions</code> breaks the whole drive down.</p>
+<p><strong>Parameters:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">options.batchID</code></td>
+<td><code dir="auto">string</code></td>
+<td>No</td>
+<td>The drive, from <a href="#getdrives"><code dir="auto">getDrives()</code></a>; defaults to the primary</td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>The saves’ erasure-coding level (defaults to <code dir="auto">0</code>); every figure is then in bytes saved at that level</td>
+</tr>
+</tbody>
+</table>
 <table>
 <thead>
 <tr>
@@ -754,7 +779,7 @@
 <tr>
 <td><code dir="auto">usedBytes</code></td>
 <td><code dir="auto">number</code></td>
-<td>What has been written to it, as raw slots: a save’s added chunks count here too, so <code dir="auto">leftBytes</code> reaches <code dir="auto">0</code> a little (under 2%) before <code dir="auto">usedBytes</code> reaches <code dir="auto">sizeBytes</code></td>
+<td>What has been written to it, in the same bytes as <code dir="auto">sizeBytes</code>: the slots written, each counted at what a save at this level puts in a slot</td>
 </tr>
 <tr>
 <td><code dir="auto">leftBytes</code></td>
@@ -803,6 +828,12 @@
 <td><code dir="auto">boolean</code></td>
 <td>No</td>
 <td>Whether the save is encrypted, as uploads are by default</td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>The save’s erasure-coding level (defaults to <code dir="auto">0</code>), whose parity takes space too</td>
 </tr>
 </tbody>
 </table>
@@ -935,6 +966,12 @@
 <td><code dir="auto">boolean</code></td>
 <td>No</td>
 <td>Whether to encrypt the data (defaults to <code dir="auto">false</code>). The 128-hex reference then contains the decryption key: a capability, not an address — see <a href="../getting-started/#upload-and-download-bytes">Quick Start</a></td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>Erasure coding: <code dir="auto">0</code> none (default), <code dir="auto">1</code> medium, <code dir="auto">2</code> strong, <code dir="auto">3</code> insane, <code dir="auto">4</code> paranoid, Bee’s <a href="https://docs.ethswarm.org/docs/concepts/DISC/erasure-coding#levels-of-protection">levels of protection</a>. Each level adds Reed-Solomon parity chunks to every batch of the content’s chunks, and 2, 4, 8 or 16 replicas of its root, so the content reads back with some chunks gone. The parity takes drive space: pass the same level to <a href="#getdrivecapacityoptions"><code dir="auto">getDriveCapacity()</code></a> and <a href="#fitprobabilitybytes-options"><code dir="auto">fitProbability()</code></a></td>
 </tr>
 <tr>
 <td><code dir="auto">options.tag</code></td>
@@ -1211,6 +1248,12 @@
 <td>Encrypt the manifest too, so the reference carries the key (defaults to <code dir="auto">true</code>)</td>
 </tr>
 <tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>Erasure-coding level of the file content, as in <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>. Each manifest node gets the level’s replicas too</td>
+</tr>
+<tr>
 <td><code dir="auto">options.useWebSocket</code></td>
 <td><code dir="auto">boolean</code></td>
 <td>No</td>
@@ -1433,6 +1476,12 @@
 <td><code dir="auto">boolean</code></td>
 <td>No</td>
 <td>Encrypt the manifest too, so the root reference carries the key (defaults to <code dir="auto">true</code>). <code dir="auto">false</code> gives a 32-byte root reference whose manifest anyone can read, while the content stays encrypted</td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>Erasure-coding level of each file’s content, as in <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>. Each manifest node gets the level’s replicas too</td>
 </tr>
 <tr>
 <td><code dir="auto">options.indexDocument</code></td>
@@ -2977,6 +3026,12 @@
 <td><code dir="auto">"app" | "identity"</code></td>
 <td>No</td>
 <td>Key that publishes: this origin’s app key (default) or the account-wide sharing key</td>
+</tr>
+<tr>
+<td><code dir="auto">options.redundancyLevel</code></td>
+<td><code dir="auto">0 | 1 | 2 | 3 | 4</code></td>
+<td>No</td>
+<td>Erasure-coding level of the content, as in <a href="#uploaddatadata-options-requestoptions"><code dir="auto">uploadData</code></a>. The ACT’s manifest and history get no replicas</td>
 </tr>
 <tr>
 <td><code dir="auto">requestOptions</code></td>
