@@ -382,8 +382,9 @@ async function onConnectionChange(info: ConnectionInfo) {
  * Drop the live client and invalidate any `initialize()` run still in flight.
  *
  * That run's tail (`checkAuthStatus`) is a gateway round-trip long, so it is
- * routinely still going when the user presses Connect. Bumping the generation makes it stop at its next checkpoint instead
- * of dereferencing the client this just cleared.
+ * routinely still going when the user presses Connect. Bumping the generation
+ * makes it stop at its next checkpoint instead of dereferencing the client
+ * this just cleared.
  */
 function teardownClient() {
   connectionGeneration++

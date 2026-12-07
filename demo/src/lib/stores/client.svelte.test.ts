@@ -1,20 +1,18 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Regression: pressing Connect while `initialize()` was still running wedged
- * the demo until a page reload.
+ * Pressing Connect while `initialize()` is still running must not wedge the
+ * demo.
  *
- * `initialize()` guarded re-entry with `if (client || initializing) return`,
- * and `connect()` destroyed the client before re-initializing it for a changed
- * subsidised-gateway choice. A Connect that landed while the first run was
- * still in its tail — `checkAuthStatus`, a gateway round-trip — hit that
- * guard and
- * silently bailed, and the run it had just pulled the client out from under
- * died on `Cannot read properties of undefined (reading 'checkAuthStatus')`.
- * What was left had no client, no iframe button, and a Connect button that did
- * nothing.
+ * `connect()` replaces the client when the subsidised-gateway choice changed,
+ * and the run in flight is routinely still in its tail — `checkAuthStatus`, a
+ * gateway round-trip — when the user presses it. The connect has to wait for
+ * that run instead of bailing on the re-entry guard, and a run whose client
+ * was torn down has to stop at its next checkpoint instead of carrying on
+ * with state that is gone. Otherwise the store is left with no client, no
+ * iframe button, and a Connect button that does nothing.
  *
- * The tests drive the same race deterministically by parking the tail on
+ * The tests drive the race deterministically by parking the tail on
  * `checkAuthStatus` — where a real gateway round-trip parks it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,6 +111,10 @@ function errorLogs() {
   return logsOfType('error')
 }
 
+function authStatusLogs() {
+  return logStore.entries.filter((entry) => entry.message.startsWith('Auth status:'))
+}
+
 /**
  * Start a run and hand back its promise once it is parked in the tail, where
  * the gateway round-trip happens. Wrapped so awaiting the helper does not
@@ -153,9 +155,10 @@ describe('clientStore', () => {
     await connecting
 
     // The connect waited for the run in flight to finish its tail instead of
-    // pulling the client out from under it...
+    // pulling the client out from under it: a run stopped at its checkpoint
+    // never logs its auth status, so two lines mean both runs finished...
     expect(errorLogs()).toEqual([])
-    expect(instances[0].checkAuthStatus).toHaveBeenCalledTimes(1)
+    expect(authStatusLogs()).toHaveLength(2)
 
     // ...and only then replaced the client, so the connect has one to run on.
     expect(instances).toHaveLength(2)
