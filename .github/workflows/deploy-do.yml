@@ -38,6 +38,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # GITHUB_TOKEN may move a branch onto commits that change workflow
+      # files when those commits are already in the repo (tested on #1142).
       - name: Point production at this commit
         run: git push --force origin HEAD:refs/heads/production
 

@@ -15,8 +15,9 @@ name: Release & Publish
 #   3. Manual workflow_dispatch → release-please and the suites are skipped,
 #      and the package is built and published without them (the override for a
 #      release whose suite runs were judged and found wanting for reasons that
-#      are not the release's). The audit still runs, and the publish still
-#      waits on the npm-publish environment.
+#      are not the release's). The audit still runs, the publish still
+#      waits on the npm-publish environment, and the sites deploy after it as
+#      in 2.
 #
 # Only the publish job holds the OIDC token npm trusts, so it runs no
 # dependency code: the build job installs, builds and packs, and publish

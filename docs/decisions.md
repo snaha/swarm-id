@@ -26,6 +26,15 @@ not trigger other workflows, so the deploys are called from the release run rath
 listening for the release. Without `production`, anything merged while a release waits on its
 suites and approval would deploy with it.
 
+**Consequences.** Release-please releases only `lib/`, so a change to the identity UI, the demo,
+the docs or the signaling server goes live with the next lib release, which can be weeks away.
+Dispatching a deploy from `main` would ship every unreleased lib change with it, so a fix that
+cannot wait goes on a branch cut from the last release tag, and the deploy is dispatched from that
+branch. A dispatch from any branch moves `production` to that branch's commit. PR previews that
+do not touch `signaling/` use production's signaling server, which now runs the last release, so
+an unreleased bus change on `main` breaks the previews of later PRs until it ships. A demo
+preview always gets its own UI preview, because production's UI is the last release too.
+
 ## 2026-12-07 Bee dev mode is gone from the docs and the demo
 
 **Context.** Bee removed dev mode in 2.8.1

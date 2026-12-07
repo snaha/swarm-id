@@ -23,12 +23,6 @@ on:
 permissions:
   contents: write
 
-# Serialise all gh-pages pushes (shared with deploy-preview.yml) so
-# concurrent main pushes and PR preview deploys never race each other.
-concurrency:
-  group: gh-pages
-  cancel-in-progress: false
-
 jobs:
   # Known advisories in the lockfile stop the deploy (`audit.yml`).
   audit:
@@ -201,6 +195,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: [audit, build-id, build-demo, build-docs]
+    # Serialise gh-pages pushes with deploy-preview.yml's deploy job. A group
+    # keeps one pending run by default and a newer one replaces it, so a PR
+    # preview could cancel a waiting release deploy, and no later push to main
+    # would redeploy; `queue: max` keeps every waiting run instead.
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+      queue: max
     steps:
       - name: Create build directory structure
         run: mkdir -p build-root

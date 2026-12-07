@@ -164,7 +164,10 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 Production deploys only on a release: merging the release-please PR publishes the package to
 npm, and `release.yml` then calls both deploy workflows. A push to `main` deploys nothing, so a
 breaking change waits on `main` until its release ships the package and the sites together. A
-manual dispatch of either deploy workflow deploys the commit it runs on.
+manual dispatch of either deploy workflow deploys the commit it runs on. Changes outside `lib/`
+go live with the next lib release; a fix that cannot wait goes on a branch cut from the last
+release tag, and both deploys are dispatched from that branch. Dispatching from `main` ships
+every unreleased change.
 
 GitHub Pages (`gh-pages` branch, CNAME `swarm.snaha.net`) hosts the latest release's build of
 every app at root paths, plus per-PR previews under `…/pr-N/` (`deploy-main-pages.yml` /
