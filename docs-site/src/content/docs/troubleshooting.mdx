@@ -48,6 +48,10 @@ const { beeMode } = await client.getNodeInfo()
 await client.uploadData(data, { deferred: beeMode === 'dev' })
 ```
 
+SOC, GSOC and sequential feed writes take the same `deferred` option. An epoch feed writer's
+`uploadOptions.deferred` covers only the payload: the feed update itself is always direct, so
+it times out against a dev-mode node.
+
 See [Using Your Own Bee Node](../own-bee-node/#a-node-in-dev-mode).
 
 ### `No partition available — all slots are held by other devices.` on a single device
