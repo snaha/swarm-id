@@ -161,8 +161,17 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 
 ## Deployment
 
-GitHub Pages (`gh-pages` branch, CNAME `swarm.snaha.net`) hosts the latest `main` build of every
-app at root paths, plus per-PR previews under `…/pr-N/` (`deploy-main-pages.yml` /
+Production deploys only on a release: merging the release-please PR publishes the package to
+npm, and `release.yml` then calls both deploy workflows. A push to `main` deploys nothing, so a
+breaking change waits on `main` until its release ships the package and the sites together. A
+manual dispatch of either deploy workflow deploys the commit it runs on. release-please has two
+packages: `lib` (`@snaha/swarm-id`, published to npm, changelog in `lib/CHANGELOG.md`) and the
+repository root (component `sites`, tags `sites-vX.Y.Z`, changelog in `CHANGELOG.md`), so a
+`fix:` or `feat:` anywhere opens a release PR, and only one touching `lib/` releases the
+library.
+
+GitHub Pages (`gh-pages` branch, CNAME `swarm.snaha.net`) hosts the latest release's build of
+every app at root paths, plus per-PR previews under `…/pr-N/` (`deploy-main-pages.yml` /
 `deploy-preview.yml`):
 
 | Path                    | App                     |
@@ -177,7 +186,8 @@ built against a free Render instance (`render.yaml`, its address in the reposito
 `PREVIEW_BUS_SIGNALING_URL`) that `deploy-preview.yml` deploys the PR's head commit to. That
 instance sleeps when idle and takes about a minute to wake.
 
-DigitalOcean (`deploy-do.yml`, push to main) keeps the canonical domains:
+DigitalOcean (`deploy-do.yml`) keeps the canonical domains. Its apps build the `production`
+branch, which the deploy moves to the release's commit first:
 
 - **Identity UI (`ui/`)**: https://swarm-id.snaha.net
 - **Demo**: https://swarm-demo.snaha.net, run against swarm-id.snaha.net

@@ -1,12 +1,17 @@
 name: Deploy to Digital Ocean
 
-# Deploys the canonical DigitalOcean domains on every push to main:
-#   swarm-id.snaha.net    new identity UI (ui/)
+# Deploys the canonical DigitalOcean domains for a release: release.yml calls
+# it once the package is on npm, so the sites always run a released version.
+#   swarm-id.snaha.net    identity UI (ui/) and the account-bus signaling
 #   swarm-demo.snaha.net  demo dApp, run against swarm-id.snaha.net
+#
+# DigitalOcean builds the newest commit of a branch, not a given commit, so the
+# commit being deployed is pushed to `production` first and the app specs track
+# that branch: what reached main while the release waited on its suites and
+# its approval is not deployed with it. A manual dispatch deploys the commit
+# it runs on.
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
   workflow_dispatch:
 
 # One deploy at a time. DigitalOcean builds only an app's newest pending
@@ -26,10 +31,17 @@ jobs:
     needs: audit
     runs-on: ubuntu-latest
     name: Deploy to Digital Ocean App Platform
+    permissions:
+      contents: write # move `production` to the commit being deployed
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # GITHUB_TOKEN may move a branch onto commits that change workflow
+      # files when those commits are already in the repo (tested on #1142).
+      - name: Point production at this commit
+        run: git push --force origin HEAD:refs/heads/production
 
       - name: Install doctl
         uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2.5.2
@@ -52,7 +64,7 @@ jobs:
             doctl apps update $APP_ID --spec .do/swarm-demo-app.yaml
             echo "✓ Demo app spec updated"
 
-            # Pulls and deploys the latest commit on main. Avoid --force-rebuild
+            # Pulls and deploys the latest commit on production. Avoid --force-rebuild
             # here: it redeploys the last built commit instead of the latest.
             echo "Deploying latest commit for demo app..."
             doctl apps create-deployment $APP_ID --wait
@@ -75,7 +87,7 @@ jobs:
             doctl apps update $APP_ID --spec .do/swarm-id-app.yaml
             echo "✓ Identity app spec updated"
 
-            # Pulls and deploys the latest commit on main. Avoid --force-rebuild
+            # Pulls and deploys the latest commit on production. Avoid --force-rebuild
             # here: it redeploys the last built commit instead of the latest.
             echo "Deploying latest commit for identity app..."
             doctl apps create-deployment $APP_ID --wait

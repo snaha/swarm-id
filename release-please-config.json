@@ -1,9 +1,18 @@
 {
+  "bootstrap-sha": "6cfeb8f508d76a13be932d6b389a03485a0a9abc",
   "packages": {
     "lib": {
       "release-type": "node",
       "package-name": "@snaha/swarm-id",
       "include-component-in-tag": false,
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true
+    },
+    ".": {
+      "release-type": "node",
+      "component": "sites",
+      "package-name": "swarm-id",
+      "include-component-in-tag": true,
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true
     }

@@ -77,8 +77,8 @@ progress is tracked.
 
 ### GitHub Pages — `swarm.snaha.net`
 
-The latest `main` build of every app deploys to root paths, and every PR gets previews under
-`…/pr-N/` (workflows: `deploy-main-pages.yml`, `deploy-preview.yml`):
+Each release's build of every app deploys to root paths, once the package is on npm, and every
+PR gets previews under `…/pr-N/` (workflows: `deploy-main-pages.yml`, `deploy-preview.yml`):
 
 | Path                    | App                         |
 | ----------------------- | --------------------------- |
@@ -88,7 +88,7 @@ The latest `main` build of every app deploys to root paths, and every PR gets pr
 
 ### DigitalOcean App Platform (canonical domains)
 
-Deployed on every push to `main` (workflow: `deploy-do.yml`):
+Deployed with each release, from the `production` branch (workflow: `deploy-do.yml`):
 
 **swarm-id.snaha.net** (`ui/build/`)
 
