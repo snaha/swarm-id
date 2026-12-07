@@ -7,6 +7,22 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 Bee dev mode is gone from the docs and the demo
+
+**Context.** Bee removed dev mode in 2.8.1
+([#1086](https://github.com/snaha/swarm-id/issues/1086)). The docs told people to detect such a
+node with `getNodeInfo()` and pass `deferred: true`, and the demo set its Deferred checkbox the
+same way.
+
+**Removed.** Both: the docs do not mention dev mode, and the demo does not call `getNodeInfo()`
+to pick a default. Nothing took their place, since there is no mode left to work around.
+
+**Earlier entries.** Two of them lean on the removed text. "Stamper-mode uploads honour the
+caller's `deferred`" (2026-09-21) calls setting the flag from `getNodeInfo()` the documented
+remedy, and "A stamped SOC upload says it is direct" (2026-11-23) quotes the docs on dev-mode
+nodes. What they decided still holds: a caller's `deferred` is passed through, and a stamped SOC
+upload is direct unless asked otherwise. Only that reasoning is out of date.
+
 ## 2026-12-07 An app describes a sharing switch in its own words
 
 **Context.** The Permissions page and the connect screen showed the same generic text under
