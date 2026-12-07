@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.3](https://github.com/snaha/swarm-id/compare/v0.8.2...v0.8.3) (2026-12-07)
+
+
+### Features
+
+* lay out the permissions page in sections, in the app's own words ([#1095](https://github.com/snaha/swarm-id/issues/1095)) ([8371b31](https://github.com/snaha/swarm-id/commit/8371b31d50be5dad1ba4647a698b9517bf17f660))
+* **lib:** erasure-coded uploads with a per-write redundancy level ([#1069](https://github.com/snaha/swarm-id/issues/1069)) ([e7dac0b](https://github.com/snaha/swarm-id/commit/e7dac0b06aa5ce512504b04bc5d0bbfcd118f83c)), closes [#928](https://github.com/snaha/swarm-id/issues/928)
+* **lib:** stream uploads and downloads across the iframe ([#1043](https://github.com/snaha/swarm-id/issues/1043)) ([866f2a1](https://github.com/snaha/swarm-id/commit/866f2a197b041aef82cb9aff482d8fbdc2ae5fc6))
+
+
+### Bug Fixes
+
+* **lib:** a device's contexts take turns on its device-state feed ([#1114](https://github.com/snaha/swarm-id/issues/1114)) ([3c0c90c](https://github.com/snaha/swarm-id/commit/3c0c90c27189167ab0aff22e21c598fd70506dbc))
+
 ## [0.8.2](https://github.com/snaha/swarm-id/compare/v0.8.1...v0.8.2) (2026-12-01)
 
 
