@@ -3,11 +3,15 @@ title: Security Trade-offs
 description: What Swarm ID gives up in key security to run in a plain browser, how it got there, and where else the keys could live
 ---
 
-Swarm ID runs in the browser the user already has, with nothing to install. That was the
-project's first requirement, and it limits how well a key can be protected. This page says
-what was given up for it, in what order and why, so that the question "could the keys be
-safer?" has one place to start from. [Architecture](../architecture/) describes what is
-protected; this page describes the limits.
+The goal of Swarm ID is to be as easy to use as possible. That is why it is purely
+browser-based: everyone already has a browser, so there is nothing to install and nothing
+to set up before using an app.
+
+That choice has security implications. A web page holds the keys, and a web page cannot
+protect a key as well as an installed app or a hardware device can. This page says what was
+given up, in what order and why, so that the question "could the keys be safer?" has one
+place to start from. [Architecture](../architecture/) describes what is protected; this
+page describes the limits.
 
 ## In short
 
