@@ -13,8 +13,11 @@
  * contexts are tabs of one browser and also share a `BroadcastChannel`, which
  * still delivers while their server stream is stalled.
  *
- * After every 100 ms of simulated time, at most one context may get `true`
- * from `holds()`, which is what a writer asks before each write.
+ * After every 100 ms of simulated time, and whenever a context acquires the
+ * lane, at most one context may get `true` from `holds()`, which is what a
+ * writer asks before each write. Asking is not free: `holds()` lapses a lane
+ * whose connection changed, which production does only when a writer asks,
+ * so a trace moves on at polls a real run does not have.
  *
  * A failure prints its seed; `BUS_LEASE_SEED=<seed>` runs that schedule
  * alone, and `BUS_LEASE_RUNS=<n>` runs more of them.
@@ -39,8 +42,20 @@ vi.mock("../bus/envelope", () => ({
 }))
 
 const DEFAULT_RUNS = 60
+/** `BUS_LEASE_RUNS`, checked: a typo must not run nothing. */
+const RUNS = (() => {
+  const raw = process.env.BUS_LEASE_RUNS
+  if (raw === undefined) return DEFAULT_RUNS
+  const runs = Number(raw)
+  if (!Number.isInteger(runs) || runs < 1) {
+    throw new Error(`BUS_LEASE_RUNS must be a positive integer, not "${raw}"`)
+  }
+  return runs
+})()
 const STEPS_PER_RUN = 150
 const SLICE_MS = 100
+/** Steps for a scenario that probes a timing edge. */
+const FINE_STEP_MS = 10
 const MAX_ADVANCE_MS = 4000
 /** One way, client to server or back. */
 const LATENCY_MS = 5
@@ -78,6 +93,19 @@ const RELAY_HOLD_ODDS = 0.1
 const RELAY_REPEAT_ODDS = 0.1
 /** A message on the BroadcastChannel that a frozen tab misses. */
 const LOCAL_LOSS = 0.05
+/** WebSocket close codes: the connection was lost, or closed on purpose. */
+const CLOSE_ABNORMAL = 1006
+const CLOSE_NORMAL = 1000
+/** The server's peer ids here: random 32-bit numbers, as 8 hex digits. */
+const PEER_ID_RANGE = 2 ** 32
+const PEER_ID_HEX_DIGITS = 8
+const HEX = 16
+/** mulberry32's constants, from its reference implementation. */
+const MULBERRY_INCREMENT = 0x6d2b79f5
+const MULBERRY_SHIFT_A = 15
+const MULBERRY_SHIFT_B = 7
+const MULBERRY_SHIFT_C = 14
+const MULBERRY_OR = 61
 
 function pickStep(roll: number): Step {
   let cumulative = 0
@@ -98,11 +126,11 @@ const LANE = {
 function rng(seed: number): () => number {
   let state = seed >>> 0
   return () => {
-    state = (state + 0x6d2b79f5) >>> 0
+    state = (state + MULBERRY_INCREMENT) >>> 0
     let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+    t = Math.imul(t ^ (t >>> MULBERRY_SHIFT_A), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> MULBERRY_SHIFT_B), t | MULBERRY_OR)
+    return ((t ^ (t >>> MULBERRY_SHIFT_C)) >>> 0) / PEER_ID_RANGE
   }
 }
 
@@ -239,9 +267,9 @@ class Sim {
       // tie must not follow the order they joined in.
       connection.peerId =
         this.names.shift() ??
-        Math.floor(this.random() * 2 ** 32)
-          .toString(16)
-          .padStart(8, "0")
+        Math.floor(this.random() * PEER_ID_RANGE)
+          .toString(HEX)
+          .padStart(PEER_ID_HEX_DIGITS, "0")
       connection.silentTicks = 0
       this.trace(`server: ${connection.peerId} joins`)
       this.send(connection, {
@@ -326,7 +354,7 @@ class Sim {
       this.send(other, { type: "peer-left", peerId: connection.peerId })
     }
     this.toClient(connection, () =>
-      connection.socket.emit("close", { code: 1006 }),
+      connection.socket.emit("close", { code: CLOSE_ABNORMAL }),
     )
   }
 
@@ -339,7 +367,7 @@ class Sim {
       }, LATENCY_MS)
     }
     connection.down = "dead"
-    setTimeout(() => socket.emit("close", { code: 1000 }), LATENCY_MS)
+    setTimeout(() => socket.emit("close", { code: CLOSE_NORMAL }), LATENCY_MS)
   }
 
   stall(connection: Connection): void {
@@ -488,6 +516,8 @@ class World {
           this.acquisitions += 1
           this.everHeld.add(index)
           this.log(`ctx${index}: acquired as ${transport.selfId()}`)
+          // A take can fall between two polls; check at the moment it happens.
+          this.checkExclusion()
         },
         onLost: () => this.log(`ctx${index}: lost`),
       }),
@@ -682,11 +712,10 @@ describe("bus lease conformance", () => {
     "never lets two contexts hold a lane at once, under random faults",
     async () => {
       const only = process.env.BUS_LEASE_SEED
-      const runs = Number(process.env.BUS_LEASE_RUNS ?? DEFAULT_RUNS)
       const seeds =
         only !== undefined
           ? [Number(only)]
-          : Array.from({ length: runs }, (_, index) => index + 1)
+          : Array.from({ length: RUNS }, (_, index) => index + 1)
       let acquisitions = 0
       let handedOn = 0
       for (const seed of seeds) {
@@ -703,10 +732,7 @@ describe("bus lease conformance", () => {
       expect(acquisitions).toBeGreaterThan(seeds.length)
       if (only === undefined) expect(handedOn).toBeGreaterThan(seeds.length / 2)
     },
-    Math.max(
-      MIN_TIMEOUT_MS,
-      Number(process.env.BUS_LEASE_RUNS ?? DEFAULT_RUNS) * MS_PER_RUN,
-    ),
+    Math.max(MIN_TIMEOUT_MS, RUNS * MS_PER_RUN),
   )
 
   // models/bus-lease, NoContactReset.cfg: what `ResetOnContact` prevents.
@@ -746,8 +772,9 @@ describe("bus lease conformance", () => {
     }
   })
 
-  // models/bus-lease, Acquire without `since[d] < TStop`: a claimant whose
-  // stream stalled must not take the lane while unconfirmed. It answers a
+  // Derived from models/bus-lease's `Acquire` guard `since[d] < TStop`, which
+  // no checked-in config drops: a claimant whose stream stalled must not take
+  // the lane while unconfirmed. It answers a
   // sibling tab's claim "free", claims itself, and is then frozen: its
   // stream holds everything, and it misses the sibling's BroadcastChannel
   // messages. Its own claim is lost too, so nobody stands down for it. When
@@ -837,6 +864,40 @@ describe("bus lease conformance", () => {
       for (let waited = 0; waited < LEASE_WAIT_MS * 2; waited += SLICE_MS) {
         other.lane.claim()
         await world.advance(SLICE_MS)
+      }
+      expect(other.lane.holds()).toBe(true)
+      expect(holder.lane.holds()).toBe(false)
+    } finally {
+      world.end()
+    }
+  })
+
+  // The model's `ShortWait`, at its edge: the server drops the holder just
+  // after a pong confirmed it, so the holder may write for nearly all of
+  // LEASE_STOP_MS while the room's LEASE_WAIT_MS runs from that same moment.
+  // Any LEASE_WAIT_MS below LEASE_STOP_MS lets the room in while it writes.
+  it("stops writing before the room takes the lane from a holder dropped just after a pong", async () => {
+    const world = new World({ seed: 1, lossy: false })
+    try {
+      world.open(0)
+      const other = world.open(2)
+      const holder = await takeLane(world, 0)
+      const unsubscribe = holder.transport.onConfirmed(() => {
+        unsubscribe()
+        world.log("ctx0: confirmed; the server drops it")
+        sim().serverDrops(world.socket(0)!)
+      })
+      other.busy = true
+      // A claim checks the room when it is made and on each of the
+      // claimant's own confirmations, which keep step with the holder's.
+      // Claiming afresh every few ms finds the first moment the room lets
+      // it in, however close LEASE_WAIT_MS is to LEASE_STOP_MS.
+      for (let waited = 0; waited < LEASE_WAIT_MS * 2; waited += FINE_STEP_MS) {
+        if (!other.lane.holds()) {
+          other.lane.release()
+          other.lane.claim()
+        }
+        await world.advance(FINE_STEP_MS)
       }
       expect(other.lane.holds()).toBe(true)
       expect(holder.lane.holds()).toBe(false)
