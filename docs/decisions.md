@@ -20,12 +20,17 @@ branch's newest commit, so the deploy first force-pushes the commit being deploy
 `production`, and the app specs track that branch. A manual dispatch of either still deploys
 the commit it runs on.
 
-The release-please package is the repository root (`.`) rather than `lib`, still named
-`@snaha/swarm-id`: its version goes to `lib/package.json` through `extra-files` and to the root
-`package.json`, and its changelog stays in `lib/CHANGELOG.md`. A `fix:` or `feat:` anywhere opens
-a release PR, so a change to the identity UI, the demo, the docs or the signaling server has a
-release to ride. release-please has no option to watch extra paths for one package, which would
-have kept the package at `lib/`.
+release-please has two packages. `lib` is `@snaha/swarm-id` as before: tags `vX.Y.Z`, published
+to npm, changelog in `lib/CHANGELOG.md`, which lists only commits that touch `lib/`. The
+repository root is a second package, component `sites`, with tags `sites-vX.Y.Z` and its own
+`CHANGELOG.md`; it is never published, its release only deploys. release-please gives the root
+every commit, so a `fix:` or `feat:` anywhere opens a release PR, and a change to the identity UI,
+the demo, the docs or the signaling server has a release to ride without bumping the library. A
+release with the library deploys after the npm publish; a `sites`-only release skips the suites and
+the publish and deploys at once. `bootstrap-sha` is the v0.8.2 release commit, so the first `sites`
+changelog starts where the library's last release did. One package at the root would have left the
+library's changelog full of UI and demo commits, and release-please has no option to watch extra
+paths for a package at `lib/`.
 
 **Why.** The sites and the package move together: what is live is a released version, and a
 breaking change can wait on `main` for its release. A release created by release-please does
@@ -33,9 +38,8 @@ not trigger other workflows, so the deploys are called from the release run rath
 listening for the release. Without `production`, anything merged while a release waits on its
 suites and approval would deploy with it.
 
-**Consequences.** npm gets a new `@snaha/swarm-id` version for a change that does not touch the
-library, and its changelog lists commits from the whole repository; while the version is `0.x`
-that is noise, not breakage. A dispatch from any branch moves `production` to that branch's commit. PR previews that
+**Consequences.** A `sites`-only release does not run the three-device and streaming suites,
+which test the library; the sites deployed on every push before this without them. A dispatch from any branch moves `production` to that branch's commit. PR previews that
 do not touch `signaling/` use production's signaling server, which now runs the last release, so
 an unreleased bus change on `main` breaks the previews of later PRs until it ships. A demo
 preview always gets its own UI preview, because production's UI is the last release too.

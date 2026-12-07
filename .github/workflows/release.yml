@@ -11,7 +11,9 @@ name: Release & Publish
 #      creates a GitHub release + tag → the three-device and streaming suites
 #      run against a real cluster and the dependency audit runs → publish runs
 #      and publishes to npm only if all three passed → the sites deploy
-#      (deploy-main-pages.yml, deploy-do.yml): nothing else deploys them
+#      (deploy-main-pages.yml, deploy-do.yml): nothing else deploys them. A
+#      release of only the `sites` package skips the suites and the publish
+#      and deploys at once
 #   3. Manual workflow_dispatch → release-please and the suites are skipped,
 #      and the package is built and published without them (the override for a
 #      release whose suite runs were judged and found wanting for reasons that
@@ -40,7 +42,12 @@ jobs:
       contents: write # create releases and tags
       pull-requests: write # create/update release PRs
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
+      # Two packages (release-please-config.json): `lib` is the npm package,
+      # `.` (component `sites`) is everything else, so a UI, demo, docs or
+      # signaling change has a release to deploy with while the library's
+      # changelog lists only library commits.
+      release_created: ${{ steps.release.outputs['lib--release_created'] }}
+      any_release_created: ${{ steps.release.outputs.releases_created }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
@@ -147,17 +154,29 @@ jobs:
       - name: Publish to npm
         run: npm publish ./*.tgz --provenance --access public
 
-  # The sites follow the package: deployed once it is on npm, never from a
-  # plain push to main, so swarm.snaha.net and the DO domains always run a
-  # released version.
+  # The sites deploy with a release, never from a plain push to main, so
+  # swarm.snaha.net and the DO domains always run a released version. A
+  # release that includes the library waits for it to be on npm; a sites-only
+  # release (publish skipped, as the library was not released) deploys
+  # straight away.
   deploy-pages:
-    needs: publish
+    needs: [release-please, publish]
+    if: |
+      !failure() && !cancelled() &&
+      (needs.publish.result == 'success' ||
+      (needs.release-please.outputs.release_created != 'true' &&
+      needs.release-please.outputs.any_release_created == 'true'))
     uses: ./.github/workflows/deploy-main-pages.yml
     permissions:
       contents: write
 
   deploy-do:
-    needs: publish
+    needs: [release-please, publish]
+    if: |
+      !failure() && !cancelled() &&
+      (needs.publish.result == 'success' ||
+      (needs.release-please.outputs.release_created != 'true' &&
+      needs.release-please.outputs.any_release_created == 'true'))
     uses: ./.github/workflows/deploy-do.yml
     permissions:
       contents: write

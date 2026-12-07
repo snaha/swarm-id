@@ -164,9 +164,11 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 Production deploys only on a release: merging the release-please PR publishes the package to
 npm, and `release.yml` then calls both deploy workflows. A push to `main` deploys nothing, so a
 breaking change waits on `main` until its release ships the package and the sites together. A
-manual dispatch of either deploy workflow deploys the commit it runs on. The release package is
-the repository root, so a `fix:` or `feat:` anywhere, not only in `lib/`, opens a release PR and
-bumps `@snaha/swarm-id`.
+manual dispatch of either deploy workflow deploys the commit it runs on. release-please has two
+packages: `lib` (`@snaha/swarm-id`, published to npm, changelog in `lib/CHANGELOG.md`) and the
+repository root (component `sites`, tags `sites-vX.Y.Z`, changelog in `CHANGELOG.md`), so a
+`fix:` or `feat:` anywhere opens a release PR, and only one touching `lib/` releases the
+library.
 
 GitHub Pages (`gh-pages` branch, CNAME `swarm.snaha.net`) hosts the latest release's build of
 every app at root paths, plus per-PR previews under `…/pr-N/` (`deploy-main-pages.yml` /
