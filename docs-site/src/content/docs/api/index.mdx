@@ -43,7 +43,7 @@ if (client.connectionInfo?.identity && client.connectionInfo.canUpload) {
 
 ## Namespaces
 
-The Bee operations are grouped into namespaces as in bee-js 13: `bee.data.upload` there is `client.data.upload` here. Swarm ID picks the drive, so no call takes a postage stamp argument; a write names another of the app's drives with its `batchID` option instead. Session, permission and connectivity calls (`connect`, `requestDrives`, `getNodeInfo`, …) stay directly on the client.
+The Bee operations are grouped into namespaces as in bee-js 13: `bee.data.upload` there is `client.data.upload` here. Swarm ID picks the drive, so no call takes a postage stamp argument; a write names another of the app's drives with its `batchID` option instead. Session and permission calls (`connect`, `requestDrives`, …) stay directly on the client, and so does `deriveAppSecret` for now.
 
 The flat methods below still work and are deprecated; each is the namespaced call under another name.
 
@@ -78,6 +78,8 @@ The flat methods below still work and are deprecated; each is the namespaced cal
 | `getDrives`                | `client.drive.list`                |
 | `getDriveCapacity`         | `client.drive.getCapacity`         |
 | `fitProbability`           | `client.drive.fitProbability`      |
+| `isBeeConnected`           | `client.connectivity.isConnected`  |
+| `getNodeInfo`              | `client.status.getNodeInfo`        |
 
 ## Constructor
 
@@ -542,9 +544,9 @@ button.onclick = async () => {
 
 ---
 
-## Bee Connectivity Methods
+## Connectivity (`client.connectivity`)
 
-### `isBeeConnected()`
+### `client.connectivity.isConnected()`
 
 Checks whether the Bee node is reachable.
 
@@ -555,7 +557,7 @@ This method never throws an exception. If the client is not initialized, the req
 **Example:**
 
 ```typescript
-const connected = await client.isBeeConnected()
+const connected = await client.connectivity.isConnected()
 if (connected) {
   console.log('Bee node is online')
 } else {
@@ -565,13 +567,15 @@ if (connected) {
 
 ---
 
-### `getNodeInfo()`
+## Status (`client.status`)
+
+### `client.status.getNodeInfo()`
 
 Gets information about the Bee node configuration. Needs a real Bee node: the [public gateway](../public-gateway/) has no `/node` endpoint and this call fails there. Do not gate uploads on it: no upload or download needs its answer.
 
 This method retrieves the current Bee node's operating mode and feature flags.
 
-**Returns:** `Promise<{ beeMode, chequebookEnabled, swapEnabled }>` — an inline object; there is no exported `NodeInfo` type
+**Returns:** `Promise<{ beeMode, chequebookEnabled, swapEnabled }>` — an inline object; the package exports no type for it
 
 | Property            | Type      | Description                                                  |
 | ------------------- | --------- | ------------------------------------------------------------ |
@@ -588,7 +592,7 @@ This method retrieves the current Bee node's operating mode and feature flags.
 **Example:**
 
 ```typescript
-const nodeInfo = await client.getNodeInfo()
+const nodeInfo = await client.status.getNodeInfo()
 console.log('Bee mode:', nodeInfo.beeMode)
 ```
 

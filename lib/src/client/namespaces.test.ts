@@ -22,6 +22,8 @@ type Namespace =
   | "grantee"
   | "stamp"
   | "drive"
+  | "connectivity"
+  | "status"
 
 /** Every flat method a namespace method stands in for. */
 type DeprecatedFlatMethod =
@@ -54,6 +56,8 @@ type DeprecatedFlatMethod =
   | "getDrives"
   | "getDriveCapacity"
   | "fitProbability"
+  | "isBeeConnected"
+  | "getNodeInfo"
 
 /** Compiles only when `A` and `B` are the same type. */
 type Equal<A, B> =
@@ -70,6 +74,8 @@ interface Row<N extends Namespace, F extends DeprecatedFlatMethod> {
   flat: F
   /** The flat method returns a promise */
   async: boolean
+  /** The flat method has parameters */
+  takesArguments: boolean
 }
 
 function row<N extends Namespace, F extends DeprecatedFlatMethod>(
@@ -77,8 +83,9 @@ function row<N extends Namespace, F extends DeprecatedFlatMethod>(
   method: keyof SwarmIdClient[N] & string,
   flat: F,
   async = true,
+  takesArguments = true,
 ): Row<N, F> {
-  return { namespace, method, flat, async }
+  return { namespace, method, flat, async, takesArguments }
 }
 
 const ROWS = [
@@ -111,6 +118,8 @@ const ROWS = [
   row("drive", "list", "getDrives"),
   row("drive", "getCapacity", "getDriveCapacity"),
   row("drive", "fitProbability", "fitProbability"),
+  row("connectivity", "isConnected", "isBeeConnected", true, false),
+  row("status", "getNodeInfo", "getNodeInfo", true, false),
 ] as const
 
 // The table names every deprecated flat method and every namespace.
@@ -152,6 +161,8 @@ assertType<Same<"stamp", "get", "getPostageBatch">>()
 assertType<Same<"drive", "list", "getDrives">>()
 assertType<Same<"drive", "getCapacity", "getDriveCapacity">>()
 assertType<Same<"drive", "fitProbability", "fitProbability">>()
+assertType<Same<"connectivity", "isConnected", "isBeeConnected">>()
+assertType<Same<"status", "getNodeInfo", "getNodeInfo">>()
 
 const NAMESPACES: readonly Namespace[] = [
   "data",
@@ -164,6 +175,8 @@ const NAMESPACES: readonly Namespace[] = [
   "grantee",
   "stamp",
   "drive",
+  "connectivity",
+  "status",
 ]
 
 type AnyMethod = (...args: unknown[]) => unknown
@@ -210,7 +223,7 @@ describe("SwarmIdClient namespaces", () => {
 
   it.each(ROWS)(
     "$namespace.$method passes every argument to $flat",
-    async ({ namespace, method, flat, async }) => {
+    async ({ namespace, method, flat, async, takesArguments }) => {
       // Read before the spy replaces it: optional parameters count too
       const arity = methodOf(client, flat).length
       const args = Array.from({ length: arity }, (_, index) =>
@@ -224,7 +237,7 @@ describe("SwarmIdClient namespaces", () => {
       const target = client[namespace]
       const returned = methodOf(target, method).apply(target, args)
 
-      expect(arity).toBeGreaterThan(0)
+      expect(arity > 0).toBe(takesArguments)
       expect(spy).toHaveBeenCalledTimes(1)
       expect(spy.mock.calls[0]).toEqual(args)
       if (async) {

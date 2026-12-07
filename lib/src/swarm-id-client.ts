@@ -19,6 +19,7 @@ import type {
   ActUploadOptions,
   DownloadOptions,
   DataDownload,
+  NodeInfo,
   FileDownload,
   PulledSource,
   UploadInput,
@@ -129,6 +130,8 @@ import { Feed } from "./client/feed"
 import { Grantee } from "./client/grantee"
 import { Stamp } from "./client/stamp"
 import { DriveNamespace } from "./client/drive"
+import { Connectivity } from "./client/connectivity"
+import { Status } from "./client/status"
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   QUEUED_SILENCE_TIMEOUT_MS,
@@ -276,6 +279,10 @@ export class SwarmIdClient {
   readonly stamp: Stamp = new Stamp(this)
   /** The drives this app was granted: `list`, `getCapacity`, `fitProbability` */
   readonly drive: DriveNamespace = new DriveNamespace(this)
+  /** Whether the Bee node answers: `isConnected` */
+  readonly connectivity: Connectivity = new Connectivity(this)
+  /** What the Bee node says about itself: `getNodeInfo` */
+  readonly status: Status = new Status(this)
 
   private iframe: HTMLIFrameElement | undefined
   private iframeOrigin: string
@@ -1856,20 +1863,7 @@ export class SwarmIdClient {
   /**
    * Checks whether the Bee node is reachable.
    *
-   * This method never throws an exception. If the client is not initialized,
-   * the request times out, or any other error occurs, it returns `false`.
-   *
-   * @returns A promise resolving to `true` if the Bee node is reachable, `false` otherwise
-   *
-   * @example
-   * ```typescript
-   * const connected = await client.isBeeConnected()
-   * if (connected) {
-   *   console.log('Bee node is online')
-   * } else {
-   *   console.log('Bee node is offline')
-   * }
-   * ```
+   * @deprecated Use `client.connectivity.isConnected(...)` ({@link SwarmIdClient.connectivity}): same arguments, same result (#946).
    */
   async isBeeConnected(): Promise<boolean> {
     try {
@@ -1894,31 +1888,9 @@ export class SwarmIdClient {
   /**
    * Gets information about the Bee node configuration.
    *
-   * Needs a real Bee node: the public gateway has no `/node` endpoint, so this
-   * rejects there. Do not gate uploads on it: no upload or download needs its
-   * answer.
-   *
-   * This method retrieves the current Bee node's operating mode and feature flags.
-   *
-   * @returns A promise resolving to the node info object
-   * @returns return.beeMode - The Bee node operating mode ("light", "full", "ultra-light")
-   * @returns return.chequebookEnabled - Whether the chequebook is enabled
-   * @returns return.swapEnabled - Whether SWAP is enabled
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the Bee node is not reachable
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const nodeInfo = await client.getNodeInfo()
-   * console.log('Bee mode:', nodeInfo.beeMode)
-   * ```
+   * @deprecated Use `client.status.getNodeInfo(...)` ({@link SwarmIdClient.status}): same arguments, same result (#946).
    */
-  async getNodeInfo(): Promise<{
-    beeMode: string
-    chequebookEnabled: boolean
-    swapEnabled: boolean
-  }> {
+  async getNodeInfo(): Promise<NodeInfo> {
     this.ensureReady()
     const requestId = this.generateRequestId()
 

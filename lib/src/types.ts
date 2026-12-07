@@ -262,6 +262,14 @@ export type DownloadOptions = z.infer<typeof DownloadOptionsSchema>
  */
 export type UploadInput = Uint8Array | Blob | ReadableStream<Uint8Array>
 
+/** What `client.status.getNodeInfo` reports about the Bee node */
+export interface NodeInfo {
+  /** The operating mode: "dev", "light", "full" or "ultra-light" */
+  beeMode: string
+  chequebookEnabled: boolean
+  swapEnabled: boolean
+}
+
 /**
  * A download read as it arrives. Read `stream` to the end or cancel it: until
  * then the proxy keeps the request open, and ends it with `timeout` once the

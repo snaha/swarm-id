@@ -14,14 +14,15 @@ A PR that makes or changes a decision adds the entry in the same PR.
 (`bee.data.upload`). A dApp moving between the two had to translate every call (#946).
 
 **Decision.** The client has `data`, `file`, `collection`, `chunk`, `soc`, `feed`, `messaging`,
-`grantee`, `stamp` and `drive`. It comes in steps: the namespaces delegate to the flat methods,
+`grantee`, `stamp`, `drive`, `connectivity` and `status`. It comes in steps: the namespaces delegate to the flat methods,
 which are `@deprecated` and removed in a later step. Names follow bee-js where it has a
 counterpart: `file` and `collection` are split as bee-js splits them, the GSOC pair sits in
 `messaging` rather than `soc`, and a stream read is `downloadReadable`. Signatures do not match
 bee-js: Swarm ID picks the drive, so there is no stamp argument, only the `batchID` option.
 Feeds keep `makeEpoch*`/`makeSequential*`, since they take an options object and there are two
 kinds; ACT uploads and downloads sit in `grantee` beside the grantee-list calls.
-`isBeeConnected`, `getNodeInfo` and `deriveAppSecret` stay on the client, undecided.
+`deriveAppSecret` is left where it is, undecided: bee-js has no counterpart, and #889 changes what
+it returns.
 
 **Why.** One breaking rename would move the demo, the docs and every dApp at once. Deprecating
 first lets them move ahead with nothing breaking. The namespace modules are also the seam #424

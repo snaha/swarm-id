@@ -33,12 +33,12 @@ Measured on 2026-09-15; the gateway is operated by the Swarm Foundation and may 
 | `GET /bytes/<reference>`                           | The raw bytes a `client.data.upload` call stored.                                                                                                                                    |
 | `GET /bzz/<reference>/`                            | Resolves a **manifest**: what `client.file.upload` and folder uploads produce. A raw-bytes reference here answers `308` to the trailing-slash form and then `404`.                   |
 | `GET /stamps`, `GET /stamps/<id>`                  | `404`. There are no stamp endpoints, so `client.stamp.get()` cannot refresh `usable` or `exists` from the node here and returns the stored snapshot.                                 |
-| `GET /node`                                        | `404`. `getNodeInfo()` fails against the public gateway; see below.                                                                                                                  |
+| `GET /node`                                        | `404`. `client.status.getNodeInfo()` fails against the public gateway; see below.                                                                                                    |
 | CORS preflight                                     | A short allow-list. `Swarm-Pin`, `Swarm-Tag` and the ACT headers are refused, which a browser reports only as `Failed to fetch`. Swarm ID sends none of them on the subsidised path. |
 
 ## What that means for an app
 
-- **Do not gate anything on `getNodeInfo()`.** On the public gateway it fails, and no upload
+- **Do not gate anything on `client.status.getNodeInfo()`.** On the public gateway it fails, and no upload
   or download needs its answer.
 - **Pair the retrieval path with the upload method.** `client.data.upload` → `/bytes/<ref>` or
   `client.data.download`; `client.file.upload` → `client.file.download`, or `/bzz/<ref>/` for a plain upload
