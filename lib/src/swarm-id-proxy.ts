@@ -2746,8 +2746,8 @@ export class SwarmIdProxy {
 
   /**
    * Whether a write to `batchId` goes to the subsidised gateway, which stamps
-   * the chunks itself: a write that names no drive, while the session has no
-   * usable stamp of its own and a gateway to fall back on.
+   * the chunks itself: a write that names no drive, while the session writes
+   * through the gateway (`isSubsidisedModeActive`).
    */
   private writesSubsidised(batchId: string | undefined): boolean {
     return batchId === undefined && this.isSubsidisedModeActive()

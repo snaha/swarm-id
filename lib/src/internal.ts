@@ -147,6 +147,7 @@ export {
 
 export {
   isScratchDrive,
+  resolveStampForApp,
   stampsReachableByApp,
 } from "./utils/postage-stamp-association"
 

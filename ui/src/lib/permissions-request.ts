@@ -17,6 +17,7 @@ import {
   PermissionsSchema,
   type PostageStamp,
   effectivePermissions,
+  stampRefusal,
 } from '@snaha/swarm-id/internal'
 
 import { type PickerRow, kindOf, rowsGrant } from '$lib/drive-request'
@@ -393,4 +394,32 @@ export function customised(
   app: Pick<ConnectedApp, 'dataSharing' | 'writeAccess' | 'sessionDuration'>,
 ): boolean {
   return effectivePermissions(app).dataSharing || app.sessionDuration !== undefined
+}
+
+/**
+ * The rows after "Change drive" puts `to` where `from` was, or `undefined`
+ * when no row holds `from` any more: the grant moved under the open dialog.
+ */
+export function rowsAfterChange(
+  rows: PickerRow[],
+  from: string,
+  to: string,
+): PickerRow[] | undefined {
+  if (!rows.some((row) => row.chosen === from)) return undefined
+  return rows.map((row) => (row.chosen === from ? { ...row, chosen: to } : row))
+}
+
+/**
+ * Whether the app's writes go through the storage it offers (#999): the
+ * user's choice, or, with none made, whether the app's primary drive is
+ * missing or refused. The proxy's rule (`isSubsidisedModeActive`), so the
+ * app's page shows where the writes go.
+ */
+export function appStorageInUse(
+  offered: boolean,
+  choice: boolean | undefined,
+  primary: PostageStamp | undefined,
+): boolean {
+  if (!offered) return false
+  return choice ?? (primary === undefined || stampRefusal(primary) !== undefined)
 }

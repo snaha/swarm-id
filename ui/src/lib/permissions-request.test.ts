@@ -5,6 +5,7 @@ import { PermissionsSchema, type PostageStamp } from '@snaha/swarm-id/internal'
 import { describe, expect, it } from 'vitest'
 
 import {
+  appStorageInUse,
   askedPatch,
   connectDriveGrant,
   customised,
@@ -17,6 +18,7 @@ import {
   grantableOnRequest,
   parsePermissionsHash,
   requestRows,
+  rowsAfterChange,
   switchDescription,
   switchesToAsk,
   unknownDriveLabel,
@@ -205,6 +207,41 @@ describe('an edit', () => {
       'stale',
     )
     expect(grantToConfirm('all', undefined, proposed)).toBe('stale')
+  })
+
+  it('"Change drive" swaps the row\'s drive in place, and has nothing to change once the row is gone', () => {
+    const rows = editRows(
+      [new BatchId(A), new BatchId(S)],
+      [drive(A), drive(B), drive(S, 'scratch')],
+      A,
+    )
+    const changed = rowsAfterChange(rows, A, B)
+
+    expect(changed?.map((row) => row.chosen)).toEqual([B, S])
+    expect(hex(grantAfterRowEdit([new BatchId(A), new BatchId(S)], changed!, A, A))).toEqual([B, S])
+    // The grant shrank, or became "all", under the open dialog
+    expect(
+      rowsAfterChange(editRows([new BatchId(S)], [drive(S, 'scratch')], A), A, B),
+    ).toBeUndefined()
+    expect(rowsAfterChange(editRows('all', [drive(A)], A), A, B)).toBeUndefined()
+  })
+})
+
+// #999: the switch shows where the proxy sends the app's writes.
+describe("the app's own storage", () => {
+  it("is in use by the user's choice, and with none made, when the app has no drive to write to", () => {
+    const expired = { ...drive(A), batchTTL: 1, updatedAt: 1 }
+
+    expect(appStorageInUse(true, true, drive(A))).toBe(true)
+    expect(appStorageInUse(true, false, undefined)).toBe(false)
+    expect(appStorageInUse(true, undefined, drive(A))).toBe(false)
+    expect(appStorageInUse(true, undefined, undefined)).toBe(true)
+    expect(appStorageInUse(true, undefined, expired)).toBe(true)
+  })
+
+  it('is never in use where it is not offered', () => {
+    expect(appStorageInUse(false, true, undefined)).toBe(false)
+    expect(appStorageInUse(false, undefined, undefined)).toBe(false)
   })
 })
 

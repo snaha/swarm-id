@@ -372,6 +372,7 @@ test("the app's own storage stands in for the regular drive", async ({ page }) =
   await pageSwitch.click()
   await dialog.getByRole('button', { name: 'Stop using app storage' }).click()
   await expect(pageSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText('No storage set up')).toBeVisible()
   await expect(page.getByText('not using storage provided by this app')).toBeVisible()
   expect((await appEntryOf(page))?.appStorage).toBe(false)
 

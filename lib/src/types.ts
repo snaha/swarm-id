@@ -606,9 +606,9 @@ export const PermissionNameSchema = z.enum(["dataSharing", "writeAccess"])
 export type PermissionName = z.infer<typeof PermissionNameSchema>
 
 /**
- * What the app holds of the account-wide sharing key right now (#885): its
- * own pinned values, else the account defaults, else on. `writeAccess` is
- * never on without `dataSharing`.
+ * What the app holds of the account-wide sharing key right now (#885): each
+ * switch is off until turned on for the app (#998). `writeAccess` is never on
+ * without `dataSharing`.
  */
 export const AppPermissionsSchema = z.object({
   dataSharing: z.boolean(),

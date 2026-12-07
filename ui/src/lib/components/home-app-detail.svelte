@@ -9,12 +9,15 @@
   to render framed (`routes/+layout.svelte`).
 
   App storage (#990, #999): the drives the app writes to, its primary first
-  marked (where a write that names no drive goes; the account default is the
-  star), each with a menu to change it or, but for the primary, remove it.
+  marked (where a write that names no drive goes, as the lib resolves it; the
+  account default is the star), each with a menu to change it or, but for the
+  primary, remove it.
   Either waits for a typed confirmation, since what the app saved stays
   behind (#925). An app that offered storage of its own at its last connect
-  gets a switch for it on top, confirmed both ways; while on, the drives are
-  hidden, as the app no longer writes to them.
+  gets a switch for it on top, confirmed both ways. It shows where the app's
+  writes go, by the proxy's rule: the user's choice, or with none made, on
+  when the app has no drive to write to. While on, the drives are hidden, as
+  the app no longer writes to them.
 
   App permissions (#998): the session length, applied at the app's next
   connect (a running session keeps its deadline), with the account default
@@ -35,6 +38,7 @@
     type PermissionName,
     appSessionDuration,
     effectivePermissions,
+    resolveStampForApp,
   } from '@snaha/swarm-id/internal'
 
   import { appStorageOffered } from '$lib/app-storage'
@@ -57,12 +61,14 @@
     type Grant,
     PERMISSION_NAMES,
     SWITCH_COPY,
+    appStorageInUse,
     askedPatch,
     customised,
     drivesTakenAway,
     editRows,
     grantAfterRowEdit,
     grantToConfirm,
+    rowsAfterChange,
     switchAriaLabel,
     unknownDriveLabel,
     writableBatches,
@@ -107,7 +113,17 @@
   // The app's storage: offered at its last connect, and only where the
   // proxy keeps the app's gateway (`appStorageOffered`).
   const offersStorage = $derived(appStorageOffered(app.offersStorage === true))
-  const usesAppStorage = $derived(offersStorage && app.appStorage === true)
+  /** Where a write that names no drive goes (#862); tombstones are skipped. */
+  const primaryHex = $derived(
+    resolveStampForApp(app, account, account.postageStamps)?.batchID.toHex(),
+  )
+  const usesAppStorage = $derived(
+    appStorageInUse(
+      offersStorage,
+      app.appStorage,
+      drives.find((drive) => drive.batchID.toHex() === primaryHex),
+    ),
+  )
   let storageSwitchTo = $state<boolean | undefined>(undefined)
 
   // An edit that takes drives away waits for the user to confirm it (#925).
@@ -124,18 +140,16 @@
     | undefined
   >(undefined)
 
-  /** "Change drive": the row being changed and the drive picked for it. */
-  let changing = $state<{ index: number; chosen: string } | undefined>(undefined)
+  /** "Change drive": the drive being replaced and the one picked for it. */
+  let changing = $state<{ from: string; chosen: string } | undefined>(undefined)
 
   const rows: PickerRow[] = $derived(editRows(app.drives, drives, defaultBatchHex))
   /** The rows holding a drive, with their place in `rows`. */
   const listed = $derived(
     rows.map((row, index) => ({ row, index })).filter(({ row }) => row.chosen !== ''),
   )
-  /** Where a write that names no drive goes: the first regular drive (#862). */
-  const primaryIndex = $derived(
-    listed.find(({ row }) => row.kind === 'regular')?.index ?? listed[0]?.index,
-  )
+  /** The row "Change drive" is open for; -1 once the grant no longer holds it. */
+  const changingIndex = $derived(rows.findIndex((row) => row.chosen === changing?.from))
 
   function nameOf(hex: string): string {
     const drive = drives.find((candidate) => candidate.batchID.toHex() === hex)
@@ -187,19 +201,11 @@
 
   function startChange(index: number) {
     const first = choicesFor(index)[0]
-    if (first) changing = { index, chosen: first.batchID.toHex() }
+    if (first) changing = { from: rows[index].chosen, chosen: first.batchID.toHex() }
   }
 
-  const changeProposal = $derived(
-    changing &&
-      proposal(
-        grantFor(
-          rows.map((row, i) =>
-            i === changing!.index ? { ...row, chosen: changing!.chosen } : row,
-          ),
-        ),
-      ),
-  )
+  const changedRows = $derived(changing && rowsAfterChange(rows, changing.from, changing.chosen))
+  const changeProposal = $derived(changedRows && proposal(grantFor(changedRows)))
 
   function confirm(next: { before: Grant; grant: Grant } | undefined) {
     if (!next) return
@@ -322,7 +328,7 @@
       <ul class="flex w-full flex-col gap-2">
         {#each listed as { row, index } (row.chosen)}
           {@const drive = drives.find((candidate) => candidate.batchID.toHex() === row.chosen)}
-          {@const primary = index === primaryIndex}
+          {@const primary = row.chosen === primaryHex}
           {@const canChange = choicesFor(index).length > 0}
           <li class="border-border flex w-full items-center gap-2 rounded-md border p-2 pl-4">
             <p class="truncate text-sm">{nameOf(row.chosen)}</p>
@@ -464,7 +470,7 @@
     onCancel={() => (changing = undefined)}
   >
     <Select
-      options={choicesFor(changing.index).map((drive) => ({
+      options={choicesFor(changingIndex).map((drive) => ({
         value: drive.batchID.toHex(),
         label: driveDisplayName(drive),
       }))}

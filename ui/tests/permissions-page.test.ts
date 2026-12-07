@@ -134,15 +134,14 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await expect.poll(() => permissions.isClosed()).toBe(true)
 
   // The live session sees it: the key is back. Write access was not asked,
-  // so it is not granted along, whatever the account default says.
+  // so it is not granted along.
   await expect(page.getByText('Read: on', { exact: true })).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Write: off', { exact: true })).toBeVisible()
   await page.goto(`${DEMO_URL}/account`)
   await expect(page.getByText('Sharing Key', { exact: true })).toBeVisible()
 
-  // Pinned apart from the account default: badged on the Apps tab, and the
-  // app's own page (#998) resets every pin at once, leaving the app following
-  // the account again.
+  // A switch turned on is badged on the Apps tab, and the app's own page
+  // (#998) resets every switch at once, leaving the app with both off.
   await page.goto('/')
   await page.getByRole('tab', { name: 'Apps' }).click()
   await expect(page.getByText('Custom permissions')).toBeVisible()
@@ -153,7 +152,7 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   const reset = page.getByRole('button', { name: 'Reset permissions' })
   await expect(read).toHaveAttribute('aria-checked', 'true')
   // Write access was pinned off along with it: the app holds what the popup
-  // showed, not the account default underneath.
+  // showed.
   await expect(write).toHaveAttribute('aria-checked', 'false')
   await reset.click()
   await expect(read).toHaveAttribute('aria-checked', 'false')
