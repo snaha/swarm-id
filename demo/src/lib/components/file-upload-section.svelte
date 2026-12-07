@@ -160,7 +160,7 @@
         <div>
           <Label for="file-deferred" class="cursor-pointer">Deferred upload mode</Label>
           <p class="text-xs text-muted-foreground mt-1">
-            Required for dev mode. Uncheck for direct uploads in production.
+            The node answers once it has stored the chunks and syncs them to the network afterwards.
           </p>
         </div>
       </div>

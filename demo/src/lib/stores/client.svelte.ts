@@ -381,9 +381,8 @@ async function onConnectionChange(info: ConnectionInfo) {
 /**
  * Drop the live client and invalidate any `initialize()` run still in flight.
  *
- * That run's tail (`getNodeInfo` → `checkAuthStatus`) is two gateway
- * round-trips long, so it is routinely still going when the user presses
- * Connect. Bumping the generation makes it stop at its next checkpoint instead
+ * That run's tail (`checkAuthStatus`) is a gateway round-trip long, so it is
+ * routinely still going when the user presses Connect. Bumping the generation makes it stop at its next checkpoint instead
  * of dereferencing the client this just cleared.
  */
 function teardownClient() {
@@ -452,20 +451,6 @@ async function runInitialize(generation: number) {
     socWriterInstance = instance.makeSOCWriter()
     logStore.log('Client initialized successfully')
 
-    try {
-      const nodeInfo = await instance.getNodeInfo()
-      if (generation !== initializeGeneration) return
-      const isDevMode = nodeInfo.beeMode === 'dev'
-      deferred = isDevMode
-      logStore.log(`Bee mode: ${nodeInfo.beeMode}, deferred default: ${isDevMode}`)
-    } catch (error) {
-      if (generation !== initializeGeneration) return
-      logStore.log(
-        `Could not determine beeMode, keeping default: ${error instanceof Error ? error.message : String(error)}`,
-        'warn',
-      )
-    }
-
     logStore.log('Checking auth status...')
     const status = await instance.checkAuthStatus()
     if (generation !== initializeGeneration) return
@@ -496,7 +481,7 @@ async function runInitialize(generation: number) {
  *
  * The run in flight wins over `client`: `runInitialize` publishes the client
  * before its awaits, so a caller that checked `client` first would sail past a
- * run that is still two round-trips from finished.
+ * run that is still a round-trip from finished.
  */
 function ensureInitialized(): Promise<void> {
   if (initializePromise) return initializePromise
