@@ -23,17 +23,21 @@ call. See [The Public Gateway](../public-gateway/).
 **Cause.** One of two things, and the message does not say which (the code is `timeout` either
 way).
 
-- The client's default `timeout` (30 s) bounds the whole request, uploads included. A file of a
-  few MB over a testnet or the public gateway takes longer.
+- The client's default `timeout` (30 s) bounds the whole request, uploads of plain bytes (a
+  `Uint8Array`) included. A file of a few MB over a testnet or the public gateway takes longer.
+  A `File`, `Blob` or stream is bounded by silence instead, at least 2 minutes by default; a
+  longer timeout lets its source stay silent for 10 minutes at most.
 - The upload is direct (`deferred: false`, the default) against a Bee node in dev mode, which
   serves only deferred uploads and never answers a direct one.
 
 **Fix.** For the first, pass a longer timeout in the call's `requestOptions` — the third argument
-of `uploadData`, the fourth of `uploadFile`:
+of `uploadData`, the fourth of `uploadFile`. For a `Uint8Array` it bounds the whole upload, so the
+10 minutes below are all the upload gets; for a `File`, `Blob` or stream it is how long the
+identity iframe may stay silent, and the upload itself may take longer:
 
 ```typescript
 await client.uploadData(data, {}, { timeout: 600_000 })
-await client.uploadFile(file, undefined, {}, { timeout: 600_000 })
+await client.uploadFile(data, 'report.pdf', {}, { timeout: 600_000 })
 ```
 
 or set `timeout` on the client for every call. For the second, ask the node with `getNodeInfo()`
