@@ -28,6 +28,13 @@
   // Dismissed until the dialog is next opened: it is mounted per opening (#1077).
   let warningVisible = $state(true)
 
+  // OK unmounts with the alert, so focus moves on to the first field rather
+  // than falling to <body>.
+  function dismissWarning() {
+    warningVisible = false
+    document.getElementById('bee-node-url')?.focus()
+  }
+
   let beeNodeUrl = $state(networkSettingsStore.beeNodeUrl)
   let gnosisRpcUrl = $state(networkSettingsStore.gnosisRpcUrl)
   // Captured once so the narrowing survives into the closures below.
@@ -136,7 +143,7 @@
         you know what you're doing.
       </AlertDescription>
       <AlertAction class="top-1/2 -translate-y-1/2">
-        <Button variant="outline" size="xs" onclick={() => (warningVisible = false)}>OK</Button>
+        <Button variant="outline" size="xs" onclick={dismissWarning}>OK</Button>
       </AlertAction>
     </Alert>
   {/if}
