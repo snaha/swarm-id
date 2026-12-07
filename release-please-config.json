@@ -1,8 +1,10 @@
 {
   "packages": {
-    "lib": {
+    ".": {
       "release-type": "node",
       "package-name": "@snaha/swarm-id",
+      "changelog-path": "lib/CHANGELOG.md",
+      "extra-files": [{ "type": "json", "path": "lib/package.json", "jsonpath": "$.version" }],
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true

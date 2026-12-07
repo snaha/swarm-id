@@ -18,7 +18,14 @@ ahead of the release that ships it.
 publish, and neither runs on a push. Each builds every app every time. DigitalOcean builds a
 branch's newest commit, so the deploy first force-pushes the commit being deployed to
 `production`, and the app specs track that branch. A manual dispatch of either still deploys
-the commit it runs on. PR previews are unchanged.
+the commit it runs on.
+
+The release-please package is the repository root (`.`) rather than `lib`, still named
+`@snaha/swarm-id`: its version goes to `lib/package.json` through `extra-files` and to the root
+`package.json`, and its changelog stays in `lib/CHANGELOG.md`. A `fix:` or `feat:` anywhere opens
+a release PR, so a change to the identity UI, the demo, the docs or the signaling server has a
+release to ride. release-please has no option to watch extra paths for one package, which would
+have kept the package at `lib/`.
 
 **Why.** The sites and the package move together: what is live is a released version, and a
 breaking change can wait on `main` for its release. A release created by release-please does
@@ -26,11 +33,9 @@ not trigger other workflows, so the deploys are called from the release run rath
 listening for the release. Without `production`, anything merged while a release waits on its
 suites and approval would deploy with it.
 
-**Consequences.** Release-please releases only `lib/`, so a change to the identity UI, the demo,
-the docs or the signaling server goes live with the next lib release, which can be weeks away.
-Dispatching a deploy from `main` would ship every unreleased lib change with it, so a fix that
-cannot wait goes on a branch cut from the last release tag, and the deploy is dispatched from that
-branch. A dispatch from any branch moves `production` to that branch's commit. PR previews that
+**Consequences.** npm gets a new `@snaha/swarm-id` version for a change that does not touch the
+library, and its changelog lists commits from the whole repository; while the version is `0.x`
+that is noise, not breakage. A dispatch from any branch moves `production` to that branch's commit. PR previews that
 do not touch `signaling/` use production's signaling server, which now runs the last release, so
 an unreleased bus change on `main` breaks the previews of later PRs until it ships. A demo
 preview always gets its own UI preview, because production's UI is the last release too.
