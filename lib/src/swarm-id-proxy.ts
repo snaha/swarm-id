@@ -4615,7 +4615,6 @@ export class SwarmIdProxy {
         challenge,
         permissions: message.permissions,
         permissionsFor: connection.account.id.toHex(),
-        appStorage: this.subsidisedGatewayUrl !== undefined,
       },
     )
     const mode = message.popupMode ?? this.popupMode

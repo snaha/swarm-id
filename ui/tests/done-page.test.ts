@@ -41,6 +41,18 @@ function grantOf(page: Page) {
   }, DEMO_URL)
 }
 
+/** The demo's app entry's choice on the app's own storage. */
+function appStorageOf(page: Page) {
+  return page.evaluate((appUrl) => {
+    const doc = JSON.parse(localStorage.getItem('swarm-id-accounts') ?? '{}') as {
+      data?: { connectedApps?: { appUrl: string; appStorage?: boolean }[] }[]
+    }
+    return doc.data
+      ?.flatMap((account) => account.connectedApps ?? [])
+      .find((app) => app.appUrl === appUrl)?.appStorage
+  }, DEMO_URL)
+}
+
 /** Asserts the shared done view's drive pitch (the no-drive branch). */
 async function expectDrivePitch(page: Page) {
   await expect(page.getByText('Your Swarm ID is ready!')).toBeVisible()
@@ -331,9 +343,39 @@ test("the app's own storage stands in for the regular drive", async ({ page }) =
   await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
     timeout: CONNECTED_TIMEOUT_MS,
   })
-  // On the app's storage, no drive of the user's is granted.
+  // On the app's storage, no drive of the user's is granted, and the choice
+  // is recorded.
   await page.goto('/')
   expect(await grantOf(page)).toEqual([])
+  expect(await appStorageOf(page)).toBe(true)
+
+  // Turned off, "off" is recorded too, so the proxy does not fall back to
+  // the app's gateway for want of a stamp (#1108).
+  const accountButton = page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()
+  const reconnect = async () => {
+    await page.goto(DEMO_URL)
+    await accountButton.click()
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+    const reopened = await openConnectPopup(page)
+    await reopened.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
+    await reopened.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
+    await reopened.getByRole('button', { name: 'Confirm' }).click()
+    return reopened
+  }
+  let again = await reconnect()
+  const switchAgain = again.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(switchAgain).toHaveAttribute('aria-checked', 'true')
+  await switchAgain.click()
+  await goToApp(again)
+  await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
+  await page.goto('/')
+  expect(await appStorageOf(page)).toBe(false)
+
+  // A reconnect keeps that choice, though the account still has no drive.
+  again = await reconnect()
+  await expect(
+    again.getByRole('switch', { name: 'Use storage provided by this app' }),
+  ).toHaveAttribute('aria-checked', 'false')
 })
 
 // #879: a row waits on a drive, and the drive is created in another tab of the

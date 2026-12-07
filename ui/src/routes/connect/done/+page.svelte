@@ -190,7 +190,10 @@
     if (Array.isArray(requested)) {
       rows = pickerRows(requested, drives, defaultBatchHex, held)
     }
-    useAppStorage = offersStorage && regularDrives.length === 0
+    // A reconnect keeps the earlier choice; a first one is on only for an
+    // account with no regular drive to use instead.
+    const chosenBefore = existing?.revokedAt === undefined ? existing?.appStorage : undefined
+    useAppStorage = offersStorage && (chosenBefore ?? regularDrives.length === 0)
     grantAll = holdsAll
     initialSharing = effectivePermissions(existing, account.settings)
     sharing = { ...initialSharing }
@@ -221,6 +224,10 @@
         defaultBatchHex,
       ),
       ...askedPatch(initialSharing, sharing, switches),
+      // Written either way, so "off" is enforced too, not left to the
+      // fallback that uses the gateway when no stamp resolves (#1108).
+      // Unchanged, it is left alone, as the drives are.
+      ...(offersStorage && useAppStorage !== existing?.appStorage && { appStorage: useAppStorage }),
     }
     return Object.keys(grant).length > 0 ? grant : undefined
   }

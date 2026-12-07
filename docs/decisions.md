@@ -192,7 +192,8 @@ rest of the grant, and `offersStorage`, whether the app offered storage at its l
 writes that name no drive go to the gateway even with a stamp; off, they never fall back to it;
 absent, the fallback rule stands. A custom Bee node still drops the gateway whatever the choice.
 The drive grant is left as it is when the switch moves, so turning it off goes back to the same
-drives.
+drives. The connect screen writes the choice whichever way it is set, starting it on only for an
+account with no regular drive, and on a reconnect where the user left it.
 
 **Why.** Whoever pays decides where the data lives, and the user has to be able to see and
 change that. Keeping the drives in the grant makes the switch reversible without asking for
