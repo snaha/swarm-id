@@ -1,1 +1,0 @@
-import"../chunks/DLAPimam.js";import"../chunks/Rp5Lrdeo.js";import{t as e}from"../chunks/BGZprp5c.js";function t(t){e(t,{})}export{t as component};
