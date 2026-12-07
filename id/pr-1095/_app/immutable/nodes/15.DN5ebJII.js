@@ -1,1 +1,0 @@
-import"../chunks/DLAPimam.js";import"../chunks/CguttUIc.js";import{t as e}from"../chunks/D3JLXmSY.js";function t(t){e(t,{})}export{t as component};
