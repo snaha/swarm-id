@@ -74,7 +74,7 @@
     "@typescript-eslint/parser": "8.69.0",
     "@vitest/ui": "4.1.12",
     "cafe-utility": "34.0.0",
-    "esbuild": "0.28.0",
+    "esbuild": "0.28.2",
     "eslint": "10.9.1",
     "prettier": "3.7.3",
     "rollup": "4.67.4",

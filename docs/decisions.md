@@ -7,6 +7,19 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 `scripts/` is not in the dependency audit
+
+**Context.** `scripts/` has its own lockfile outside the workspace, so neither the root
+overrides nor `pnpm audit` (`.github/workflows/audit.yml`) reach it. Its ws and zod sat on
+versions with high advisories until Dependabot's alerts were read (#1137).
+
+**Decision.** The audit stays on the workspace lockfile. `scripts/` relies on Dependabot,
+which already watches its lockfile, and a fix there is a re-resolve of that lockfile.
+
+**Why.** The audit gates the npm publish and both production deploys, and `scripts/` ships
+in none of them: an advisory in a benchmark would block a release for nothing. Dependabot
+already found these; what was missing was acting on the alerts, not detecting them.
+
 ## 2026-12-07 A restored session ends only on an end newer than its connection
 
 **Context.** A reloaded partitioned session checks the account's published state on Swarm
