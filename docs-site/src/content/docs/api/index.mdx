@@ -1214,25 +1214,35 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 | `download(identifier, encryptionKey)`     | Downloads and decrypts an encrypted SOC                                  |
 | `rawDownload(identifier, encryptionKey?)` | Downloads an unencrypted SOC, or decrypts if `encryptionKey` is provided |
 
+**Upload options (`options`, for `upload` and `rawUpload`):**
+
+| Option     | Type      | Required | Description                                                                            |
+| ---------- | --------- | -------- | -------------------------------------------------------------------------------------- |
+| `batchID`  | `string`  | No       | The drive to write to, from [`getDrives()`](#getdrives); defaults to the primary drive |
+| `pin`      | `boolean` | No       | Whether to pin the SOC locally (ignored on a subsidised gateway)                       |
+| `tag`      | `number`  | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                  |
+| `deferred` | `boolean` | No       | Whether to use deferred upload (defaults to `false`); `true` against a dev-mode node   |
+| `encrypt`  | `boolean` | No       | `upload` only: `false` uploads the SOC unencrypted (defaults to `true`)                |
+
 **Returns (`upload`):** `Promise<SocUploadResult>`
 
-| Property        | Type                  | Description                                                                                                                  |
-| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `reference`     | `string`              | SOC chunk reference                                                                                                          |
-| `owner`         | `string`              | SOC owner address                                                                                                            |
-| `encryptionKey` | `string`              | Encryption key for decrypting the SOC                                                                                        |
-| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload; `undefined` for a direct upload with no `tag` |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                |
+| Property        | Type                  | Description                                                                                                                                                                              |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference`     | `string`              | SOC chunk reference                                                                                                                                                                      |
+| `owner`         | `string`              | SOC owner address                                                                                                                                                                        |
+| `encryptionKey` | `string`              | Encryption key for decrypting the SOC                                                                                                                                                    |
+| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
 
 **Returns (`rawUpload`):** `Promise<SocRawUploadResult>`
 
-| Property        | Type                  | Description                                                                                                                  |
-| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `reference`     | `string`              | SOC chunk reference                                                                                                          |
-| `owner`         | `string`              | SOC owner address                                                                                                            |
-| `encryptionKey` | `string`              | Optional; present only if returned by proxy                                                                                  |
-| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload; `undefined` for a direct upload with no `tag` |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                |
+| Property        | Type                  | Description                                                                                                                                                                              |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference`     | `string`              | SOC chunk reference                                                                                                                                                                      |
+| `owner`         | `string`              | SOC owner address                                                                                                                                                                        |
+| `encryptionKey` | `string`              | Optional; present only if returned by proxy                                                                                                                                              |
+| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
 
 **Throws:**
 
@@ -1367,12 +1377,12 @@ Creates a feed writer for updating and reading a topic. If `signer` is omitted, 
 
 **Epoch upload options (`options`):**
 
-| Option          | Type                         | Required | Description                                            |
-| --------------- | ---------------------------- | -------- | ------------------------------------------------------ |
-| `at`            | `number \| string \| bigint` | No       | Unix timestamp (seconds); defaults to current time     |
-| `encrypt`       | `boolean`                    | No       | Whether payload uploads are encrypted (default `true`) |
-| `uploadOptions` | `UploadOptions`              | No       | Upload configuration (tag, pin, deferred, etc.)        |
-| `encryptionKey` | `Uint8Array \| string`       | No       | Encryption key for encrypted feed updates              |
+| Option          | Type                         | Required | Description                                                                                                                                                         |
+| --------------- | ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at`            | `number \| string \| bigint` | No       | Unix timestamp (seconds); defaults to current time                                                                                                                  |
+| `encrypt`       | `boolean`                    | No       | Whether payload uploads are encrypted (default `true`)                                                                                                              |
+| `uploadOptions` | `UploadOptions`              | No       | Upload configuration for the payload (`tag`, `pin`, `deferred`, etc.), as for `uploadData`. The feed update's own SOC takes none of it and is always written direct |
+| `encryptionKey` | `Uint8Array \| string`       | No       | Encryption key for encrypted feed updates                                                                                                                           |
 
 **Returns (`uploadPayload` / `uploadReference` / `uploadRawPayload` / `uploadRawReference`):**
 
@@ -1481,6 +1491,17 @@ Creates a sequential feed writer for updating and reading a topic. If `signer` i
 | `encrypt`         | `boolean`                    | No       | Whether to encrypt the data                                                          |
 | `tag`             | `number`                     | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                |
 | `deferred`        | `boolean`                    | No       | Whether to use deferred upload (defaults to `false`); `true` against a dev-mode node |
+
+**Returns (`uploadPayload` / `uploadRawPayload` / `uploadReference`):** `Promise<SequentialFeedUploadResult>`
+
+| Property        | Type                  | Description                                                                                                                                                                              |
+| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference`     | `string`              | SOC address of the feed update                                                                                                                                                           |
+| `feedIndex`     | `string`              | Feed index the update was written at (stringified uint64)                                                                                                                                |
+| `owner`         | `string`              | Feed owner address                                                                                                                                                                       |
+| `encryptionKey` | `string \| undefined` | Encryption key for decrypting the payload, if encrypted                                                                                                                                  |
+| `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
 
 **Example:**
 
@@ -1605,7 +1626,7 @@ Use the signer obtained from `gsocMine()` to send messages that will be routed t
 | `requestOptions.endlesslyRetry` | `boolean`                | No       | Whether to retry endlessly                                                                                                                                                                                                                                                                |
 | `requestOptions.signal`         | `AbortSignal`            | No       | Stops the call: the promise rejects at once with code `aborted`, and the proxy aborts its Bee requests and stops stamping                                                                                                                                                                 |
 
-**Returns:** `Promise<UploadResult>` - Contains the `reference` of the uploaded chunk, and `tagUid` only when you passed a `tag` or `deferred: true`: a direct send makes no tag
+**Returns:** `Promise<UploadResult>` - Contains the `reference` of the uploaded chunk, and a `tagUid` when you passed a `tag`, or `deferred: true` and the node made one. A direct send makes no tag, and a subsidised gateway never returns one
 
 **Throws:**
 

@@ -88,8 +88,9 @@ does. Neither the [local cluster](../local-development/) nor the public gateway 
 
 The same goes for single-owner chunk and feed writes, which are direct by default too: pass
 `deferred: true` to the SOC writer's `upload` and `rawUpload`, to `gsocSend`, and to the
-sequential feed writer's uploads. An epoch feed update always writes its SOC direct, so it does
-not work against a dev-mode node.
+sequential feed writer's uploads. An epoch feed writer's `uploadOptions.deferred` covers only the
+payload: the feed update's own SOC is always written direct, so against a dev-mode node the
+payload lands and the update then times out.
 
 ## The local development cluster
 
