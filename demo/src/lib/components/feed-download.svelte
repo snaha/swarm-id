@@ -90,6 +90,7 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       if (isManifestCompat) {
         logStore.log('Using manifest compatibility mode (flat manifest download)')
 
@@ -100,12 +101,12 @@
         if (isEpoch) {
           let atRaw = downloadAt || Math.floor(Date.now() / 1000).toString()
           if (!downloadAt) onDownloadAtUpdate?.(atRaw)
-          const reader = clientStore.client!.feed.makeEpochReader({ topic, owner })
+          const reader = client.feed.makeEpochReader({ topic, owner })
           const feedResult = await reader.downloadRawReference({ at: atRaw })
           manifestReference = feedResult.reference ?? ''
           logStore.log(`Got manifest reference from epoch feed: ${manifestReference}`)
         } else {
-          const reader = clientStore.client!.feed.makeSequentialReader({ topic, owner })
+          const reader = client.feed.makeSequentialReader({ topic, owner })
           const feedResult = await reader.downloadRawPayload(getDownloadOptions())
           const manifestRefBytes = feedResult.payload
           manifestReference = uint8ArrayToHex(manifestRefBytes)
@@ -121,7 +122,7 @@
         }
 
         logStore.log('Step 2: Downloading flat manifest data...')
-        const manifestData = await clientStore.client!.data.download(manifestReference)
+        const manifestData = await client.data.download(manifestReference)
         logStore.log(`Flat manifest downloaded: ${manifestData.length} bytes`)
 
         const childNodeRef = extractContentFromFlatManifest(manifestData)
@@ -134,7 +135,7 @@
         }
 
         logStore.log('Step 4: Downloading child manifest node...')
-        const childNodeData = await clientStore.client!.data.download(childNodeRef)
+        const childNodeData = await client.data.download(childNodeRef)
         logStore.log(`Child node downloaded: ${childNodeData.length} bytes`)
 
         const contentReference = extractEntryFromManifest(childNodeData)
@@ -147,7 +148,7 @@
         }
 
         logStore.log(`Step 6: Downloading content from reference ${contentReference}...`)
-        const contentData = await clientStore.client!.data.download(contentReference)
+        const contentData = await client.data.download(contentReference)
         const text = new TextDecoder().decode(contentData)
 
         result = {
@@ -169,14 +170,14 @@
         logStore.log(
           `Epoch download payload start: at=${atRaw} topic=${topic} owner=${owner || 'proxy'}`,
         )
-        const reader = clientStore.client!.feed.makeEpochReader({ topic, owner })
+        const reader = client.feed.makeEpochReader({ topic, owner })
         let key = resolveEpochEncryptionKey(encryptionKey)
         onEncryptionKeyUpdate?.(key)
         logStore.log(`Epoch download key: ${key.slice(0, 8)}... (allZero=${/^0+$/.test(key)})`)
         let feedResult = await reader.downloadPayload({ at: atRaw, encryptionKey: key })
         if (!feedResult.reference && owner) {
           logStore.log('Epoch download retrying without owner')
-          const fallbackReader = clientStore.client!.feed.makeEpochReader({ topic })
+          const fallbackReader = client.feed.makeEpochReader({ topic })
           feedResult = await fallbackReader.downloadPayload({
             at: atRaw,
             encryptionKey: key,
@@ -210,7 +211,7 @@
           logStore.log('Epoch feed download successful')
         }
       } else {
-        const reader = clientStore.client!.feed.makeSequentialReader({ topic, owner })
+        const reader = client.feed.makeSequentialReader({ topic, owner })
         if (!encryptionKey || encryptionKey.length !== 64) {
           error = 'Encryption key must be 64 hex chars'
           logStore.log('Missing encryption key', 'error')
@@ -266,13 +267,14 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       if (isEpoch) {
         let atRaw = downloadAt || Math.floor(Date.now() / 1000).toString()
         if (!downloadAt) onDownloadAtUpdate?.(atRaw)
         logStore.log(
           `Epoch download reference start: at=${atRaw} topic=${topic} owner=${owner || 'proxy'}`,
         )
-        const reader = clientStore.client!.feed.makeEpochReader({ topic, owner })
+        const reader = client.feed.makeEpochReader({ topic, owner })
         let key = resolveEpochEncryptionKey(encryptionKey)
         onEncryptionKeyUpdate?.(key)
         logStore.log(`Epoch download key: ${key.slice(0, 8)}... (allZero=${/^0+$/.test(key)})`)
@@ -282,7 +284,7 @@
         })
         if (!feedResult.reference && owner) {
           logStore.log('Epoch download retrying without owner')
-          const fallbackReader = clientStore.client!.feed.makeEpochReader({ topic })
+          const fallbackReader = client.feed.makeEpochReader({ topic })
           feedResult = await fallbackReader.downloadReference({
             at: atRaw,
             encryptionKey: key,
@@ -294,7 +296,7 @@
         }
         logStore.log('Epoch feed download reference successful')
       } else {
-        const reader = clientStore.client!.feed.makeSequentialReader({ topic, owner })
+        const reader = client.feed.makeSequentialReader({ topic, owner })
         if (!encryptionKey || encryptionKey.length !== 64) {
           error = 'Encryption key must be 64 hex chars'
           logStore.log('Missing encryption key', 'error')

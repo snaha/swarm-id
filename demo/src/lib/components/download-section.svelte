@@ -50,8 +50,9 @@
 
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
+      const client = clientStore.requireClient()
       logStore.log(`Downloading data from reference: ${ref}`)
-      const data = await clientStore.client!.data.download(ref)
+      const data = await client.data.download(ref)
       const text = new TextDecoder().decode(data)
       logStore.log(describeDownload(stopWatching()))
       logStore.log(`Download successful! (${data.length} bytes)`)
@@ -75,8 +76,9 @@
     const name = `swarm-${ref.slice(0, FILE_NAME_REFERENCE_CHARS)}.bin`
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
+      const client = clientStore.requireClient()
       logStore.log(`Streaming data to disk from reference: ${ref}`)
-      const outcome = await saveStream(name, () => clientStore.client!.data.downloadReadable(ref))
+      const outcome = await saveStream(name, () => client.data.downloadReadable(ref))
       if (outcome.path === 'cancelled') {
         logStore.log(`Save of ${name} cancelled in the picker; nothing was downloaded`)
         return

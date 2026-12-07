@@ -529,6 +529,16 @@ export const clientStore = {
   get client() {
     return client
   },
+  /**
+   * The live client, for a handler about to run an operation on it. Throws
+   * when there is none (before mount, or between a teardown and the rebuild),
+   * so the handler fails with a clear message. Take it once per operation and
+   * keep the reference, so every step runs against the same client.
+   */
+  requireClient(): SwarmIdClient {
+    if (!client) throw new Error('Swarm ID client is not initialised')
+    return client
+  },
   get authenticated() {
     return authenticated
   },

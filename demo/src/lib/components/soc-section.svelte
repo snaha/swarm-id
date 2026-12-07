@@ -153,7 +153,7 @@
     }
 
     try {
-      const reader = clientStore.client!.soc.makeReader(owner)
+      const reader = client.soc.makeReader(owner)
       logStore.log('Downloading encrypted SOC...')
       const soc = await reader.download(downloadIdentifier, encryptionKey)
       const text = new TextDecoder().decode(soc.payload)
@@ -189,7 +189,7 @@
     }
 
     try {
-      const reader = clientStore.client!.soc.makeReader(owner)
+      const reader = client.soc.makeReader(owner)
       logStore.log('Downloading raw SOC...')
       const soc = await reader.rawDownload(downloadIdentifier)
       const text = new TextDecoder().decode(soc.payload)
