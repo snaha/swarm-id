@@ -3,8 +3,6 @@
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
 
-import { Objects } from "cafe-utility"
-
 /** Contract addresses the machinery talks to. */
 export interface MultichainAddresses {
   bzz: `0x${string}`
@@ -75,11 +73,22 @@ const GNOSIS_MAINNET_DEFAULTS: MultichainSettings = {
   sushiV3WxdaiUsdcPoolFee: 100,
 }
 
+/** An override left `undefined` keeps the preset's value instead of erasing it. */
+function withoutUndefined<T extends object>(overrides: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(overrides).filter(([, value]) => value !== undefined),
+  ) as Partial<T>
+}
+
 export function gnosisMainnetSettings(
   overrides?: Partial<MultichainSettings>,
 ): MultichainSettings {
-  return Objects.deepMerge2(
-    GNOSIS_MAINNET_DEFAULTS,
-    overrides ?? {},
-  ) as MultichainSettings
+  return {
+    ...GNOSIS_MAINNET_DEFAULTS,
+    ...withoutUndefined(overrides ?? {}),
+    addresses: {
+      ...GNOSIS_MAINNET_DEFAULTS.addresses,
+      ...withoutUndefined(overrides?.addresses ?? {}),
+    },
+  }
 }

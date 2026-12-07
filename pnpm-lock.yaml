@@ -70,8 +70,8 @@ importers:
         specifier: 10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
       '@ethersphere/bee-js':
-        specifier: 13.2.0
-        version: 13.2.0
+        specifier: file:../vendor/bee-js-upcoming-f2fd121.tgz
+        version: file:vendor/bee-js-upcoming-f2fd121.tgz
       '@snaha/swarm-id':
         specifier: workspace:*
         version: link:../lib
@@ -169,11 +169,11 @@ importers:
   lib:
     dependencies:
       '@ethersphere/bee-js':
-        specifier: 13.2.0
-        version: 13.2.0
+        specifier: file:../vendor/bee-js-upcoming-f2fd121.tgz
+        version: file:vendor/bee-js-upcoming-f2fd121.tgz
       '@ethersphere/core-sdk':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.3.0
+        version: 0.3.0
       '@noble/curves':
         specifier: 1.2.0
         version: 1.2.0
@@ -220,9 +220,6 @@ importers:
       '@vitest/ui':
         specifier: 4.1.12
         version: 4.1.12(vitest@4.1.12)
-      cafe-utility:
-        specifier: 34.0.0
-        version: 34.0.0
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -247,9 +244,6 @@ importers:
 
   multichain:
     dependencies:
-      cafe-utility:
-        specifier: 33.8.0
-        version: 33.8.0
       viem:
         specifier: 2.55.13
         version: 2.55.13(typescript@6.0.3)(zod@4.6.7)
@@ -325,8 +319,8 @@ importers:
   ui:
     dependencies:
       '@ethersphere/bee-js':
-        specifier: 13.2.0
-        version: 13.2.0
+        specifier: file:../vendor/bee-js-upcoming-f2fd121.tgz
+        version: file:vendor/bee-js-upcoming-f2fd121.tgz
       '@internationalized/date':
         specifier: 3.12.4
         version: 3.12.4
@@ -1164,13 +1158,14 @@ packages:
     resolution: {integrity: sha512-+CNAzxglkrpNf/kKywqQfk74QjtceuOE7Qm+AF8miRvPF/wmmK5+OJOgVh3AVTT3RP2mH3+FOaxlE5v72owk0A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@ethersphere/bee-js@13.2.0':
-    resolution: {integrity: sha512-GAl6xkAWwPvy2sxUkzWpaF3JULtOvZ3S1U3JwL5S24sYFjPoGbbsqdUz2TVQxoTMLHx1BRmLGbIExtMs9pl6Ag==}
+  '@ethersphere/bee-js@file:vendor/bee-js-upcoming-f2fd121.tgz':
+    resolution: {integrity: sha512-EveK25BlBb6BRN2p/ogK9MFsVANeOKG/6A5pe8vRHp+RUcel+OxUHm9Vq9mXaHANejK9addb5oI/IvjLqQNGzA==, tarball: file:vendor/bee-js-upcoming-f2fd121.tgz}
+    version: 13.2.0
     engines: {bee: 2.8.3, beeApiVersion: 8.2.0}
     hasBin: true
 
-  '@ethersphere/core-sdk@0.2.2':
-    resolution: {integrity: sha512-hfnjPlJbo+LKL34iTeUUVPc8mArMPkFhuKInbTqlwpNlpljeODbMNS3G39kDQHaMZi7zanMDGoD5INTjvokgyg==}
+  '@ethersphere/core-sdk@0.3.0':
+    resolution: {integrity: sha512-YbzlOnTVzVmCrFa33W2GgYmLcKMTlqq5Oq0PCpzTVBBOGbVAgUjFsvBspVPizgTOL6X1YJWT4DQ+fjwtxg2YwA==}
     engines: {node: '>=22'}
 
   '@expressive-code/core@0.44.0':
@@ -3141,12 +3136,6 @@ packages:
     resolution: {integrity: sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==}
     engines: {node: '>= 0.8'}
 
-  cafe-utility@33.8.0:
-    resolution: {integrity: sha512-qfbG8nHTY5jBfCSedG9+b57avhKePdiHfj2w0FMGokJuQU+3dxeT9+qasMReoXHBDp38CFHMSEvz5X0SDCXbWA==}
-
-  cafe-utility@34.0.0:
-    resolution: {integrity: sha512-4gxiVyngFbRa1G10+DIDUjk/Qu8OMxgK5bnNXMj4y80Tc+RLdZlk+pE7scgediQS2cxn8L+3XauS8tE62EfsTg==}
-
   call-bind-apply-helpers@1.0.2:
     resolution: {integrity: sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==}
     engines: {node: '>= 0.4'}
@@ -4081,11 +4070,6 @@ packages:
 
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
-
-  isomorphic-ws@5.0.0:
-    resolution: {integrity: sha512-muId7Zzn9ywDsyXgTIafTry2sV3nySZeUDe6YedVd1Hvuuep5AsIlqK+XefWpYTyJG5e503F2xIuT2lcU6rCSw==}
-    peerDependencies:
-      ws: 7.5.14
 
   isows@1.0.4:
     resolution: {integrity: sha512-hEzjY+x9u9hPmBom9IIAqdJCwNLax+xrPb51vEPpERoFlIxgmZcHzsT5jKG06nvInKOBGvReAVz80Umed5CczQ==}
@@ -6601,13 +6585,10 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@ethersphere/bee-js@13.2.0':
+  '@ethersphere/bee-js@file:vendor/bee-js-upcoming-f2fd121.tgz':
     dependencies:
-      '@ethersphere/core-sdk': 0.2.2
-      cafe-utility: 34.0.0
+      '@ethersphere/core-sdk': 0.3.0
       debug: 4.4.3
-      isomorphic-ws: 5.0.0(ws@8.23.0)
-      semver: 7.8.5
       ws: 8.23.0
       zod: 4.6.7
     transitivePeerDependencies:
@@ -6615,7 +6596,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@ethersphere/core-sdk@0.2.2':
+  '@ethersphere/core-sdk@0.3.0':
     dependencies:
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
@@ -7588,7 +7569,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.1
+      '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 
@@ -9466,10 +9447,6 @@ snapshots:
 
   bytes@3.1.2: {}
 
-  cafe-utility@33.8.0: {}
-
-  cafe-utility@34.0.0: {}
-
   call-bind-apply-helpers@1.0.2:
     dependencies:
       es-errors: 1.3.0
@@ -10556,10 +10533,6 @@ snapshots:
       is-docker: 2.2.1
 
   isexe@2.0.0: {}
-
-  isomorphic-ws@5.0.0(ws@8.23.0):
-    dependencies:
-      ws: 8.23.0
 
   isows@1.0.4(ws@8.23.0):
     dependencies:

@@ -7,7 +7,6 @@
  * Provides mock storage and helpers for testing epoch feed operations
  */
 
-import { Optional } from "cafe-utility"
 import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
 import { hexToUint8Array, uint8ArrayToHex } from "../../../utils/hex"
 import {
@@ -16,6 +15,7 @@ import {
   Topic,
   EthAddress,
   BatchId,
+  MantarayNode,
   Reference,
   Signature,
 } from "@ethersphere/bee-js"
@@ -25,6 +25,17 @@ import {
   NUM_BUCKETS,
   calculateMaxSlotsPerBucket,
 } from "../../../utils/batch-utilization"
+
+/**
+ * An upload that made no ACT history. bee-js types the field with an `Optional`
+ * class it does not export, so the empty one is borrowed from a manifest with
+ * no root metadata and retyped by `map`, which never calls back on an empty value.
+ */
+const NO_HISTORY_ADDRESS: UploadResult["historyAddress"] = new MantarayNode()
+  .getRootMetadata()
+  .map<Reference>(() => {
+    throw new Error("an empty Optional has nothing to map")
+  })
 
 /**
  * In-memory chunk storage for testing
@@ -114,7 +125,7 @@ export class MockBee extends Bee {
     await this.store.put(reference, data)
     return {
       reference: new Reference(reference),
-      historyAddress: Optional.empty(),
+      historyAddress: NO_HISTORY_ADDRESS,
     }
   }
 
