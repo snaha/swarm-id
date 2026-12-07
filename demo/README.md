@@ -103,14 +103,14 @@ The identity management (authentication, key derivation, storage) is handled by 
 ```javascript
 const data = new TextEncoder().encode('Hello, Swarm!')
 // No batch id: the proxy picks the stamp the connected account has for this app.
-const result = await client.uploadData(data, { encrypt: true })
+const result = await client.data.upload(data, { encrypt: true })
 console.log('Reference:', result.reference)
 ```
 
 ### Download Data
 
 ```javascript
-const data = await client.downloadData('reference-hash')
+const data = await client.data.download('reference-hash')
 const text = new TextDecoder().decode(data)
 console.log('Downloaded:', text)
 ```

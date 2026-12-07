@@ -48,7 +48,7 @@ await client.initialize()
 // subsidised gateway), so gate uploads on both.
 const info = client.connectionInfo
 if (info.identity && info.canUpload) {
-  const result = await client.uploadData(new TextEncoder().encode('Hello, Swarm!'))
+  const result = await client.data.upload(new TextEncoder().encode('Hello, Swarm!'))
   console.log('Uploaded:', result.reference)
 }
 

@@ -54,7 +54,7 @@
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
       logStore.log(`Uploading folder: ${files.length} files, ${formatBytes(totalBytes)}...`)
-      const uploadResult = await clientStore.client!.uploadFiles(files, {
+      const uploadResult = await clientStore.client!.collection.upload(files, {
         ...clientStore.uploadTarget,
         encrypt,
         indexDocument: indexDocument || undefined,
@@ -73,7 +73,7 @@
           { label: 'Time', value: `${elapsed.toFixed(2)}s` },
         ],
         footnote: encrypt
-          ? 'The reference carries the key: read the folder back with listFiles and downloadFile, never from a gateway URL.'
+          ? 'The reference carries the key: read the folder back with collection.list and file.download, never from a gateway URL.'
           : 'Anyone with the reference can read the folder at /bzz/<reference>/.',
       }
       onUploadResult?.(uploadResult.reference)

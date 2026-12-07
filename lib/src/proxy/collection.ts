@@ -64,7 +64,7 @@ export interface UploadCollectionOptions {
 }
 
 /**
- * What `uploadFile` and `uploadFiles` encrypt: everything by default, so the
+ * What `client.file.upload` and `client.collection.upload` encrypt: everything by default, so the
  * root reference carries a key. `encryptManifest: false` bares the manifest
  * over encrypted content; `encrypt: false` bares everything — a plain manifest
  * over plain content is the only shape a bare-manifest reader can use.

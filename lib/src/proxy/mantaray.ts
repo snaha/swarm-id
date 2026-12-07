@@ -40,9 +40,9 @@ export type UploadCallback = (
  * This is the variant that is safe to use from outside the proxy: the callback
  * receives a marshaled node payload and hands back the reference it was stored
  * under, so any uploader that wraps a payload in a chunk of its own fits.
- * `SwarmIdClient.uploadData` is the one to reach for — `uploadChunk` fits the
+ * `client.data.upload` is the one to reach for — `client.chunk.upload` fits the
  * contract too, but a node payload over its 4 KB chunk limit (a wide directory)
- * fails there, which is why the demo's feed upload uses `uploadData`.
+ * fails there, which is why the demo's feed upload uses `client.data.upload`.
  */
 export async function saveMantarayTreeRecursively(
   node: MantarayNode,
@@ -105,7 +105,7 @@ export type MantarayUploadCallback = (
  * bytes. The callback must therefore store them as-is: an uploader that treats
  * its argument as a payload and wraps it in a new chunk stores every node under
  * a different address than the tree records, which fails silently and leaves the
- * returned root reference pointing at nothing. `SwarmIdClient.uploadChunk` wraps
+ * returned root reference pointing at nothing. `client.chunk.upload` wraps
  * its input that way and cannot be used here; no public client method accepts a
  * finished chunk. Outside the proxy, use `saveMantarayTreeRecursively` instead.
  *
@@ -178,14 +178,14 @@ const NOT_A_MANIFEST_MESSAGES = ["invalid version hash", "data too short"]
  * a non-manifest root there means something else went wrong.
  */
 const NO_MANIFEST_MESSAGE =
-  "No manifest at this reference; a reference from uploadData needs downloadData."
+  "No manifest at this reference; a reference from client.data.upload needs client.data.download."
 
 /**
  * Unmarshal the root node of a manifest, translating the parse failures that
  * mean "this reference is not a manifest".
  *
  * Uploads and downloads come in pairs, and both downloads take a plain
- * string reference: handing an `uploadData` reference to a file download
+ * string reference: handing a `client.data.upload` reference to a file download
  * type-checks, and lands here. Only the root is translated — a root that
  * fails to parse is routinely just plain data, while a child that fails to
  * parse is a manifest with a corrupt node, which is a different problem and

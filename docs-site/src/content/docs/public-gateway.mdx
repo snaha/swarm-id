@@ -30,9 +30,9 @@ Measured on 2026-09-15; the gateway is operated by the Swarm Foundation and may 
 | `POST /bytes` with `swarm-postage-batch-id`        | `201`, but the id is **ignored** and the gateway's batch is spent. A user's own batch cannot be used this way.                                                                       |
 | `POST /bytes` with `swarm-postage-stamp`           | `400`: the gateway insists on `swarm-postage-batch-id`, which it then ignores.                                                                                                       |
 | `POST /chunks` with an envelope-stamped chunk      | `201`, and the **user's** batch is spent. The only way to spend your own batch through the gateway, and what Swarm ID does for every upload in `user-stamp` mode.                    |
-| `GET /bytes/<reference>`                           | The raw bytes an `uploadData` call stored.                                                                                                                                           |
-| `GET /bzz/<reference>/`                            | Resolves a **manifest**: what `uploadFile` and folder uploads produce. A raw-bytes reference here answers `308` to the trailing-slash form and then `404`.                           |
-| `GET /stamps`, `GET /stamps/<id>`                  | `404`. There are no stamp endpoints, so `getPostageBatch()` cannot refresh `usable` or `exists` from the node here and returns the stored snapshot.                                  |
+| `GET /bytes/<reference>`                           | The raw bytes a `client.data.upload` call stored.                                                                                                                                    |
+| `GET /bzz/<reference>/`                            | Resolves a **manifest**: what `client.file.upload` and folder uploads produce. A raw-bytes reference here answers `308` to the trailing-slash form and then `404`.                   |
+| `GET /stamps`, `GET /stamps/<id>`                  | `404`. There are no stamp endpoints, so `client.stamp.get()` cannot refresh `usable` or `exists` from the node here and returns the stored snapshot.                                 |
 | `GET /node`                                        | `404`. `getNodeInfo()` fails against the public gateway; see below.                                                                                                                  |
 | CORS preflight                                     | A short allow-list. `Swarm-Pin`, `Swarm-Tag` and the ACT headers are refused, which a browser reports only as `Failed to fetch`. Swarm ID sends none of them on the subsidised path. |
 
@@ -40,19 +40,19 @@ Measured on 2026-09-15; the gateway is operated by the Swarm Foundation and may 
 
 - **Do not gate anything on `getNodeInfo()`.** On the public gateway it fails, and no upload
   or download needs its answer.
-- **Pair the retrieval path with the upload method.** `uploadData` → `/bytes/<ref>` or
-  `downloadData`; `uploadFile` → `downloadFile`, or `/bzz/<ref>/` for a plain upload
+- **Pair the retrieval path with the upload method.** `client.data.upload` → `/bytes/<ref>` or
+  `client.data.download`; `client.file.upload` → `client.file.download`, or `/bzz/<ref>/` for a plain upload
   (`encrypt: false`). See the [API reference](../api/) for the same rule on each method.
 - **Never put an encrypted reference in a gateway URL.** The 128-hex reference from an
   encrypted upload contains the decryption key. A URL sends it to a third-party server,
-  which is the one place guaranteed to be logged. `uploadFile` and `uploadFiles` encrypt
-  by default. Fetch encrypted content through `downloadData` or `downloadFile`, which
+  which is the one place guaranteed to be logged. `client.file.upload` and `client.collection.upload` encrypt
+  by default. Fetch encrypted content through `client.data.download` or `client.file.download`, which
   decrypt in the browser.
 - **Retention is not stated.** Content the gateway stamps with its own batch lives as long as
   that batch does, on the operator's terms, and the client cannot read that lifetime (there
   is no `/stamps`). Do not point an on-chain commitment at gateway-funded content you could
   not re-upload; anything that must outlive a demo belongs on the user's own drive, whose
-  expiry `getPostageBatch()` reports.
+  expiry `client.stamp.get()` reports.
 - **It is shared and rate limited**, on the operator's terms. Use it for development, demos
   and hackathons; run your own [subsidised gateway](../subsidised-gateway/) or expect users
   to hold a drive before shipping.

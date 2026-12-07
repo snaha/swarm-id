@@ -85,7 +85,7 @@
   async function saveNote() {
     const client = clientStore.client
     if (!client) return
-    let drive = (await client.getDrives()).find((held) => held.kind === 'regular')
+    let drive = (await client.drive.list()).find((held) => held.kind === 'regular')
     if (!drive) {
       const granted = await client.requestDrives([
         { kind: 'regular', description: 'To save your notes.' },
@@ -97,7 +97,7 @@
       return
     }
     const note = new TextEncoder().encode(`A note saved at ${new Date().toISOString()}`)
-    const { reference } = await client.uploadData(note, { batchID: drive.batchID })
+    const { reference } = await client.data.upload(note, { batchID: drive.batchID })
     noteResult = `Saved to drive ${drive.batchID.slice(0, 8)}…: ${reference}`
   }
 </script>
@@ -181,7 +181,7 @@
       <CardTitle>What the app holds</CardTitle>
       <CardDescription>
         From <code class="bg-muted px-1 rounded">connectionInfo.permissions</code> and
-        <code class="bg-muted px-1 rounded">getDrives()</code>; changes the user makes in Swarm ID
+        <code class="bg-muted px-1 rounded">drive.list()</code>; changes the user makes in Swarm ID
         arrive live.
       </CardDescription>
     </CardHeader>
@@ -278,8 +278,8 @@
       <CardTitle>Ask when you need it</CardTitle>
       <CardDescription>
         What the docs recommend: connect asking for nothing, and ask for a drive from the click that
-        needs one. "Save a note" checks <code class="bg-muted px-1 rounded">getDrives()</code>, asks
-        with <code class="bg-muted px-1 rounded">requestDrives()</code> only when there is no regular
+        needs one. "Save a note" checks <code class="bg-muted px-1 rounded">drive.list()</code>,
+        asks with <code class="bg-muted px-1 rounded">requestDrives()</code> only when there is no regular
         drive, and saves nothing when the user declines.
       </CardDescription>
     </CardHeader>

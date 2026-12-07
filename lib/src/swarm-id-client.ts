@@ -94,6 +94,10 @@ import type {
   DriveCapacity,
   FitOptions,
   CapacityReadOptions,
+  FeedManifestOptions,
+  ActUploadResult,
+  ActAddGranteesResult,
+  ActRevokeGranteesResult,
 } from "./types"
 import {
   IframeToParentMessageSchema,
@@ -115,6 +119,16 @@ import {
   openPieceSource,
   type PieceSource,
 } from "./utils/piece-source"
+import { Data } from "./client/data"
+import { FileNamespace } from "./client/file"
+import { Collection } from "./client/collection"
+import { ChunkNamespace } from "./client/chunk"
+import { Soc } from "./client/soc"
+import { Messaging } from "./client/messaging"
+import { Feed } from "./client/feed"
+import { Grantee } from "./client/grantee"
+import { Stamp } from "./client/stamp"
+import { DriveNamespace } from "./client/drive"
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   QUEUED_SILENCE_TIMEOUT_MS,
@@ -205,7 +219,7 @@ function initDeadline(
  * // Check canUpload — an authenticated user can still lack upload capability
  * // when they have no postage stamp and no subsidised gateway is configured.
  * if (client.connectionInfo.identity && client.connectionInfo.canUpload) {
- *   const result = await client.uploadData(new Uint8Array([1, 2, 3]))
+ *   const result = await client.data.upload(new Uint8Array([1, 2, 3]))
  *   console.log('Uploaded with reference:', result.reference)
  * }
  * ```
@@ -241,6 +255,28 @@ function chunkWireOptions(
 }
 
 export class SwarmIdClient {
+  // Bee operations, in namespaces shaped like bee-js 13's (#946)
+  /** Raw bytes, with no manifest: `upload`, `download`, `downloadReadable` */
+  readonly data: Data = new Data(this)
+  /** One file in a manifest: `upload`, `download`, `downloadReadable` */
+  readonly file: FileNamespace = new FileNamespace(this)
+  /** Folders, one manifest for many files: `upload`, `list` */
+  readonly collection: Collection = new Collection(this)
+  /** Single content-addressed chunks: `upload`, `download` */
+  readonly chunk: ChunkNamespace = new ChunkNamespace(this)
+  /** Single owner chunks: `makeReader`, `makeWriter` */
+  readonly soc: Soc = new Soc(this)
+  /** GSOC messages: `gsocMine`, `gsocSend` */
+  readonly messaging: Messaging = new Messaging(this)
+  /** Epoch and sequential feeds: `makeEpochReader`, `makeEpochWriter`, `makeSequentialReader`, `makeSequentialWriter`, `createManifest` */
+  readonly feed: Feed = new Feed(this)
+  /** ACT-protected content and its grantees: `upload`, `download`, `downloadReadable`, `add`, `revoke`, `get` */
+  readonly grantee: Grantee = new Grantee(this)
+  /** The postage batch writes are stamped with: `get` */
+  readonly stamp: Stamp = new Stamp(this)
+  /** The drives this app was granted: `list`, `getCapacity`, `fitProbability` */
+  readonly drive: DriveNamespace = new DriveNamespace(this)
+
   private iframe: HTMLIFrameElement | undefined
   private iframeOrigin: string
   private iframePath: string
@@ -285,7 +321,7 @@ export class SwarmIdClient {
       started: () => void
       /**
        * Where a streaming upload's pulls are answered from, by the index a
-       * pull names: one source, or one per file of `uploadFiles`. Empty for
+       * pull names: one source, or one per file of `client.collection.upload`. Empty for
        * a request that streams nothing.
        */
       sources: readonly PieceSource[]
@@ -328,7 +364,7 @@ export class SwarmIdClient {
    * @param options.iframePath - The path to the proxy iframe (defaults to "/proxy")
    * @param options.timeout - Request timeout in milliseconds (defaults to 30000). Bounds each call's whole round trip through the iframe; a call's own `requestOptions.timeout` replaces it for that call. A write's time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
    * @param options.onConnectionChange - Callback invoked when the dApp-visible ConnectionInfo changes (identity, stamp, account type, auth)
-   * @param options.onDrivesChange - Callback invoked once at initialisation and when the app's drives change (grant, primary, lane, expiry); re-read `getDrives()` there
+   * @param options.onDrivesChange - Callback invoked once at initialisation and when the app's drives change (grant, primary, lane, expiry); re-read `client.drive.list()` there
    * @param options.popupMode - How to display the authentication popup: "popup" or "window" (defaults to "window")
    * @param options.metadata - Application metadata shown to users during authentication
    * @param options.metadata.name - Application name (1-100 characters)
@@ -679,7 +715,7 @@ export class SwarmIdClient {
         if (this.onConnectionChange) {
           this.onConnectionChange(info)
         }
-        // After the info, so a `getDrives()` read in the handler is current.
+        // After the info, so a `client.drive.list()` read in the handler is current.
         if (message.drivesChanged) this.onDrivesChange?.()
         break
       }
@@ -789,7 +825,7 @@ export class SwarmIdClient {
 
   /**
    * Send request and wait for response. `source` is what a streaming upload's
-   * pulls are answered from: one source, or one per file of `uploadFiles`.
+   * pulls are answered from: one source, or one per file of `client.collection.upload`.
    */
   private async sendRequest<
     TResponse,
@@ -1382,26 +1418,7 @@ export class SwarmIdClient {
   /**
    * Gets the current postage batch for the authenticated identity.
    *
-   * Returns information about the postage stamp associated with the
-   * connected identity, including batch ID, utilization, depth, and TTL.
-   *
-   * @param requestOptions - Request configuration, `signal` included
-   * @returns A promise resolving to the PostageBatch or undefined if none is configured
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const batch = await client.getPostageBatch()
-   * if (batch) {
-   *   console.log('Batch ID:', batch.batchID)
-   *   console.log('Utilization:', batch.utilization)
-   *   console.log('Depth:', batch.depth)
-   *   console.log('TTL:', batch.batchTTL)
-   * } else {
-   *   console.log('No postage batch configured')
-   * }
-   * ```
+   * @deprecated Use `client.stamp.get(...)` ({@link SwarmIdClient.stamp}): same arguments, same result (#946).
    */
   async getPostageBatch(
     requestOptions?: RequestOptions,
@@ -1423,16 +1440,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * The drives this app was granted (#862): each with the fields of
-   * {@link getPostageBatch}, its `kind`, and whether it is the primary — the
-   * one a write goes to when it names none. Name any of them on a write with
-   * `batchID`; one outside the grant rejects with `drive-not-granted`.
+   * The drives this app was granted.
    *
-   * @example
-   * ```typescript
-   * const scratch = (await client.getDrives()).find((d) => d.kind === 'scratch')
-   * await client.uploadData(frame, { batchID: scratch?.batchID })
-   * ```
+   * @deprecated Use `client.drive.list(...)` ({@link SwarmIdClient.drive}): same arguments, same result (#946).
    */
   async getDrives(requestOptions?: RequestOptions): Promise<Drive[]> {
     this.ensureReady()
@@ -1452,20 +1462,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * How much a drive holds and has left for this device (#772): the primary,
-   * or the one `batchID` names. The figures are those of the partition this
-   * device writes to; `partitions` breaks the drive down. Reads Swarm for the
-   * partitions this session does not hold, so call it when showing storage,
-   * not on every connection change. `undefined` for a scratch drive, which
-   * overwrites its oldest data instead of filling. The byte figures assume
-   * encrypted saves at `redundancyLevel` (default 0), since parity takes
-   * slots too (#928).
+   * How much a drive holds and has left for this device.
    *
-   * @example
-   * ```typescript
-   * const capacity = await client.getDriveCapacity()
-   * if (capacity) show(`${capacity.leftBytes} of ${capacity.sizeBytes} left`)
-   * ```
+   * @deprecated Use `client.drive.getCapacity(...)` ({@link SwarmIdClient.drive}): same arguments, same result (#946).
    */
   async getDriveCapacity(
     options?: CapacityReadOptions,
@@ -1485,19 +1484,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * The chance, from 0 to 1, that a save of `bytes` fits in a drive (#772):
-   * the primary, or the one `batchID` names. A save goes into the partition
-   * this device writes to, the same one {@link getDriveCapacity} reports, and
-   * fails if any of its chunks lands in a full bucket there. The chunk tree
-   * and the save's own extra chunks are counted. Always 1 on a scratch drive,
-   * which overwrites its oldest data.
+   * The chance, from 0 to 1, that a save of `bytes` fits in a drive.
    *
-   * @example
-   * ```typescript
-   * if ((await client.fitProbability(file.size)) < DEFAULT_FIT_CONFIDENCE) {
-   *   showDriveFull()
-   * }
-   * ```
+   * @deprecated Use `client.drive.fitProbability(...)` ({@link SwarmIdClient.drive}): same arguments, same result (#946).
    */
   async fitProbability(bytes: number, options?: FitOptions): Promise<number> {
     this.ensureReady()
@@ -1958,49 +1947,7 @@ export class SwarmIdClient {
   /**
    * Uploads raw binary data to the Swarm network.
    *
-   * Read the returned reference back with {@link downloadData}, or from a
-   * gateway at `/bytes/<reference>`. It carries no manifest, so
-   * {@link downloadFile} and `/bzz/` cannot resolve it.
-   *
-   * The data is uploaded using the authenticated user's postage stamp.
-   * Progress can be tracked via the optional callback.
-   *
-   * Pass a `Blob`, `File` or `ReadableStream` for a large file: it is read
-   * piece by piece, as fast as the node takes it, so it is never held whole.
-   * `requestOptions.timeout` then bounds the proxy's silence (default: at
-   * least 2 minutes), not the whole upload. The source may stay silent for 2
-   * minutes, or a longer timeout up to 10 minutes whatever it asks, before the
-   * upload fails with `timeout`: it holds the drive's write lock for every
-   * other writer meanwhile. A stream
-   * is locked while the upload reads it and handed back once read to the
-   * end; on failure or abort the stream is cancelled.
-   *
-   * @param data - The bytes to upload: a Uint8Array, Blob, File or ReadableStream
-   * @param options - Optional upload configuration
-   * @param options.pin - Whether to pin the data locally (defaults to false; ignored on a subsidised gateway)
-   * @param options.encrypt - Whether to encrypt the data (defaults to false)
-   * @param options.tag - Tag ID for tracking upload progress
-   * @param options.deferred - Whether to use deferred upload (defaults to false)
-   * @param options.onProgress - Optional callback for tracking upload progress
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the upload result
-   * @returns return.reference - The Swarm reference (hash) of the uploaded data
-   * @returns return.tagUid - The tag UID if a tag was created
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated or cannot upload
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const data = new TextEncoder().encode('Hello, Swarm!')
-   * const result = await client.uploadData(data, {
-   *   encrypt: true,
-   *   onProgress: (progress) => {
-   *     console.log(`Progress: ${progress.processed}/${progress.total}`)
-   *   },
-   * })
-   * console.log('Reference:', result.reference)
-   * ```
+   * @deprecated Use `client.data.upload(...)` ({@link SwarmIdClient.data}): same arguments, same result (#946).
    */
   async uploadData(
     data: UploadInput,
@@ -2052,31 +1999,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * Downloads raw binary data from the Swarm network: the counterpart of
-   * {@link uploadData}. Pass an encrypted (128-hex) reference here rather
-   * than putting it in a gateway URL — it contains the decryption key.
+   * Downloads raw binary data from the Swarm network.
    *
-   * @param reference - The Swarm reference (hash) of the data to download.
-   *                    Can be 64 hex chars (32 bytes) or 128 hex chars (64 bytes for encrypted)
-   * @param options - Optional download configuration
-   * @param options.redundancyStrategy - Strategy for handling redundancy (0-3)
-   * @param options.fallback - Whether to use fallback retrieval
-   * @param options.timeoutMs - Download timeout in milliseconds
-   * @param options.actPublisher - ACT publisher for encrypted content
-   * @param options.actHistoryAddress - ACT history address for encrypted content
-   * @param options.actTimestamp - ACT timestamp for encrypted content
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns A promise resolving to the downloaded data as a Uint8Array
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the reference is not found
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const data = await client.downloadData('a1b2c3...') // 64 char hex reference
-   * const text = new TextDecoder().decode(data)
-   * console.log('Downloaded:', text)
-   * ```
+   * @deprecated Use `client.data.download(...)` ({@link SwarmIdClient.data}): same arguments, same result (#946).
    */
   async downloadData(
     reference: Reference,
@@ -2102,27 +2027,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * {@link downloadData} for reading as the bytes arrive, so a large file is
-   * never held whole on either side of the iframe. The returned stream is
-   * pulled: it fetches one piece ahead of its reader and no further. Read it
-   * to the end, or cancel it or abort `requestOptions.signal` to stop the
-   * proxy.
+   * Downloads raw binary data as a stream, read as the bytes arrive.
    *
-   * `requestOptions.timeout` is how long the proxy may stay silent per piece
-   * (default: at least 2 minutes), not a bound on the whole download.
-   *
-   * @param reference - The Swarm reference of the data, 64 or 128 hex chars
-   * @param requestOptions - Optional request configuration
-   * @returns The content's stream and length in bytes
-   * @throws {Error} If the reference is not found: before any stream exists
-   *
-   * @example
-   * ```typescript
-   * // `writable` is ready before the call: the proxy ends a stream left
-   * // unread past the idle deadline.
-   * const { stream, size } = await client.downloadDataStream(reference)
-   * await stream.pipeTo(writable)
-   * ```
+   * @deprecated Use `client.data.downloadReadable(...)` ({@link SwarmIdClient.data}): same arguments, same result (#946).
    */
   async downloadDataStream(
     reference: Reference,
@@ -2184,50 +2091,9 @@ export class SwarmIdClient {
   // ============================================================================
 
   /**
-   * Uploads a file to the Swarm network, wrapped in a manifest that carries
-   * its name and content type. Read the reference back with
-   * {@link downloadFile}. A gateway's `/bzz/<reference>/` is only for a plain
-   * reference, uploaded with `encrypt: false`.
+   * Uploads a file to the Swarm network, wrapped in a manifest.
    *
-   * Takes what {@link uploadData} takes: a `File` (from a file input), a
-   * `Blob` or `ReadableStream`, read piece by piece and never held whole, or
-   * plain bytes. A `File`'s name is used unless `name` overrides it. A
-   * stream is handed back once read to the end; on failure or abort the
-   * stream is cancelled. `requestOptions.timeout` means what it does for
-   * {@link uploadData}.
-   *
-   * Content is encrypted unless `options.encrypt` is `false`, and the
-   * manifest too — a 64-byte reference that carries the key — unless
-   * `options.encrypt` or `options.encryptManifest` is `false`. The same rule
-   * as {@link uploadFiles}.
-   *
-   * @param file - The file to upload: a File, Blob, ReadableStream or Uint8Array
-   * @param name - Optional filename (a File's own name if not provided)
-   * @param options - Optional upload configuration
-   * @param options.pin - Whether to pin the file locally (defaults to false; ignored on a subsidised gateway)
-   * @param options.encrypt - Whether to encrypt the file content (defaults to true); `false` also leaves the manifest plain
-   * @param options.encryptManifest - Whether to encrypt the manifest too (defaults to true); `false` gives a 32-byte reference over encrypted content
-   * @param options.tag - Tag ID for tracking upload progress
-   * @param options.deferred - Whether to use deferred upload (defaults to false)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the upload result
-   * @returns return.reference - The Swarm reference (hash) of the uploaded file
-   * @returns return.tagUid - The tag UID if a tag was created
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated or cannot upload
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * // From file input
-   * const fileInput = document.querySelector('input[type="file"]')
-   * const file = fileInput.files[0]
-   * const result = await client.uploadFile(file)
-   *
-   * // From Uint8Array with custom name
-   * const data = new Uint8Array([...])
-   * const result = await client.uploadFile(data, 'document.pdf')
-   * ```
+   * @deprecated Use `client.file.upload(...)` ({@link SwarmIdClient.file}): same arguments, same result (#946).
    */
   async uploadFile(
     file: UploadInput,
@@ -2273,41 +2139,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * Downloads a file from the Swarm network: the counterpart of
-   * {@link uploadFile}. It resolves a manifest, so a reference produced by
-   * {@link uploadData} fails here inside the manifest parser; use
-   * {@link downloadData} for those.
+   * Downloads a file from the Swarm network.
    *
-   * Returns both the file data and its original filename (if available).
-   * For manifest references, an optional path can be specified to retrieve
-   * a specific file from the manifest.
-   *
-   * @param reference - The Swarm reference (hash) of the file to download
-   * @param path - Optional path within a manifest to retrieve a specific file
-   * @param options - Optional download configuration
-   * @param options.redundancyStrategy - Strategy for handling redundancy (0-3)
-   * @param options.fallback - Whether to use fallback retrieval
-   * @param options.timeoutMs - Download timeout in milliseconds
-   * @param options.actPublisher - ACT publisher for encrypted content
-   * @param options.actHistoryAddress - ACT history address for encrypted content
-   * @param options.actTimestamp - ACT timestamp for encrypted content
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns A promise resolving to the file data object
-   * @returns return.name - The filename
-   * @returns return.data - The file contents as a Uint8Array
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the reference is not found
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const file = await client.downloadFile('a1b2c3...')
-   * console.log('Filename:', file.name)
-   *
-   * // Create download link
-   * const blob = new Blob([file.data])
-   * const url = URL.createObjectURL(blob)
-   * ```
+   * @deprecated Use `client.file.download(...)` ({@link SwarmIdClient.file}): same arguments, same result (#946).
    */
   async downloadFile(
     reference: Reference,
@@ -2339,25 +2173,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * {@link downloadFile} for reading as the bytes arrive, so a large file is
-   * never held whole on either side of the iframe: the manifest and the path
-   * are resolved as there, then the content streams as from
-   * {@link downloadDataStream}, with the same contract.
+   * Downloads a file as a stream, read as the bytes arrive.
    *
-   * @param reference - The Swarm reference of the file's manifest
-   * @param path - Optional path within the manifest; its index document if not given
-   * @param requestOptions - Optional request configuration; `timeout` is how long the proxy may stay silent per piece
-   * @returns The file's name, and its content's stream and length in bytes
-   * @throws {Error} If the reference or the path is not found: before any stream exists
-   *
-   * @example
-   * ```typescript
-   * // The picker opens first: the click that allows it may no longer count
-   * // after a slow lookup, and the proxy ends a stream left unread.
-   * const handle = await window.showSaveFilePicker()
-   * const { stream } = await client.downloadFileStream(reference)
-   * await stream.pipeTo(await handle.createWritable())
-   * ```
+   * @deprecated Use `client.file.downloadReadable(...)` ({@link SwarmIdClient.file}): same arguments, same result (#946).
    */
   async downloadFileStream(
     reference: Reference,
@@ -2384,49 +2202,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * Uploads a folder as one manifest (#750): a fork per file with its path and
-   * content type, which a gateway serves at `/bzz/<reference>/<path>` when the
-   * folder is plain (`encrypt: false`). Takes what bee-js takes — the
-   * `FileList` of a `webkitdirectory` input or a dropped directory, a `File[]`,
-   * or `{ path, file }` pairs for a folder the app assembled itself. A `File`'s
-   * path is its `webkitRelativePath` minus the picked folder's own name, or its
-   * name.
+   * Uploads a folder as one manifest.
    *
-   * Content is encrypted unless `options.encrypt` is `false`, and the
-   * manifest too — a 64-byte root reference — unless `options.encrypt` or
-   * `options.encryptManifest` is `false`. Name `options.indexDocument` for
-   * the bare `/bzz/<reference>/` to serve a file. Read a folder back with
-   * {@link listFiles} and {@link downloadData} per entry, or one file with
-   * {@link downloadFile} and its path.
-   *
-   * Each file is read piece by piece when the upload gets to it, one file at
-   * a time, so a folder is never held whole on either side of the iframe. A
-   * file that cannot be read therefore fails the upload only when the upload
-   * gets to it, after the earlier files' chunks are already stamped.
-   * `requestOptions.timeout` is how long the proxy may stay silent, and a
-   * file may stay silent for 2 minutes, or a longer timeout up to 10 minutes,
-   * as for a `Blob` given to {@link uploadData}.
-   *
-   * @param files - The folder's files
-   * @param options - Optional upload configuration; `onProgress` counts files, `useWorkers` / `workerCount` stamp in a pool as with {@link uploadData}
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` is how long the proxy may stay silent, as above. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the upload result
-   * @returns return.reference - The Swarm reference of the manifest
-   * @returns return.tagUid - The tag UID if a tag was created
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated or cannot upload
-   * @throws {Error} If two files share a path
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * // <input type="file" webkitdirectory>
-   * const { reference } = await client.uploadFiles(input.files, {
-   *   indexDocument: 'index.html',
-   * })
-   * // or assembled by the app
-   * await client.uploadFiles([{ path: 'a/b.txt', file: new Blob(['hi']) }])
-   * ```
+   * @deprecated Use `client.collection.upload(...)` ({@link SwarmIdClient.collection}): same arguments, same result (#946).
    */
   async uploadFiles(
     files: FileList | Iterable<File | CollectionFileInput>,
@@ -2484,23 +2262,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * Lists the files of a manifest uploaded with {@link uploadFiles} (or any
-   * manifest): each entry's path, content type, and the reference of its
-   * content, which {@link downloadData} reads.
+   * Lists the files of a manifest.
    *
-   * @param reference - The Swarm reference of the manifest
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry)
-   * @returns A promise resolving to the entries, the index-document fork excluded
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the reference is not a manifest or is not found
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * for (const { path, reference } of await client.listFiles(root)) {
-   *   const data = await client.downloadData(reference)
-   * }
-   * ```
+   * @deprecated Use `client.collection.list(...)` ({@link SwarmIdClient.collection}): same arguments, same result (#946).
    */
   async listFiles(
     reference: Reference,
@@ -2539,37 +2303,7 @@ export class SwarmIdClient {
   /**
    * Uploads a single chunk to the Swarm network.
    *
-   * Chunks are the fundamental unit of storage in Swarm (4KB each).
-   * This method is useful for low-level operations or when implementing
-   * custom chunking strategies.
-   *
-   * `data` is the chunk's payload, not a finished chunk: the proxy builds the
-   * content-addressed chunk around it (span header, BMT address) and returns
-   * that address. A chunk that already carries its span header is wrapped a
-   * second time and stored under an address nothing else computes (#774). To
-   * store a folder as a manifest, use {@link uploadFiles}; to save a Mantaray
-   * tree of your own, use `saveMantarayTreeRecursively` with {@link uploadData}.
-   *
-   * @param data - The chunk payload, 1 to 4096 bytes
-   * @param options - Optional upload configuration
-   * @param options.pin - Whether to pin the chunk locally (defaults to false; ignored on a subsidised gateway)
-   * @param options.encrypt - Whether to encrypt the chunk (defaults to false)
-   * @param options.tag - Tag ID for tracking upload progress
-   * @param options.deferred - Whether to use deferred upload (defaults to false)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the upload result
-   * @returns return.reference - The Swarm reference (hash) of the uploaded chunk
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated or cannot upload
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const chunk = new Uint8Array(4096) // 4KB chunk
-   * chunk.fill(0x42) // Fill with data
-   * const result = await client.uploadChunk(chunk)
-   * console.log('Chunk reference:', result.reference)
-   * ```
+   * @deprecated Use `client.chunk.upload(...)` ({@link SwarmIdClient.chunk}): same arguments, same result (#946).
    */
   async uploadChunk(
     data: Uint8Array,
@@ -2601,28 +2335,7 @@ export class SwarmIdClient {
   /**
    * Downloads a single chunk from the Swarm network.
    *
-   * Retrieves a chunk by its reference hash. This method is useful for
-   * low-level operations or when implementing custom retrieval strategies.
-   *
-   * @param reference - The Swarm reference (hash) of the chunk to download
-   * @param options - Optional download configuration
-   * @param options.redundancyStrategy - Strategy for handling redundancy (0-3)
-   * @param options.fallback - Whether to use fallback retrieval
-   * @param options.timeoutMs - Download timeout in milliseconds
-   * @param options.actPublisher - ACT publisher for encrypted content
-   * @param options.actHistoryAddress - ACT history address for encrypted content
-   * @param options.actTimestamp - ACT timestamp for encrypted content
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns A promise resolving to the chunk data as a Uint8Array
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the reference is not found
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const chunk = await client.downloadChunk('a1b2c3...')
-   * console.log('Chunk size:', chunk.length)
-   * ```
+   * @deprecated Use `client.chunk.download(...)` ({@link SwarmIdClient.chunk}): same arguments, same result (#946).
    */
   async downloadChunk(
     reference: Reference,
@@ -2654,18 +2367,7 @@ export class SwarmIdClient {
   /**
    * Returns an object for reading single owner chunks (SOC).
    *
-   * @param ownerAddress - Ethereum address of the SOC owner
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns SOCReader with `download` (encrypted) and `rawDownload` (unencrypted)
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const reader = client.makeSOCReader(owner)
-   * const soc = await reader.download(identifier, encryptionKey)
-   * console.log('Payload:', new TextDecoder().decode(soc.payload))
-   * ```
+   * @deprecated Use `client.soc.makeReader(...)` ({@link SwarmIdClient.soc}): same arguments, same result (#946).
    */
   makeSOCReader(
     ownerAddress: EthAddress | Uint8Array | string,
@@ -2728,20 +2430,7 @@ export class SwarmIdClient {
   /**
    * Returns an object for reading and writing single owner chunks (SOC).
    *
-   * Uploads are encrypted by default. Use `rawUpload` for unencrypted SOCs.
-   *
-   * @param signer - Optional SOC signer private key. If omitted, the proxy uses the app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns SOCWriter with `upload`, `rawUpload`, `download`, and `rawDownload`
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const writer = client.makeSOCWriter()
-   * const upload = await writer.upload(identifier, payload)
-   * const soc = await writer.download(identifier, upload.encryptionKey)
-   * ```
+   * @deprecated Use `client.soc.makeWriter(...)` ({@link SwarmIdClient.soc}): same arguments, same result (#946).
    */
   makeSOCWriter(
     signer?: PrivateKey | Uint8Array | string,
@@ -2892,13 +2581,7 @@ export class SwarmIdClient {
   /**
    * Returns an object for reading epoch-based feeds.
    *
-   * @param options - Feed reader options
-   * @param options.topic - Feed topic (32 bytes)
-   * @param options.owner - Optional feed owner address
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns FeedReader with `getOwner`, `downloadReference`, and `downloadPayload`
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the request times out
+   * @deprecated Use `client.feed.makeEpochReader(...)` ({@link SwarmIdClient.feed}): same arguments, same result (#946).
    */
   makeEpochFeedReader(
     options: FeedReaderOptions,
@@ -3049,13 +2732,7 @@ export class SwarmIdClient {
   /**
    * Returns an object for reading and writing epoch-based feeds.
    *
-   * @param options - Feed writer options
-   * @param options.topic - Feed topic (32 bytes)
-   * @param options.signer - Optional feed signer private key. If omitted, the proxy uses the app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns FeedWriter with `getOwner`, `downloadReference`, `downloadPayload`, `uploadPayload`, and `uploadReference`
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the request times out
+   * @deprecated Use `client.feed.makeEpochWriter(...)` ({@link SwarmIdClient.feed}): same arguments, same result (#946).
    */
   makeEpochFeedWriter(
     options: FeedWriterOptions,
@@ -3398,11 +3075,7 @@ export class SwarmIdClient {
   /**
    * Returns a sequential feed reader (chunk API only).
    *
-   * @param options - Sequential feed reader options
-   * @param options.topic - Feed topic (32 bytes)
-   * @param options.owner - Optional feed owner address
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns SequentialFeedReader with payload/reference download helpers
+   * @deprecated Use `client.feed.makeSequentialReader(...)` ({@link SwarmIdClient.feed}): same arguments, same result (#946).
    */
   makeSequentialFeedReader(
     options: SequentialFeedReaderOptions,
@@ -3552,11 +3225,7 @@ export class SwarmIdClient {
   /**
    * Returns a sequential feed writer (chunk API only).
    *
-   * @param options - Sequential feed writer options
-   * @param options.topic - Feed topic (32 bytes)
-   * @param options.signer - Optional signer private key. If omitted, proxy uses app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns SequentialFeedWriter with payload/reference upload helpers
+   * @deprecated Use `client.feed.makeSequentialWriter(...)` ({@link SwarmIdClient.feed}): same arguments, same result (#946).
    */
   makeSequentialFeedWriter(
     options: SequentialFeedWriterOptions,
@@ -3846,40 +3515,11 @@ export class SwarmIdClient {
   /**
    * Creates a feed manifest for accessing feed content via URL.
    *
-   * A feed manifest enables accessing the latest feed content via a URL path
-   * (e.g., `/bzz/{manifest-reference}/`). The manifest stores metadata about
-   * the feed including owner, topic, and type.
-   *
-   * @param topic - Feed topic (32-byte hex string)
-   * @param options - Optional configuration
-   * @param options.owner - Feed owner address; if omitted, uses app signer
-   * @param options.uploadOptions - Upload configuration (pin, deferred, etc.)
-   * @param requestOptions - Request configuration (timeout, headers). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns Promise resolving to the manifest reference
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If no owner is provided and no app signer is available
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * // Create manifest for a feed (uses app signer as owner)
-   * const manifestRef = await client.createFeedManifest(topic)
-   * console.log('Feed accessible at /bzz/' + manifestRef)
-   *
-   * // Create manifest with explicit owner
-   * const manifestRef = await client.createFeedManifest(topic, {
-   *   owner: '0x1234...',
-   * })
-   * ```
+   * @deprecated Use `client.feed.createManifest(...)` ({@link SwarmIdClient.feed}): same arguments, same result (#946).
    */
   async createFeedManifest(
     topic: string,
-    options?: {
-      owner?: string
-      /** Feed type: "Sequence" for sequential feeds, "Epoch" for epoch feeds. Default: "Sequence" */
-      feedType?: "Sequence" | "Epoch"
-      uploadOptions?: ChunkUploadOptions & Pick<UploadOptions, "encrypt">
-    },
+    options?: FeedManifestOptions,
     requestOptions?: RequestOptions,
   ): Promise<string> {
     this.ensureReady()
@@ -3909,24 +3549,7 @@ export class SwarmIdClient {
   /**
    * Mines a private key whose SOC address is proximate to a target overlay.
    *
-   * This is a synchronous, pure computation that does not require authentication.
-   * The mined signer can be used with {@link gsocSend} to send GSOC messages
-   * that route to the target overlay node.
-   *
-   * @param targetOverlay - The target overlay address to mine proximity for
-   * @param identifier - The GSOC identifier
-   * @param proximity - Optional proximity depth (defaults to 12 in bee-js)
-   * @returns A promise resolving to the mined signer as a hex string (private key)
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If no valid signer can be mined
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const signer = await client.gsocMine(targetOverlay, identifier)
-   * // Use signer with gsocSend
-   * await client.gsocSend(signer, identifier, data)
-   * ```
+   * @deprecated Use `client.messaging.gsocMine(...)` ({@link SwarmIdClient.messaging}): same arguments, same result (#946).
    */
   async gsocMine(
     targetOverlay: string,
@@ -3954,26 +3577,7 @@ export class SwarmIdClient {
   /**
    * Sends a GSOC (Global Single Owner Chunk) message using a mined signer.
    *
-   * The signer should be obtained from {@link gsocMine}. The message is sent
-   * using the proxy's stored postage batch ID.
-   *
-   * @param signer - The mined signer as a hex string (from gsocMine)
-   * @param identifier - The GSOC identifier
-   * @param data - The message data to send
-   * @param options - Optional upload configuration
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the upload result with reference and optional tagUid
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated
-   * @throws {Error} If no postage batch ID is available
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const signer = await client.gsocMine(targetOverlay, identifier)
-   * const result = await client.gsocSend(signer, identifier, new TextEncoder().encode('Hello!'))
-   * console.log('GSOC reference:', result.reference)
-   * ```
+   * @deprecated Use `client.messaging.gsocSend(...)` ({@link SwarmIdClient.messaging}): same arguments, same result (#946).
    */
   async gsocSend(
     signer: string,
@@ -4015,62 +3619,14 @@ export class SwarmIdClient {
   /**
    * Uploads data with ACT (Access Control Tries) protection.
    *
-   * This method encrypts the data and creates an ACT that controls who can decrypt it.
-   * Only the specified grantees (and the publisher) can decrypt and access the data.
-   *
-   * @param data - The bytes to upload: a Uint8Array, Blob, File or ReadableStream, read as {@link uploadData} reads it; on failure or abort the stream is cancelled
-   * @param grantees - Array of grantee public keys as compressed hex strings (33 bytes = 66 hex chars).
-   *   A grantee is either another user's `appKey.publicKey` (that user in this app origin only) or
-   *   their `identity.sharingPublicKey` (that user in every app they connect, #519)
-   * @param options - Optional upload configuration
-   * @param options.publisher - `"app"` (default) publishes with this origin's app key; `"identity"`
-   *   publishes with the account-wide sharing key, so any of the user's apps can manage the grantees later
-   * @param options.pin - Whether to pin the data locally (defaults to false; ignored on a subsidised gateway)
-   * @param options.tag - Tag ID for tracking upload progress
-   * @param options.deferred - Whether to use deferred upload (defaults to false)
-   * @param options.onProgress - Optional callback for tracking upload progress
-   * @param options.useWebSocket - Send the content over Bee's chunk stream, as `uploadData` does; the
-   *   manifest and the ACT's own chunks go over HTTP
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the ACT upload result
-   * @returns return.encryptedReference - The encrypted reference that must be stored with the ACT
-   * @returns return.actReference - The Swarm reference (hash) of the ACT manifest
-   * @returns return.historyReference - The Swarm reference of the history manifest (use for future operations)
-   * @returns return.granteeListReference - The Swarm reference of the encrypted grantee list
-   * @returns return.publisherPubKey - The publisher's compressed public key (share with grantees)
-   * @returns return.tagUid - The tag UID if a tag was created
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authenticated or cannot upload
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const data = new TextEncoder().encode('Secret message')
-   * const grantees = ['03a1b2c3...'] // Compressed public keys of allowed readers
-   * const result = await client.actUploadData(data, grantees, {
-   *   onProgress: (progress) => {
-   *     console.log(`Progress: ${progress.processed}/${progress.total}`)
-   *   },
-   * })
-   * console.log('History Reference:', result.historyReference)
-   * console.log('Encrypted Reference:', result.encryptedReference)
-   * console.log('Publisher Public Key:', result.publisherPubKey)
-   * ```
+   * @deprecated Use `client.grantee.upload(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actUploadData(
     data: UploadInput,
     grantees: string[],
     options?: ActUploadOptions,
     requestOptions?: RequestOptions,
-  ): Promise<{
-    encryptedReference: string
-    historyReference: string
-    granteeListReference: string
-    publisherPubKey: string
-    actReference: string
-    tagUid?: number
-    stampedChunks?: number
-  }> {
+  ): Promise<ActUploadResult> {
     this.ensureReady()
     const requestId = this.generateRequestId()
     const {
@@ -4117,32 +3673,7 @@ export class SwarmIdClient {
   /**
    * Downloads ACT-protected data from the Swarm network.
    *
-   * This method decrypts the ACT to recover the content reference,
-   * then downloads and returns the decrypted data. Only authorized
-   * grantees (including the publisher) can successfully decrypt.
-   *
-   * @param encryptedReference - The encrypted reference from actUploadData
-   * @param historyReference - The history reference from actUploadData
-   * @param publisherPubKey - The publisher's compressed public key from actUploadData
-   * @param timestamp - Optional timestamp to look up a specific ACT version
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns A promise resolving to the decrypted data as a Uint8Array
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not authorized to decrypt the ACT
-   * @throws {Error} If the references are not found
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * // Using the references from actUploadData
-   * const data = await client.actDownloadData(
-   *   encryptedReference,
-   *   historyReference,
-   *   publisherPubKey
-   * )
-   * const text = new TextDecoder().decode(data)
-   * console.log('Decrypted:', text)
-   * ```
+   * @deprecated Use `client.grantee.download(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actDownloadData(
     encryptedReference: string,
@@ -4172,16 +3703,9 @@ export class SwarmIdClient {
   }
 
   /**
-   * {@link actDownloadData} for reading as the bytes arrive. The same contract
-   * as {@link downloadDataStream}.
+   * Downloads ACT-protected data as a stream, read as the bytes arrive.
    *
-   * @param encryptedReference - The encrypted reference from actUploadData
-   * @param historyReference - The history reference from actUploadData
-   * @param publisherPubKey - The publisher's compressed public key from actUploadData
-   * @param timestamp - Optional timestamp to look up a specific ACT version
-   * @param requestOptions - Optional request configuration
-   * @returns The content's stream and length in bytes
-   * @throws {Error} If the user is not authorized to decrypt the ACT: before any stream exists
+   * @deprecated Use `client.grantee.downloadReadable(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actDownloadDataStream(
     encryptedReference: string,
@@ -4210,42 +3734,14 @@ export class SwarmIdClient {
   /**
    * Adds new grantees to an existing ACT.
    *
-   * This method adds new public keys to the ACT's access list.
-   * Only the publisher (original uploader) can add grantees.
-   * Returns new references since Swarm content is immutable.
-   *
-   * @param historyReference - The current history reference
-   * @param grantees - Array of new grantee public keys as compressed hex strings
-   * @param options - Optional `batchID`: the drive the new history and grantee list go to (#862)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the new references
-   * @returns return.historyReference - The new history reference after adding grantees
-   * @returns return.granteeListReference - The new grantee list reference
-   * @returns return.actReference - The new ACT reference
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not the publisher
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const newGrantees = ['03d4e5f6...'] // New public keys to grant access
-   * const result = await client.actAddGrantees(historyReference, newGrantees)
-   * console.log('New History Reference:', result.historyReference)
-   * // The encrypted reference remains the same
-   * ```
+   * @deprecated Use `client.grantee.add(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actAddGrantees(
     historyReference: string,
     grantees: string[],
     options?: DriveTargetOptions,
     requestOptions?: RequestOptions,
-  ): Promise<{
-    historyReference: string
-    granteeListReference: string
-    actReference: string
-    /** Chunks this write sent (#932) */
-    stampedChunks?: number
-  }> {
+  ): Promise<ActAddGranteesResult> {
     this.ensureReady()
     const requestId = this.generateRequestId()
 
@@ -4276,37 +3772,7 @@ export class SwarmIdClient {
   /**
    * Revokes grantees from an existing ACT.
    *
-   * This method removes public keys from the ACT's access list, producing a new
-   * ACT/history without the revoked entries.
-   *
-   * IMPORTANT: Revocation cannot un-share already-published content. A former
-   * grantee kept the access key while granted and the reference lives in
-   * immutable history, so they can still decrypt content published before
-   * revocation. Revocation only stops access to content published afterwards.
-   * The returned `encryptedReference` is unchanged — it is NOT re-encrypted, as
-   * that would leak the keystream to former grantees (#496).
-   *
-   * @param historyReference - The current history reference
-   * @param encryptedReference - The current encrypted reference
-   * @param revokeGrantees - Array of grantee public keys to revoke as compressed hex strings
-   * @param options - Optional `batchID`: the drive the rotated history goes to (#862)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
-   * @returns A promise resolving to the new references after revocation
-   * @returns return.encryptedReference - The content reference, unchanged
-   * @returns return.historyReference - The new history reference after revocation
-   * @returns return.granteeListReference - The new grantee list reference
-   * @returns return.actReference - The new ACT reference after revocation
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not the publisher
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const revokeKeys = ['03a1b2c3...'] // Public keys to revoke
-   * const result = await client.actRevokeGrantees(historyReference, encryptedReference, revokeKeys)
-   * console.log('New History Reference:', result.historyReference)
-   * // encryptedReference is unchanged; historyReference/actReference are new
-   * ```
+   * @deprecated Use `client.grantee.revoke(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actRevokeGrantees(
     historyReference: string,
@@ -4314,14 +3780,7 @@ export class SwarmIdClient {
     revokeGrantees: string[],
     options?: DriveTargetOptions,
     requestOptions?: RequestOptions,
-  ): Promise<{
-    encryptedReference: string
-    historyReference: string
-    granteeListReference: string
-    actReference: string
-    /** Chunks this write sent (#932) */
-    stampedChunks?: number
-  }> {
+  ): Promise<ActRevokeGranteesResult> {
     this.ensureReady()
     const requestId = this.generateRequestId()
 
@@ -4355,22 +3814,7 @@ export class SwarmIdClient {
   /**
    * Retrieves the list of grantees from an ACT.
    *
-   * Only the publisher (original uploader) can view the grantee list,
-   * as it is encrypted with the publisher's key.
-   *
-   * @param historyReference - The history reference
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
-   * @returns A promise resolving to an array of grantee public keys as compressed hex strings
-   * @throws {Error} If the client is not initialized
-   * @throws {Error} If the user is not the publisher
-   * @throws {Error} If the request times out
-   *
-   * @example
-   * ```typescript
-   * const grantees = await client.actGetGrantees(historyReference)
-   * console.log('Current grantees:', grantees.length)
-   * grantees.forEach(pubKey => console.log('  -', pubKey))
-   * ```
+   * @deprecated Use `client.grantee.get(...)` ({@link SwarmIdClient.grantee}): same arguments, same result (#946).
    */
   async actGetGrantees(
     historyReference: string,

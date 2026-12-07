@@ -52,7 +52,7 @@
     try {
       logStore.log(`Downloading file from reference: ${ref}`)
       const downloadStartTime = Date.now()
-      const fileData = await clientStore.client!.downloadFile(ref)
+      const fileData = await clientStore.client!.file.download(ref)
       const elapsedTime = (Date.now() - downloadStartTime) / 1000
       const speed = elapsedTime > 0 ? fileData.data.length / elapsedTime : 0
       logStore.log(describeDownload(stopWatching()))
@@ -91,7 +91,7 @@
     }
   }
 
-  /** `downloadFileStream`, saved to disk as it arrives; the bytes are never rendered. */
+  /** `file.downloadReadable`, saved to disk as it arrives; the bytes are never rendered. */
   async function handleStreamToDisk() {
     result = undefined
     error = undefined
@@ -105,7 +105,7 @@
       // the file's own name.
       const suggestedName = `swarm-${ref.slice(0, FILE_NAME_REFERENCE_CHARS)}`
       const outcome = await saveStream(suggestedName, () =>
-        clientStore.client!.downloadFileStream(ref),
+        clientStore.client!.file.downloadReadable(ref),
       )
       if (outcome.path === 'cancelled') {
         logStore.log('Save cancelled in the picker; nothing was downloaded')

@@ -112,7 +112,7 @@ export function partitionSessionStorageKey(parentOrigin: string): string {
 
 /**
  * The drive a write names, as a dApp may spell it: `0x`-prefixed or uppercase
- * hex is taken, and the proxy sees bare lowercase — how `getDrives()` reports
+ * hex is taken, and the proxy sees bare lowercase — how `client.drive.list()` reports
  * it and how the grant is keyed (#862).
  */
 export const DriveTargetSchema = z
@@ -190,7 +190,7 @@ export interface UploadProgress {
 
 export interface UploadOptions {
   /**
-   * The drive to write to, by batch id, from `getDrives()`. Without it the
+   * The drive to write to, by batch id, from `client.drive.list()`. Without it the
    * write goes to the app's primary drive. A drive the app was not granted
    * rejects with `drive-not-granted` (#862).
    */
@@ -204,10 +204,10 @@ export interface UploadOptions {
    * 1 medium, 2 strong, 3 insane, 4 paranoid. Each level adds Reed-Solomon
    * parity chunks to every batch of the content's chunks and replicas of its
    * root, so the content can be read with some chunks gone. The parity takes
-   * drive space: pass the same level to `getDriveCapacity`/`fitProbability`.
+   * drive space: pass the same level to `client.drive.getCapacity`/`client.drive.fitProbability`.
    * A file or folder upload replicates each manifest node too.
    * An ACT upload erasure-codes its content only. SOC and feed writes,
-   * `uploadChunk`, `gsocSend` and `createFeedManifest` take no level: they
+   * `client.chunk.upload`, `client.messaging.gsocSend` and `client.feed.createManifest` take no level: they
    * accept the option and ignore it.
    */
   redundancyLevel?: RedundancyLevel
@@ -256,7 +256,7 @@ export type RequestOptions =
 export type DownloadOptions = z.infer<typeof DownloadOptionsSchema>
 
 /**
- * What `uploadData`, `actUploadData` and `uploadFile` take. A `Blob` or
+ * What `client.data.upload`, `client.grantee.upload` and `client.file.upload` take. A `Blob` or
  * `ReadableStream` is read piece by piece as the upload goes, so it is never
  * held whole; plain bytes are copied across the iframe at once.
  */
@@ -280,7 +280,7 @@ export interface FileDownload extends DataDownload {
 }
 
 /**
- * Options for `uploadFiles` (#750). Content is encrypted unless `encrypt` is
+ * Options for `client.collection.upload` (#750). Content is encrypted unless `encrypt` is
  * `false`; the manifest — and so the root reference — is encrypted unless
  * `encrypt` or `encryptManifest` is `false`. `onProgress` counts files.
  */
@@ -303,7 +303,7 @@ export interface UploadFilesOptions extends Pick<
   errorDocument?: string
 }
 
-/** One file to upload with `uploadFiles`, when not handing over `File`s */
+/** One file to upload with `client.collection.upload`, when not handing over `File`s */
 export interface CollectionFileInput {
   /** Path inside the folder, `/`-separated, no leading slash */
   path: string
@@ -336,7 +336,7 @@ export const CollectionFileSchema = z.object({
 })
 export type CollectionFile = z.infer<typeof CollectionFileSchema>
 
-/** One file of a listed folder. `reference` is readable with `downloadData` */
+/** One file of a listed folder. `reference` is readable with `client.data.download` */
 export const CollectionEntrySchema = z.object({
   path: z.string(),
   reference: ReferenceSchema,
@@ -351,6 +351,39 @@ export interface ActUploadOptions extends UploadOptions {
    * sharing key, so any of the user's apps can manage the grantees later.
    */
   publisher?: ActPublisher
+}
+
+/** What `client.feed.createManifest` takes besides the topic. */
+export interface FeedManifestOptions {
+  owner?: string
+  /** Feed type: "Sequence" for sequential feeds, "Epoch" for epoch feeds. Default: "Sequence" */
+  feedType?: "Sequence" | "Epoch"
+  uploadOptions?: ChunkUploadOptions & Pick<UploadOptions, "encrypt">
+}
+
+/** What `client.grantee.upload` resolves to. */
+export interface ActUploadResult {
+  encryptedReference: string
+  historyReference: string
+  granteeListReference: string
+  publisherPubKey: string
+  actReference: string
+  tagUid?: number
+  stampedChunks?: number
+}
+
+/** What `client.grantee.add` resolves to. */
+export interface ActAddGranteesResult {
+  historyReference: string
+  granteeListReference: string
+  actReference: string
+  /** Chunks this write sent (#932) */
+  stampedChunks?: number
+}
+
+/** What `client.grantee.revoke` resolves to. */
+export interface ActRevokeGranteesResult extends ActAddGranteesResult {
+  encryptedReference: string
 }
 
 // ============================================================================
@@ -467,7 +500,7 @@ export const DriveCapacitySchema = PartitionCapacitySchema.extend({
 })
 export type DriveCapacity = z.infer<typeof DriveCapacitySchema>
 
-/** One drive the app was granted (#862), as `getDrives()` reports it */
+/** One drive the app was granted (#862), as `client.drive.list()` reports it */
 export const DriveSchema = PostageBatchSchema.extend({
   // An identity site newer than this client may report a kind it does not
   // know. Read it as scratch, the kind that promises nothing, rather than
@@ -494,13 +527,13 @@ export type Drive = z.infer<typeof DriveSchema>
 /** Which drive a call that takes no upload options writes to */
 export type DriveTargetOptions = Pick<UploadOptions, "batchID">
 
-/** Which drive `fitProbability()` asks about, and whether the save is encrypted (the default) */
+/** Which drive `client.drive.fitProbability()` asks about, and whether the save is encrypted (the default) */
 export type FitOptions = Pick<
   UploadOptions,
   "batchID" | "encrypt" | "redundancyLevel"
 >
 
-/** Which drive {@link SwarmIdClient.getDriveCapacity} reads, and how saves are made */
+/** Which drive `client.drive.getCapacity()` reads, and how saves are made */
 export type CapacityReadOptions = Pick<
   UploadOptions,
   "batchID" | "redundancyLevel"
@@ -512,7 +545,7 @@ const DRIVE_REQUEST_MAX_ROWS = 8
 /**
  * One drive an app suggests at connect (#862, #1009), shown as a row of the
  * picker. The user may leave any row empty, or change the drive later: the
- * app finds out from `getDrives()` and asks again with `requestPermissions()`.
+ * app finds out from `client.drive.list()` and asks again with `requestPermissions()`.
  */
 export const DriveRequirementSchema = z.object({
   kind: DriveKindSchema,
@@ -1246,7 +1279,7 @@ export const DownloadDataStreamMessageSchema = z.object({
 })
 
 /**
- * The position of a folder's file among `uploadFiles`' files, on the pull and
+ * The position of a folder's file among the files of `client.collection.upload`, on the pull and
  * piece messages of one; absent for a request with a single source
  */
 const SourceIndexSchema = z.number().int().nonnegative().optional()
@@ -2650,7 +2683,7 @@ export interface ClientOptions {
    * grant, the primary moves, a lane moves, a drive runs out (written to or
    * not). Fires once when the client initialises, connected or not, and then
    * on every such change, after `onConnectionChange` for the same event, so
-   * a `getDrives()` read here is current. For a dApp that wants drive
+   * a `client.drive.list()` read here is current. For a dApp that wants drive
    * changes alone, without sifting them out of every connection change.
    */
   onDrivesChange?: () => void

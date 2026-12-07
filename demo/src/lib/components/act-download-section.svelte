@@ -68,7 +68,7 @@
       logStore.log(`History Ref: ${hist}`)
       logStore.log(`Publisher Key: ${pub}`)
 
-      const data = await clientStore.client!.actDownloadData(ref, hist, pub)
+      const data = await clientStore.client!.grantee.download(ref, hist, pub)
       const text = new TextDecoder().decode(data)
 
       logStore.log(`ACT Download successful! (${data.length} bytes)`)

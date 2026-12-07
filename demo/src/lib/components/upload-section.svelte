@@ -50,7 +50,7 @@
       const encoder = new TextEncoder()
       const uint8Data = encoder.encode(data)
 
-      const uploadResult = await clientStore.client!.uploadData(uint8Data, {
+      const uploadResult = await clientStore.client!.data.upload(uint8Data, {
         ...clientStore.uploadTarget,
         encrypt,
         deferred: clientStore.deferred,

@@ -2,7 +2,7 @@
 
 Two package entries, one build: `@snaha/swarm-id` (`src/index.ts`) is the dApp API — `SwarmIdClient`, its types, a few read-back helpers — and `@snaha/swarm-id/internal` (`src/internal.ts`) is what the identity UI imports: sync, key derivation, the account bus, the proxy. A name goes on `internal.ts` because `ui/` imports it, or because the docs' "Storage Layout" page names it for a host that writes the identity UI's `localStorage` (#815); on `index.ts` because a dApp does. Nothing is exported for the lib's own sake, its modules and tests import each other directly (#801).
 
-- **SwarmIdClient** (`swarm-id-client.ts`) — dApp-side: embeds the hidden iframe, forwards `buttonConfig` for the proxy to render the auth button, proxies Bee API calls
+- **SwarmIdClient** (`swarm-id-client.ts`) — dApp-side: embeds the hidden iframe, forwards `buttonConfig` for the proxy to render the auth button, proxies Bee API calls. The Bee operations sit in namespaces mirroring bee-js 13 (`client.data`, `client.feed`, …, one module each under `src/client/`); the flat methods they delegate to are deprecated (#946)
 - **SwarmIdProxy** (`swarm-id-proxy.ts`) — iframe-side: reads auth from the trusted domain's shared localStorage when the embedding page is same-site, or from the connect popup's handover when the browser partitions its storage; signs operations; a peer on the account bus either way
 
 ## Message Protocol

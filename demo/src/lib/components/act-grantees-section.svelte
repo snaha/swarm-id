@@ -69,7 +69,7 @@
       logStore.log(`Adding ${grantees.length} grantee(s) to ACT...`)
       logStore.log(`Current History Ref: ${hist}`)
 
-      const addResult = await clientStore.client!.actAddGrantees(
+      const addResult = await clientStore.client!.grantee.add(
         hist,
         grantees,
         clientStore.uploadTarget,

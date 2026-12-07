@@ -140,9 +140,9 @@
     uploadRoundTrip = undefined
     uploadError = undefined
     try {
-      const result = await client.uploadData(new TextEncoder().encode(TEST_PAYLOAD))
+      const result = await client.data.upload(new TextEncoder().encode(TEST_PAYLOAD))
       reference = result.reference
-      const back = await client.downloadData(result.reference)
+      const back = await client.data.download(result.reference)
       const text = new TextDecoder().decode(back)
       uploadRoundTrip = text === TEST_PAYLOAD ? 'ok' : 'failed'
       logStore.log(`Safari check: round trip ${uploadRoundTrip} (${result.reference})`)

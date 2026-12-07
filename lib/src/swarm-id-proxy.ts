@@ -4379,7 +4379,7 @@ export class SwarmIdProxy {
    * The app's drives as one comparable string (#933): the primary, each
    * granted drive with its refusal, and each built write path's lane. A
    * change here re-sends `connectionInfoChanged` even when the info itself is
-   * the same, so the dApp re-reads `getDrives()` rather than learning of a
+   * the same, so the dApp re-reads `client.drive.list()` rather than learning of a
    * drive gone from the grant, moved (#882) or run out (#793) from a failing
    * write. The refusal is read off every granted drive, not only the built
    * ones: a drive the app never wrote to expires all the same.
@@ -4412,7 +4412,7 @@ export class SwarmIdProxy {
     const drives = this.driveState()
     // A change to the drives alone, a lease moving on a non-primary drive or
     // a drive leaving the grant, changes nothing in the info itself; it is
-    // still sent, so the dApp re-reads `getDrives()` (#882, #933).
+    // still sent, so the dApp re-reads `client.drive.list()` (#882, #933).
     if (
       connectionInfoEqual(this.lastConnectionInfo, info) &&
       drives === this.lastDriveState

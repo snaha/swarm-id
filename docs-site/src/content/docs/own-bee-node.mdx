@@ -14,7 +14,7 @@ a node that does not allow the origin they come from rejects every one of them.
 
 ## Why the iframe's origin is the one that matters
 
-Swarm ID never hands your app a Bee URL to fetch from. When your app calls `uploadData()`, the
+Swarm ID never hands your app a Bee URL to fetch from. When your app calls `client.data.upload()`, the
 call is posted to the hidden iframe served from the identity site's origin, and **the iframe makes the
 HTTP request to Bee**. The browser therefore sends `Origin: <identity site origin>` — your app's own
 origin never appears on a request to Bee at all.

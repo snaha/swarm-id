@@ -56,7 +56,7 @@ const hoisted = vi.hoisted(() => {
       if (control.initializeError) throw control.initializeError
       return undefined
     })
-    makeSOCWriter = vi.fn(() => ({}))
+    soc = { makeWriter: vi.fn(() => ({})) }
     checkAuthStatus = vi.fn(
       async (): Promise<AuthStatus> =>
         control.holdAuthStatus ? this.authStatus.promise : { authenticated: false },

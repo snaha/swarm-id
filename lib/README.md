@@ -62,7 +62,7 @@ const info = client.connectionInfo
 //    user can still have canUpload=false with no postage stamp and no
 //    subsidised gateway)
 if (info.identity && info.canUpload) {
-  const result = await client.uploadData(
+  const result = await client.data.upload(
     new TextEncoder().encode("Hello, Swarm!"),
   )
   console.log("Uploaded:", result.reference)

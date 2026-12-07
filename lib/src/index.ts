@@ -81,7 +81,7 @@ export {
 export { saveMantarayTreeRecursively } from "./proxy/mantaray"
 export type { UploadCallback } from "./proxy/mantaray"
 
-// The path `uploadFiles` gives a `File` picked from a folder
+// The path `client.collection.upload` gives a `File` picked from a folder
 export { collectionPath } from "./utils/collection"
 
 // The largest piece a streaming transfer moves across the iframe at once
@@ -90,8 +90,8 @@ export { STREAM_PIECE_SIZE } from "./proxy/chunking"
 // Stamp lifetime display
 export { formatTTL } from "./utils/ttl"
 
-// The fit probability `getDriveCapacity()` reports at, to compare
-// `fitProbability()` against
+// The fit probability `client.drive.getCapacity()` reports at, to compare
+// `client.drive.fitProbability()` against
 export { DEFAULT_FIT_CONFIDENCE } from "./utils/drive-capacity"
 
 // Byte⇄hex, 0x-tolerant, throws on malformed input

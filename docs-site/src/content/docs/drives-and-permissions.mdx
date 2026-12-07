@@ -75,7 +75,7 @@ const client = new SwarmIdClient({
 A row's `description` replaces the helper text under it. Nothing on the connect screen is
 required: the user can set any row to **None** and still go to the app, and can change the drive
 later on the app's page. The app finds out what it holds from
-[`getDrives()`](../api/#getdrives), not from the request.
+[`client.drive.list()`](../api/#clientdrivelist), not from the request.
 
 ### Ask for what you need, when you need it
 
@@ -89,13 +89,13 @@ the click that needs it:
 
 ```typescript
 saveButton.onclick = async () => {
-  let drive = (await client.getDrives()).find((drive) => drive.kind === 'regular')
+  let drive = (await client.drive.list()).find((drive) => drive.kind === 'regular')
   if (!drive) {
     const drives = await client.requestDrives([{ kind: 'regular' }])
     drive = drives.find((drive) => drive.kind === 'regular')
   }
   if (!drive) return showSavingUnavailable()
-  await client.uploadData(document, { batchID: drive.batchID })
+  await client.data.upload(document, { batchID: drive.batchID })
 }
 ```
 
@@ -106,9 +106,9 @@ The app's **primary drive** is its first granted regular drive, or the account d
 a scratch drive included, is named on the write with its batch id:
 
 ```typescript
-const drives = await client.getDrives()
+const drives = await client.drive.list()
 const scratch = drives.find((drive) => drive.kind === 'scratch')
-await client.uploadData(frame, { batchID: scratch?.batchID })
+await client.data.upload(frame, { batchID: scratch?.batchID })
 ```
 
 A scratch drive is never the primary, so a write that names nothing never lands on one. Naming a
@@ -134,7 +134,7 @@ button.onclick = async () => {
 
 On the app's page under **Apps**, the user can swap a drive, set one to **None** to take it away,
 or untick full drive access. The change reaches the app's live session at once: `onDrivesChange`
-and `onConnectionChange` fire, `getDrives()` reflects it, and an upload in flight on a drive taken
+and `onConnectionChange` fire, `client.drive.list()` reflects it, and an upload in flight on a drive taken
 away is aborted. Both fire when a drive expires while the page is open too, whether or not the
 app has written to it, with `uploadUnavailableReason: "stamp-expired"` once it was the primary, so
 an app that caches `canUpload` need not poll. The session re-reads each drive's remaining lifetime
@@ -188,7 +188,7 @@ Two switches under **Cross-app data** decide what an app may do with it (`dataSh
 - **Read** — read what was shared with the sharing key, and see it as
   `identity.sharingPublicKey`. Off, the key is withheld from the app altogether.
 - **Write** — publish and manage shares as the identity (`publisher: "identity"` on
-  `actUploadData`, and adding or revoking grantees of such a share). Never on without Read.
+  `client.grantee.upload`, and adding or revoking grantees of such a share). Never on without Read.
 
 The app key is never gated: a share made out to it, or published by it, works whatever the
 switches say. Drives are not affected either.
@@ -230,7 +230,7 @@ switch asked for is already on and no drive was asked, nothing opens.
 ```typescript
 const { writeAccess } = await client.requestPermissions({ writeAccess: true })
 if (!writeAccess) return showSharingUnavailable()
-await client.actUploadData(data, grantees, { publisher: 'identity' })
+await client.grantee.upload(data, grantees, { publisher: 'identity' })
 ```
 
 ### Checking, and being refused
@@ -245,7 +245,7 @@ sharing key is the one the share names: the error means "ask the user", never "n
 
 ```typescript
 try {
-  const data = await client.actDownloadData(encryptedRef, historyRef, publisherKey)
+  const data = await client.grantee.download(encryptedRef, historyRef, publisherKey)
 } catch (error) {
   if (!(error instanceof SwarmIdError)) throw error
   if (error.code === 'permission-denied' && error.permission === 'dataSharing') {
