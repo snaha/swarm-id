@@ -1907,15 +1907,13 @@ export class SwarmIdClient {
    * Gets information about the Bee node configuration.
    *
    * Needs a real Bee node: the public gateway has no `/node` endpoint, so this
-   * rejects there. Do not gate uploads on it — it exists to detect a dev-mode
-   * node, where deferred uploads are required.
+   * rejects there. Do not gate uploads on it: no upload or download needs its
+   * answer.
    *
    * This method retrieves the current Bee node's operating mode and feature flags.
-   * Use this to determine if deferred uploads are required (dev mode) or if direct
-   * uploads are available (production modes).
    *
    * @returns A promise resolving to the node info object
-   * @returns return.beeMode - The Bee node operating mode ("dev", "light", "full", "ultra-light")
+   * @returns return.beeMode - The Bee node operating mode ("light", "full", "ultra-light")
    * @returns return.chequebookEnabled - Whether the chequebook is enabled
    * @returns return.swapEnabled - Whether SWAP is enabled
    * @throws {Error} If the client is not initialized
@@ -1925,13 +1923,7 @@ export class SwarmIdClient {
    * @example
    * ```typescript
    * const nodeInfo = await client.getNodeInfo()
-   * if (nodeInfo.beeMode === 'dev') {
-   *   // Dev mode requires deferred uploads
-   *   await client.uploadData(data, { deferred: true })
-   * } else {
-   *   // Production modes can use direct uploads
-   *   await client.uploadData(data, { deferred: false })
-   * }
+   * console.log('Bee mode:', nodeInfo.beeMode)
    * ```
    */
   async getNodeInfo(): Promise<{

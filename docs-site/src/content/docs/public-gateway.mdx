@@ -38,10 +38,8 @@ Measured on 2026-09-15; the gateway is operated by the Swarm Foundation and may 
 
 ## What that means for an app
 
-- **Do not gate anything on `getNodeInfo()`.** It exists to detect a dev-mode Bee node,
-  where deferred uploads are required. On the public gateway it fails, and the right
-  response is to keep the default, which is what the demo does. Nothing about `deferred`
-  is needed against the public gateway.
+- **Do not gate anything on `getNodeInfo()`.** On the public gateway it fails, and no upload
+  or download needs its answer.
 - **Pair the retrieval path with the upload method.** `uploadData` → `/bytes/<ref>` or
   `downloadData`; `uploadFile` → `downloadFile`, or `/bzz/<ref>/` for a plain upload
   (`encrypt: false`). See the [API reference](../api/) for the same rule on each method.

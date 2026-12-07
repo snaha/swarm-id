@@ -20,17 +20,12 @@ call. See [The Public Gateway](../public-gateway/).
 
 ### `Request timeout after 30000ms`
 
-**Cause.** One of two things, and the message does not say which (the code is `timeout` either
-way).
+**Cause.** The client's default `timeout` (30 s) bounds the whole request, uploads of plain bytes
+(a `Uint8Array`) included. A file of a few MB over a testnet or the public gateway takes longer.
+A `File`, `Blob` or stream is bounded by silence instead, at least 2 minutes by default; a
+longer timeout lets its source stay silent for 10 minutes at most.
 
-- The client's default `timeout` (30 s) bounds the whole request, uploads of plain bytes (a
-  `Uint8Array`) included. A file of a few MB over a testnet or the public gateway takes longer.
-  A `File`, `Blob` or stream is bounded by silence instead, at least 2 minutes by default; a
-  longer timeout lets its source stay silent for 10 minutes at most.
-- The upload is direct (`deferred: false`, the default) against a Bee node in dev mode, which
-  serves only deferred uploads and never answers a direct one.
-
-**Fix.** For the first, pass a longer timeout in the call's `requestOptions` — the third argument
+**Fix.** Pass a longer timeout in the call's `requestOptions` — the third argument
 of `uploadData`, the fourth of `uploadFile`. For a `Uint8Array` it bounds the whole upload, so the
 10 minutes below are all the upload gets; for a `File`, `Blob` or stream it is how long the
 identity iframe may stay silent, and the upload itself may take longer:
@@ -40,19 +35,7 @@ await client.uploadData(data, {}, { timeout: 600_000 })
 await client.uploadFile(data, 'report.pdf', {}, { timeout: 600_000 })
 ```
 
-or set `timeout` on the client for every call. For the second, ask the node with `getNodeInfo()`
-and set `deferred` from `beeMode === 'dev'`:
-
-```typescript
-const { beeMode } = await client.getNodeInfo()
-await client.uploadData(data, { deferred: beeMode === 'dev' })
-```
-
-SOC, GSOC and sequential feed writes take the same `deferred` option. An epoch feed writer's
-`uploadOptions.deferred` covers only the payload: the feed update itself is always direct, so
-it times out against a dev-mode node.
-
-See [Using Your Own Bee Node](../own-bee-node/#a-node-in-dev-mode).
+or set `timeout` on the client for every call.
 
 ### `No partition available — all slots are held by other devices.` on a single device
 
@@ -131,8 +114,8 @@ one only (`encrypt: false`). See [The Public Gateway](../public-gateway/).
 
 **Cause.** The public gateway has no `/node` endpoint.
 
-**Fix.** Do not gate anything on it. It exists to detect a dev-mode node; against the public
-gateway keep the default `deferred`. See [The Public Gateway](../public-gateway/).
+**Fix.** Do not gate anything on it: no upload or download needs its answer. See
+[The Public Gateway](../public-gateway/).
 
 ### `@snaha/swarm-id runs in the browser only` on the server
 
