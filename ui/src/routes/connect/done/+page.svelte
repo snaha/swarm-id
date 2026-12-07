@@ -13,8 +13,10 @@
     the account's drives of that kind — "None" first, "Add new drive…" last —
     or a "Set up a drive" button when it has none;
   - "all": one checkbox, with the live-grant warning;
-  - no drives, or an empty list: nothing, and the app gets the account
-    default, if any.
+  - no drives: nothing, and the app gets the account default, if any;
+    an empty list: nothing, and no drive.
+  A reconnect starts from what the app holds and only adds to it
+  (`connectDriveGrant`): a drive is taken away on the app's page.
   Under the drives, the sharing switches the app asked for that are not
   already on (#885), each off; one turned on is pinned for this app.
   Nothing here blocks "Go to app": the user is in control, and the app
@@ -23,10 +25,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
 
-  import { BatchId } from '@ethersphere/bee-js'
   import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import {
     type AppPermissions,
+    type ConnectedApp,
     type PermissionName,
     effectivePermissions,
   } from '@snaha/swarm-id/internal'
@@ -50,12 +52,12 @@
     kindOf,
     pickerRows,
     rowChoices,
-    rowsGrant,
   } from '$lib/drive-request'
   import { driveDisplayName } from '$lib/drives'
   import {
     SWITCH_COPY,
     askedPatch,
+    connectDriveGrant,
     switchAriaLabel,
     switchDescription,
     switchesToAsk,
@@ -84,6 +86,15 @@
 
   let rows = $state<PickerRow[]>([])
   let grantAll = $state(false)
+  /** The app's entry before this connect: what a reconnect starts from. */
+  let existing = $state<ConnectedApp | undefined>(undefined)
+  /** "All drives" already held: the box shows it, and is changed on the app's page. */
+  const holdsAll = $derived(existing?.revokedAt === undefined && existing?.drives === 'all')
+  /** The app holds drives of its own already, which this screen does not take away. */
+  const holdsDrives = $derived(
+    existing?.revokedAt === undefined &&
+      (existing?.drives === 'all' || (existing?.drives?.length ?? 0) > 0),
+  )
   /** The sharing switches (#885): what was in effect at load, and what they show now. */
   let initialSharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
   let sharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
@@ -158,14 +169,17 @@
       goto(resolve(routes.ROOT))
       return
     }
-    if (Array.isArray(requested)) {
-      rows = pickerRows(requested, drives, defaultBatchHex)
-    }
     // A reconnect starts from what the app already holds.
-    initialSharing = effectivePermissions(
-      account.connectedApps.find((app) => app.appUrl === request.appOrigin),
-      account.settings,
-    )
+    existing = account.connectedApps.find((app) => app.appUrl === request.appOrigin)
+    const held =
+      existing?.revokedAt === undefined && Array.isArray(existing?.drives)
+        ? existing.drives.map((batch) => batch.toHex())
+        : []
+    if (Array.isArray(requested)) {
+      rows = pickerRows(requested, drives, defaultBatchHex, held)
+    }
+    grantAll = holdsAll
+    initialSharing = effectivePermissions(existing, account.settings)
     sharing = { ...initialSharing }
     if (connectStore.verified) toastStore.show('Security verification successful')
   })
@@ -181,20 +195,10 @@
     if (filled !== rows) rows = filled
   })
 
-  function driveGrantFor(): Pick<ConnectGrant, 'drives'> | undefined {
-    if (requested === 'all') {
-      return { drives: grantAll ? 'all' : [] }
-    }
-    if (Array.isArray(requested)) {
-      return { drives: rowsGrant(rows).map((batchHex) => new BatchId(batchHex)) }
-    }
-    return undefined
-  }
-
   /** The drives, and a pin for each switch turned on here; nothing for none. */
   function grantFor(): ConnectGrant | undefined {
     const grant = {
-      ...driveGrantFor(),
+      ...connectDriveGrant(existing, requested, grantAll, rows, defaultBatchHex),
       ...askedPatch(initialSharing, sharing, switches),
     }
     return Object.keys(grant).length > 0 ? grant : undefined
@@ -234,9 +238,19 @@
               Your Swarm ID is now connected to {request.appName}!
             {/if}
           </p>
+          {#if holdsDrives && requested !== undefined}
+            <p class="text-muted-foreground text-sm">
+              {request.appName} keeps the drives it has. To take one away, open it under Apps.
+            </p>
+          {/if}
           {#if requested === 'all'}
             <label class="flex w-full items-start gap-2 text-sm">
-              <input type="checkbox" bind:checked={grantAll} class="mt-0.5 size-4 shrink-0" />
+              <input
+                type="checkbox"
+                bind:checked={grantAll}
+                disabled={holdsAll}
+                class="mt-0.5 size-4 shrink-0"
+              />
               <span class="flex flex-col gap-1">
                 <span class="font-medium">Grant this app full drive access</span>
                 <span class="text-muted-foreground">

@@ -524,8 +524,8 @@ export type DriveRequirement = z.infer<typeof DriveRequirementSchema>
 /**
  * What an app asks for at connect: `"all"` for every drive the account has
  * and will add, or the drives it needs, one row each — regular ones first,
- * then scratch. An empty list opts out of drives. Absent, the app gets the
- * account default, picked among several on a first connect.
+ * then scratch. The user may leave any row empty. An empty list opts out of
+ * drives. Absent, the app gets the account default.
  */
 export const DriveRequestSchema = z.union([
   z.literal("all"),

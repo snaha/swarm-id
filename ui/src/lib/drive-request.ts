@@ -85,13 +85,25 @@ export function fillEmptyRows(
   return filled ? next : rows
 }
 
-/** Rows for a requested list, each row started where it can be. */
+/**
+ * Rows for a requested list, each row started where it can be: on a drive of
+ * its kind the app already holds (`held`, on a reconnect), else as
+ * `fillEmptyRows` fills it.
+ */
 export function pickerRows(
   request: DriveRequirement[],
   drives: PostageStamp[],
   defaultBatchHex: string | undefined,
+  held: string[] = [],
 ): PickerRow[] {
-  return fillEmptyRows(requestedRows(request), drives, defaultBatchHex)
+  const free = [...held]
+  const rows = requestedRows(request).map((row) => {
+    const index = free.findIndex((batchHex) =>
+      drives.some((drive) => drive.batchID.toHex() === batchHex && kindOf(drive) === row.kind),
+    )
+    return index < 0 ? row : { ...row, chosen: free.splice(index, 1)[0] }
+  })
+  return fillEmptyRows(rows, drives, defaultBatchHex)
 }
 
 /** The drives a row may pick: its kind, minus what the other rows hold. */

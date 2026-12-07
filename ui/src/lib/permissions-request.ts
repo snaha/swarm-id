@@ -11,6 +11,7 @@ import {
   type AccountSettings,
   type AppPermissions,
   type ConnectedApp,
+  type DriveRequest,
   type DriveRequirement,
   type PermissionName,
   type Permissions,
@@ -19,7 +20,7 @@ import {
   effectivePermissions,
 } from '@snaha/swarm-id/internal'
 
-import { type PickerRow, kindOf } from '$lib/drive-request'
+import { type PickerRow, kindOf, rowsGrant } from '$lib/drive-request'
 
 /** The helper line under the app's primary drive when it is edited. */
 const PRIMARY_DESCRIPTION = 'Where this app will store data'
@@ -129,6 +130,41 @@ export function grantAfterRequest(
         : []
       : current.map((batch) => batch.toHex())
   return [...new Set([...held, ...chosen])].map(toBatchId)
+}
+
+/**
+ * The drives "Go to app" writes, or `undefined` to leave them as they are.
+ * A first connect, or one after the app was removed (`revokedAt`), grants
+ * what the screen shows: the rows, or `"all"` when ticked and nothing when
+ * not. A reconnect only adds to what the app holds, as a permissions request
+ * does (#1092): taking a drive away is the app page's, behind its
+ * confirmation, not one click on a screen an app can reopen with no unlock.
+ * An unchanged grant writes nothing, so it does not win the cross-device
+ * merge over a change made elsewhere.
+ */
+export function connectDriveGrant(
+  existing: ConnectedApp | undefined,
+  requested: DriveRequest | undefined,
+  allTicked: boolean,
+  rows: PickerRow[],
+  defaultBatchHex: string | undefined,
+): { drives: Grant } | undefined {
+  if (requested === undefined) return undefined
+  const chosen = rowsGrant(rows)
+  if (!existing || existing.revokedAt !== undefined) {
+    return { drives: requested === 'all' ? (allTicked ? 'all' : []) : chosen.map(toBatchId) }
+  }
+  const current = existing.drives
+  let grant: Grant
+  if (requested === 'all') {
+    grant = allTicked ? 'all' : current
+  } else {
+    // A grant that tracks the default already reaches it: keeping it is no change.
+    const added =
+      current === undefined ? chosen.filter((batchHex) => batchHex !== defaultBatchHex) : chosen
+    grant = grantAfterRequest(current, defaultBatchHex, added)
+  }
+  return sameGrant(grant, current) ? undefined : { drives: grant }
 }
 
 /** The row label of a granted drive this device has no record of yet. */

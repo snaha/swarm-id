@@ -144,9 +144,9 @@ Drives are the first **permission**: the request is shaped as `permissions: { dr
 others (data sharing, write access; SwarmID-MVP section PERMISSIONS) join as fields of the same
 object, on the same message and the same screen. The user picks which existing
 drives satisfy each row on the connect screen, and may create a new drive there (#502).
-A row the app marks optional may be left empty; the app finds out from `getDrives()` and
-can ask again. A required row cannot be skipped, and an `"all"` request is a single
-checkbox: declining either means closing the popup (SwarmID-MVP, sections OPTION 1 and 2).
+Any row may be left empty, and an `"all"` request is a single checkbox that may be left
+unticked; the app finds out from `getDrives()` and can ask again (#1009, SwarmID-MVP, CONNECT —
+INITIAL SETUP).
 
 An app can request further drives **at any time**, not only when connecting (#711), with
 `requestDrives(drives)`: a thin wrapper over an internal `requestPermissions({ drives })`,
@@ -163,7 +163,7 @@ which becomes public once a second permission exists. Decided for step 6:
   the account record, which needs no key. The page refuses an account with no active
   connection to the origin, or one that is signed out.
 - **A request adds to the grant** rather than replacing it. **Saving with nothing chosen is
-  valid**, even on a required row: it means the user granted nothing, and `requestDrives()`
+  valid**: it means the user granted nothing, and `requestDrives()`
   resolves with the drives the app already had. Closing the popup without saving is the same:
   `requestDrives()` resolves with what the app already had, and no error code is needed.
 - **Unticking "Full drive access"** when editing falls back to the account default (grant

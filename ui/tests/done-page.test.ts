@@ -256,19 +256,44 @@ test('a drive request renders a row per drive and grants what was picked', async
   await page.goto('/')
   expect(await grantOf(page)).toEqual([expect.stringMatching(/^[0-9a-f]{64}$/)])
 
-  // "All drives" is one checkbox; left unticked, the app gets no drive.
-  await page.goto(DEMO_URL)
-  await accountButton.click()
-  await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
-  await page.evaluate(() => localStorage.setItem('swarm-id-demo-drive-request', 'all'))
-  await page.reload()
-  popup = await openConnectPopup(page)
-  await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
-  await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
-  await popup.getByRole('button', { name: 'Confirm' }).click()
-  await expect(popup.getByText('Grant this app full drive access')).toBeVisible()
-  await expect(popup.getByRole('button', { name: 'Go to app' })).toBeEnabled()
+  // "All drives" is one checkbox. A reconnect only adds to what the app holds
+  // (#1092): left unticked, the box keeps the drive it has rather than
+  // granting nothing.
+  const reconnect = async () => {
+    await page.goto(DEMO_URL)
+    await accountButton.click()
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+    await page.evaluate(() => localStorage.setItem('swarm-id-demo-drive-request', 'all'))
+    await page.reload()
+    const reopened = await openConnectPopup(page)
+    await reopened.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
+    await reopened.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
+    await reopened.getByRole('button', { name: 'Confirm' }).click()
+    await expect(reopened.getByText('Grant this app full drive access')).toBeVisible()
+    await expect(reopened.getByText(`${APP_NAME} keeps the drives it has.`)).toBeVisible()
+    await expect(reopened.getByRole('button', { name: 'Go to app' })).toBeEnabled()
+    return reopened
+  }
+  const granted = await grantOf(page)
+  popup = await reconnect()
+  await expect(popup.getByRole('checkbox')).not.toBeChecked()
+  await goToApp(popup)
+  await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
+  await page.goto('/')
+  expect(await grantOf(page)).toEqual(granted)
+
+  // Ticked, it widens the grant to every drive.
+  popup = await reconnect()
   await popup.getByRole('checkbox').check()
+  await goToApp(popup)
+  await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
+  await page.goto('/')
+  expect(await grantOf(page)).toBe('all')
+
+  // Held, it shows ticked and cannot be unticked here: that is the app page's.
+  popup = await reconnect()
+  await expect(popup.getByRole('checkbox')).toBeChecked()
+  await expect(popup.getByRole('checkbox')).toBeDisabled()
   await goToApp(popup)
   await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
   await page.goto('/')

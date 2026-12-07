@@ -30,7 +30,15 @@ function drive(batchHex: string, kind?: 'scratch'): PostageStamp {
 const DRIVES = [drive(REGULAR_A), drive(REGULAR_B), drive(SCRATCH_C, 'scratch')]
 
 describe('pickerRows', () => {
-  it('orders regulars first and starts each required row on a free drive of its kind, the default first', () => {
+  it('starts a row on a drive of its kind the app already holds (#1092)', () => {
+    const rows = pickerRows([{ kind: 'regular' }, { kind: 'scratch' }], DRIVES, REGULAR_A, [
+      SCRATCH_C,
+      REGULAR_B,
+    ])
+    expect(rows.map((row) => row.chosen)).toEqual([REGULAR_B, SCRATCH_C])
+  })
+
+  it('orders regulars first and starts each row on a free drive of its kind, the default first', () => {
     const rows = pickerRows(
       [
         { kind: 'scratch' },

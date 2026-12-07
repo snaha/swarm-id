@@ -7,6 +7,24 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 A reconnect only adds drives
+
+**Context.** With nothing on the connect screen required (#1009), "Go to app" is always
+enabled. The screen started empty on a reconnect too, so one click wrote `drives: []` (an
+unticked `'all'` box) or the default-filled rows over whatever the app held, on a fresh clock
+that also won the cross-device merge. On the reusable-secret path there is no unlock, so an app
+that calls `connect()` again could strip its own grant with the user's single click.
+
+**Decision.** A reconnect starts the screen from what the app holds, and its grant only adds,
+as a permissions request does (`connectDriveGrant`): an unticked box or a row on None leaves a
+held drive in place, and an unchanged grant writes nothing. A first connect, or one after the
+app was removed, still grants exactly what the screen shows. Taking a drive away stays on the
+app's page.
+
+**Why.** Revoking there takes a typed confirmation; the connect screen is one an app can reopen
+at will, so it must not be the cheaper way to narrow a grant. Writing nothing when nothing
+changed keeps a stale screen from overwriting a change made on another device.
+
 ## 2026-12-07 `scripts/` is not in the dependency audit
 
 **Context.** `scripts/` has its own lockfile outside the workspace, so neither the root

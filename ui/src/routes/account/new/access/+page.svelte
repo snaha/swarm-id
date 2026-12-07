@@ -138,6 +138,8 @@
     // the drives are settled (#862), so hand it the unlocked account.
     const request = connectStore.request
     if (request) {
+      // Not an unlock: no "verification successful", whatever an earlier one left.
+      connectStore.setVerified(false)
       connectStore.setPending({
         account: liveAccount,
         appSecret: await deriveAppSecret(wallet.entropy, request.appOrigin),
