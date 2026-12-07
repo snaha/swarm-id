@@ -153,9 +153,8 @@ for 3:4, with a counterexample to a wait short of it in `DriftShort.cfg`), so 80
 tolerates one clock running up to a third faster than another. Real clocks differ by parts
 per million, and `absentExceptMs` uses only the monotonic clock while `confirmedAgoMs` takes
 the larger of monotonic and wall, so a clock step can only make `holds()` turn false sooner.
-That does not cover the stamp deadline (`leaseValidUntil` in `batch-utilization.ts`), which
-is on the wall clock: a backward step lets `stamp()` run past the point where `holds()` is
-false, until the deadline is moved to the monotonic clock or `stamp()` also asks `holds()`.
+The stamp deadline (`leaseValidUntil` in `batch-utilization.ts`) is set and checked on
+`performance.now()`, so a wall clock set back cannot let `stamp()` run past the hold either.
 For writes, a check at the start alone admits an acknowledged write that overlapped another
 holder (`NoAckCheck.cfg`); the check at the end is what keeps an acknowledged write from
 overlapping another device that holds. It says nothing about a write still in flight from
