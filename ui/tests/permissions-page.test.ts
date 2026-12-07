@@ -114,11 +114,19 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await page.goto(`${DEMO_URL}/permissions`)
   await expect(page.getByText('Read: off', { exact: true })).toBeVisible()
   await page.getByRole('checkbox', { name: 'Cross-app data: Read', exact: true }).last().click()
+  await page
+    .getByRole('textbox', { name: 'Now, the description under Cross-app data: Read' })
+    .fill('To show contacts saved by other apps.')
   const popupPromise = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Request permissions' }).click()
   const permissions = await popupPromise
   await expect(permissions.getByText(`Permissions for ${APP_NAME}`)).toBeVisible()
   await expect(permissions.getByRole('combobox')).toHaveCount(0)
+  // Only the section asked for, under its heading, in the app's words.
+  await expect(permissions.getByRole('heading', { name: 'Cross-app data' })).toBeVisible()
+  await expect(permissions.getByRole('heading', { name: 'App storage' })).toHaveCount(0)
+  await expect(permissions.getByText('To show contacts saved by other apps.')).toBeVisible()
+  await expect(permissions.getByRole('note')).toContainText('track your activity')
   const asked = permissions.getByRole('switch', { name: 'Cross-app data: Read' })
   await expect(asked).toHaveAttribute('aria-checked', 'false')
   await expect(permissions.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)

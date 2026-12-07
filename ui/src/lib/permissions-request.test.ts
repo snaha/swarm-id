@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 import { BatchId, PrivateKey } from '@ethersphere/bee-js'
-import type { PostageStamp } from '@snaha/swarm-id/internal'
+import { PermissionsSchema, type PostageStamp } from '@snaha/swarm-id/internal'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -219,6 +219,11 @@ describe('the sharing switches', () => {
       'Allow this app to share data with other apps',
     )
     expect(switchDescription({ dataSharing: {} }, 'dataSharing')).toBe(
+      'Allow this app to access data shared by other apps',
+    )
+    // The schema trims it, so a description of spaces alone gets the default.
+    const blank = PermissionsSchema.parse({ dataSharing: { description: '   ' } })
+    expect(switchDescription(blank, 'dataSharing')).toBe(
       'Allow this app to access data shared by other apps',
     )
   })

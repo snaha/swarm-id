@@ -477,7 +477,7 @@ const DRIVE_REQUEST_MAX_ROWS = 8
 export const DriveRequirementSchema = z.object({
   kind: DriveKindSchema,
   /** Helper text under the row, e.g. "Used to store your messages" */
-  description: z.string().max(DESCRIPTION_MAX_LENGTH).optional(),
+  description: z.string().trim().max(DESCRIPTION_MAX_LENGTH).optional(),
   /** The user may leave the row empty; the app finds out from `getDrives()` */
   optional: z.boolean().optional(),
 })
@@ -502,7 +502,9 @@ export type DriveRequest = z.infer<typeof DriveRequestSchema>
  */
 const SwitchRequestSchema = z.union([
   z.literal(true),
-  z.object({ description: z.string().max(DESCRIPTION_MAX_LENGTH).optional() }),
+  z.object({
+    description: z.string().trim().max(DESCRIPTION_MAX_LENGTH).optional(),
+  }),
 ])
 export type SwitchRequest = z.infer<typeof SwitchRequestSchema>
 

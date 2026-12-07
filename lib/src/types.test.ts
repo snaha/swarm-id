@@ -8,6 +8,7 @@ import {
   DownloadOptionsSchema,
   IframeToParentMessageSchema,
   ParentToIframeMessageSchema,
+  PermissionsSchema,
 } from "./types"
 
 const REFERENCE = "a".repeat(64)
@@ -191,5 +192,41 @@ describe("ButtonConfigSchema typography (#779)", () => {
     })
 
     expect(parsed).toMatchObject({ buttonConfig: TYPOGRAPHY })
+  })
+})
+
+describe("PermissionsSchema switch requests (#1031)", () => {
+  const MAX = 120
+
+  it("takes true, an empty object, or a description of up to 120 characters", () => {
+    expect(PermissionsSchema.safeParse({ dataSharing: true }).success).toBe(
+      true,
+    )
+    expect(PermissionsSchema.safeParse({ dataSharing: {} }).success).toBe(true)
+    expect(
+      PermissionsSchema.safeParse({
+        writeAccess: { description: "a".repeat(MAX) },
+      }).success,
+    ).toBe(true)
+    expect(
+      PermissionsSchema.safeParse({
+        writeAccess: { description: "a".repeat(MAX + 1) },
+      }).success,
+    ).toBe(false)
+    expect(PermissionsSchema.safeParse({ dataSharing: false }).success).toBe(
+      false,
+    )
+  })
+
+  it("trims a description, so one of spaces alone is empty", () => {
+    expect(
+      PermissionsSchema.parse({
+        dataSharing: { description: "   " },
+        drives: [{ kind: "regular", description: "  To save notes. " }],
+      }),
+    ).toEqual({
+      dataSharing: { description: "" },
+      drives: [{ kind: "regular", description: "To save notes." }],
+    })
   })
 })

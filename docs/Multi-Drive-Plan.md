@@ -153,7 +153,7 @@ An app can request further drives **at any time**, not only when connecting (#71
 which becomes public once a second permission exists. Decided for step 6:
 
 - **One page, "Permissions for <app>"** (section PERMISSIONS): the connect screen's rows, then
-  the permission switches, then "Save permissions". A request shows only what the app asked
+  the permission switches, then "Save and continue". A request shows only what the app asked
   for; opened from the Apps tab ("Permissions" in the app's menu) it shows everything the app
   holds, and that is where a drive is removed from an app (its row set to "None").
 - **The popup opens as connect's does:** from the parent when the iframe's storage is shared,
