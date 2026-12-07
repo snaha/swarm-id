@@ -14,12 +14,13 @@ import {
   uploadData,
   uploadDataStream,
   uploadChunk,
+  uploadReplicas,
   type UploadTarget,
 } from "./upload"
 import { saveMantarayTree, loadMantarayTreeWithChunkAPI } from "./mantaray"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import { LOCK_YIELD_AFTER_MS } from "../utils/constants"
-import type { UploadProgress, CollectionEntry } from "../types"
+import type { UploadProgress, CollectionEntry, RedundancyLevel } from "../types"
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
@@ -51,6 +52,8 @@ export interface UploadCollectionOptions {
   pin?: boolean
   deferred?: boolean
   tag?: number
+  /** Erasure-coding level of each file's content and the manifest's nodes (#307) */
+  redundancyLevel?: RedundancyLevel
   /** Served for the bare `/bzz/<reference>/` (`website-index-document`) */
   indexDocument?: string
   /** Served for a path that is not in the folder (`website-error-document`) */
@@ -109,6 +112,7 @@ export async function uploadCollection(
   const manifest = new MantarayNode()
   const contentOptions = {
     ...chunkOptions,
+    redundancyLevel: options?.redundancyLevel,
     encryptionKey: encryptContent ? (true as const) : undefined,
   }
   let processed = 0
@@ -142,6 +146,11 @@ export async function uploadCollection(
       manifest,
       async (chunkData, isRoot) => {
         await uploadChunk(target, chunkData, chunkOptions)
+        // Every manifest node gets the level's replicas
+        await uploadReplicas(target, chunkData, options?.redundancyLevel ?? 0, {
+          ...chunkOptions,
+          tag: options?.tag ?? 0,
+        })
         return { tagUid: isRoot ? options?.tag : undefined }
       },
       { encrypt: encryptManifest },

@@ -10,6 +10,7 @@ import {
 } from "../chunk"
 import { uint8ArrayToHex } from "../utils/hex"
 import { uploadChunk, type UploadTarget } from "./upload"
+import { marshalManifestNode } from "./mantaray"
 import { tryCreateTag } from "../utils/tag"
 
 /**
@@ -110,7 +111,7 @@ export async function createFeedManifestDirect(
 
   // 4. Marshal and upload the "/" child node FIRST (saveRecursively pattern)
   // This is critical: Bee's /bzz/ needs this chunk to exist
-  const slashNodeData = await slashNode.marshal()
+  const slashNodeData = await marshalManifestNode(slashNode)
   const slashChunk = makeContentAddressedChunk(slashNodeData)
 
   await uploadChunk(target, slashChunk.data, chunkOptions)
@@ -120,7 +121,7 @@ export async function createFeedManifestDirect(
   slashNode.selfAddress = slashChunk.address.toUint8Array()
 
   // 6. Now marshal and upload the root node
-  const rootNodeData = await rootNode.marshal()
+  const rootNodeData = await marshalManifestNode(rootNode)
 
   // 7. Encrypt and upload OR upload directly
   const shouldEncrypt = options?.encrypt !== false

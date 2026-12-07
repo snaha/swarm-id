@@ -106,6 +106,12 @@ async function readAll(
   return whole
 }
 
+// The splitter hands leaves on a batch at a time, once the leaf after the
+// batch seals it. A batch is two pieces, so a source has given three whole
+// ones before anything is sent.
+const BATCH_LEAVES = 128
+const BATCH_BYTES = STREAM_PIECE_SIZE * 3
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
 
 describe("streaming across the bridge", () => {
@@ -317,7 +323,8 @@ describe("streaming across the bridge", () => {
         )
 
         expect(progress.length).toBe(2)
-        expect(progress[1].processed).toBeGreaterThanOrEqual(LEAVES)
+        // The leaves past the first batch wait for the source to go on
+        expect(progress[1].processed).toBeGreaterThanOrEqual(BATCH_LEAVES)
         release()
         await upload
       })
@@ -325,22 +332,15 @@ describe("streaming across the bridge", () => {
       it("posts a report every interval while the upload goes on", async () => {
         vi.useFakeTimers({ toFake: ["performance"] })
         const progress: Array<{ total: number; processed: number }> = []
-        let offset = 0
         const data = makeData(CHUNK_SIZE * LEAVES)
-        // Each chunk takes a whole interval to arrive.
-        const slowStream = new ReadableStream<Uint8Array>(
-          {
-            pull(controller) {
-              if (offset >= data.length) return controller.close()
-              vi.advanceTimersByTime(PROGRESS_INTERVAL_MS)
-              controller.enqueue(data.slice(offset, offset + CHUNK_SIZE))
-              offset += CHUNK_SIZE
-            },
-          },
-          { highWaterMark: 0 },
-        )
+        // Each chunk takes a whole interval to land.
+        const land = fetchSpy.getMockImplementation() as typeof fetch
+        fetchSpy.mockImplementation((...args: Parameters<typeof fetch>) => {
+          vi.advanceTimersByTime(PROGRESS_INTERVAL_MS)
+          return land(...args)
+        })
 
-        await client.uploadData(slowStream, {
+        await client.uploadData(streamOf(data, CHUNK_SIZE), {
           onProgress: (p) => progress.push(p),
         })
 
@@ -369,7 +369,8 @@ describe("streaming across the bridge", () => {
       await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled())
       await settle()
 
-      expect(produced).toBeLessThanOrEqual(STREAM_PIECE_SIZE * 2)
+      // A batch of leaves is two pieces, and the third seals it
+      expect(produced).toBeLessThanOrEqual(STREAM_PIECE_SIZE * 3)
       controller.abort()
       await expect(upload).rejects.toMatchObject({ code: "aborted" })
     })
@@ -495,7 +496,7 @@ describe("streaming across the bridge", () => {
             pull(c) {
               if (delivered) return new Promise<void>(() => {})
               delivered = true
-              c.enqueue(makeData(CHUNK_SIZE))
+              c.enqueue(makeData(BATCH_BYTES))
               return undefined
             },
           },
@@ -608,7 +609,7 @@ describe("streaming across the bridge", () => {
       fetchSpy.mockImplementation(
         async () => new Response("no", { status: 402 }),
       )
-      const data = makeData(CHUNK_SIZE)
+      const data = makeData(BATCH_BYTES)
       let delivered = false
       const stream = new ReadableStream<Uint8Array>(
         {
@@ -738,7 +739,7 @@ describe("streaming across the bridge", () => {
       })
       const holder = holdingStream()
       const first = client.uploadData(holder.stream)
-      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
       const controller = new AbortController()
       const second = client.uploadData(makeData(CHUNK_SIZE), undefined, {
         signal: controller.signal,
