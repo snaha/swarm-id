@@ -67,6 +67,24 @@ test('dialog moves focus inside on open and wraps Tab at both ends', async ({ pa
   await expect(close).toBeFocused()
 })
 
+test('OK dismisses the warning until the dialog is next opened', async ({ page }) => {
+  await gotoSignin(page)
+  await openNetworkSettings(page)
+
+  const dialog = page.getByRole('dialog', { name: 'Network settings' })
+  const warning = dialog.getByText('Wrong settings can stop Swarm ID from working')
+  await expect(warning).toBeVisible()
+
+  // OK leaves with the alert; focus moves on to the first field.
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(warning).toBeHidden()
+  await expect(dialog.getByLabel('Bee address')).toBeFocused()
+
+  await page.keyboard.press('Escape')
+  await openNetworkSettings(page)
+  await expect(warning).toBeVisible()
+})
+
 test('Escape closes the dialog', async ({ page }) => {
   await gotoSignin(page)
   await openNetworkSettings(page)
@@ -87,7 +105,7 @@ test('initial focus skips invisible controls', async ({ page }) => {
   await openNetworkSettings(page)
 
   const dialog = page.getByRole('dialog', { name: 'Network settings' })
-  await expect(dialog.locator('#bee-node-url')).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'OK' })).toBeFocused()
 })
 
 test('a hidden data-autofocus mark is skipped', async ({ page }) => {
