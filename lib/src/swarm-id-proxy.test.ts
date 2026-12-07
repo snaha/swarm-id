@@ -1586,6 +1586,25 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
       expect(internals(proxy).bee.url).toBe(clientUrl(CUSTOM_BEE_URL))
     })
 
+    // The change is announced, not left for the next unrelated emit: the app
+    // would otherwise go on showing its gateway as in use (#1157).
+    it("tells the app when the node changes mid-session", async () => {
+      await identify(GATEWAY_URL)
+      setAccountState({})
+      parentWindow.postMessage.mockClear()
+
+      setNetworkSettings(CUSTOM_BEE_URL)
+      fireStorage(STORAGE_KEY_NETWORK_SETTINGS)
+
+      expect(parentWindow.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "connectionInfoChanged",
+          uploadMode: "unavailable",
+        }),
+        expect.anything(),
+      )
+    })
+
     // Documented one-way door: going back to the default node does NOT bring
     // the gateway back — that needs a fresh parentIdentify (a dApp reload).
     it("does not bring it back when the node returns to the default", async () => {

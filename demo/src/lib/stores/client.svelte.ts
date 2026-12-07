@@ -189,7 +189,7 @@ let targetBatchID = $state<string | undefined>(undefined)
 let partition = $state<number | undefined>(undefined)
 let deferred = $state(false)
 let initializing = $state(false)
-let beeApiUrl = $state<string | undefined>(undefined)
+let ownBeeNode = $state(false)
 
 function loadSubsidisedGatewayPreference(): boolean {
   try {
@@ -331,6 +331,7 @@ async function onConnectionChange(info: ConnectionInfo) {
   authenticated = isAuthenticated
   canUpload = info.canUpload
   storagePartitioned = info.storagePartitioned ?? false
+  ownBeeNode = info.ownBeeNode ?? false
   deviceId = info.deviceId
   uploadMode = info.uploadMode ?? 'unavailable'
   uploadUnavailableReason = info.uploadUnavailableReason
@@ -395,9 +396,9 @@ function teardownClient() {
   client?.destroy()
   client = undefined
   socWriterInstance = undefined
-  // Belonged to the client just dropped. Left behind, a custom node's URL
-  // outlived it and kept the subsidised-gateway checkbox disabled.
-  beeApiUrl = undefined
+  // Belonged to the client just dropped. Left behind, it kept the
+  // subsidised-gateway checkbox disabled.
+  ownBeeNode = false
 }
 
 async function runInitialize(generation: number) {
@@ -455,7 +456,6 @@ async function runInitialize(generation: number) {
     logStore.log('Checking auth status...')
     const status = await instance.checkAuthStatus()
     if (generation !== initializeGeneration) return
-    beeApiUrl = status.beeApiUrl
     logStore.log(`Auth status: ${status.authenticated ? 'authenticated' : 'not authenticated'}`)
     // Connection state (identity/stamp/canUpload) flows in via onConnectionChange.
   } catch (error) {
@@ -613,11 +613,9 @@ export const clientStore = {
   get socWriter() {
     return socWriterInstance
   },
-  get beeApiUrl() {
-    return beeApiUrl
-  },
-  get hasCustomBeeApiUrl() {
-    return beeApiUrl !== undefined && beeApiUrl !== DEFAULT_BEE_NODE_URL
+  /** The person runs a Bee node of their own, so the app's gateway is not used. */
+  get ownBeeNode() {
+    return ownBeeNode
   },
 
   get driveRequestPreset() {

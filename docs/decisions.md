@@ -7,6 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 An app is told that the person runs their own Bee node, not where
+
+**Context.** `checkAuthStatus()` returned `beeApiUrl`, the Bee node from the person's Network
+settings, to any page that embedded the proxy, signed in or not. The field dates from before
+the person could change the node, when it was always the default gateway. Now it can name a
+home server, and it is the same on every site, so it also identifies a visitor across apps
+(#1145).
+
+**Decision.** The address is no longer sent to the embedding page. A connected app gets
+`connectionInfo.ownBeeNode: true` instead when the person has set a node of their own.
+
+**Why.** The only use an app has for the address is to explain why its subsidised gateway is
+not in use, and one bit after consent answers that. An app that supplies a node itself (#816)
+already knows that address.
+
 ## 2026-12-07 Production deploys only on a release
 
 **Context.** Every push to `main` deployed the identity UI, the demo and the docs, to GitHub

@@ -6134,6 +6134,46 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     expect(internals.gnosisRpcUrl).toBe("https://rpc.example.test/")
   })
 
+  // The node address is the person's own, and the same on every site: it can
+  // name a home server and tells two apps they have one visitor. A page that
+  // embeds the proxy is told nothing of it, and a connected app only that
+  // there is one, which is why its own gateway is not in use (#1145).
+  it("tells a connected app that the person runs their own node, never its address", async () => {
+    const challenge = await startPartitionedConnect()
+    await sendSetSecret(challenge, {
+      account: serializeSyncedAccount(makeSyncedAccount()),
+      networkSettings: {
+        beeNodeUrl: "https://bee.example.test/",
+        gnosisRpcUrl: "https://rpc.example.test/",
+      },
+    })
+
+    const infos = messagesOfType("connectionInfoChanged")
+    expect(infos[infos.length - 1]?.ownBeeNode).toBe(true)
+
+    await dispatch(
+      { type: "checkAuth", requestId: "auth-1145" },
+      PARENT_ORIGIN,
+      parentWindow,
+    )
+    const [status] = messagesOfType("authStatusResponse").filter(
+      (message) => message.requestId === "auth-1145",
+    )
+    expect(status.authenticated).toBe(true)
+    expect(JSON.stringify([status, infos])).not.toContain("bee.example.test")
+  })
+
+  it("does not flag the default gateway as the person's own node", async () => {
+    const challenge = await startPartitionedConnect()
+    await sendSetSecret(challenge, {
+      account: serializeSyncedAccount(makeSyncedAccount()),
+    })
+
+    const infos = messagesOfType("connectionInfoChanged")
+    expect(infos[infos.length - 1]?.identity).toBeDefined()
+    expect(infos[infos.length - 1]?.ownBeeNode).toBeUndefined()
+  })
+
   // The same hang, one guard down (#678 review). A handover carrying OUR
   // challenge is this attempt's popup answering, so refusing it for the origin
   // it names has to end the attempt too — otherwise the button spins on while

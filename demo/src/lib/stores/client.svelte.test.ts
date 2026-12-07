@@ -24,7 +24,6 @@ const hoisted = vi.hoisted(() => {
 
   interface AuthStatus {
     authenticated: boolean
-    beeApiUrl: string
   }
 
   interface ClientOptions {
@@ -60,9 +59,7 @@ const hoisted = vi.hoisted(() => {
     makeSOCWriter = vi.fn(() => ({}))
     checkAuthStatus = vi.fn(
       async (): Promise<AuthStatus> =>
-        control.holdAuthStatus
-          ? this.authStatus.promise
-          : { authenticated: false, beeApiUrl: GATEWAY_URL },
+        control.holdAuthStatus ? this.authStatus.promise : { authenticated: false },
     )
     connect = vi.fn(async () => undefined)
     disconnect = vi.fn(async () => undefined)
@@ -150,7 +147,7 @@ describe('clientStore', () => {
     const connecting = clientStore.connect()
     control.holdAuthStatus = false
 
-    instances[0].authStatus.release({ authenticated: false, beeApiUrl: GATEWAY_URL })
+    instances[0].authStatus.release({ authenticated: false })
     await settled
     await connecting
 
@@ -172,13 +169,13 @@ describe('clientStore', () => {
     const { settled } = await initializeUpToTail()
 
     clientStore.destroy()
-    instances[0].authStatus.release({ authenticated: false, beeApiUrl: GATEWAY_URL })
+    instances[0].authStatus.release({ authenticated: false })
     await settled
 
     // The tail stops at its next checkpoint instead of dereferencing the
     // client that destroy() just cleared.
     expect(errorLogs()).toEqual([])
-    expect(clientStore.beeApiUrl).toBeUndefined()
+    expect(clientStore.ownBeeNode).toBe(false)
     expect(clientStore.client).toBeUndefined()
     expect(clientStore.initializing).toBe(false)
 

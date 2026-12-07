@@ -962,7 +962,6 @@ export interface SequentialFeedWriter extends SequentialFeedReader {
 export const AuthStatusSchema = z.object({
   authenticated: z.boolean(),
   origin: z.string().optional(),
-  beeApiUrl: z.string().url().optional(),
 })
 
 export type AuthStatus = z.infer<typeof AuthStatusSchema>
@@ -1113,6 +1112,13 @@ export const ConnectionInfoSchema = z.object({
    * absent without a session.
    */
   permissions: AppPermissionsSchema.optional(),
+  /**
+   * `true` when the person has set a Bee node of their own in Swarm ID. The
+   * app's subsidised gateway is not used then. The address itself stays in
+   * the proxy: it is the person's, and the same on every site (#1145).
+   * Absent without a session.
+   */
+  ownBeeNode: z.literal(true).optional(),
 })
 
 export type ConnectionInfo = z.infer<typeof ConnectionInfoSchema>
@@ -1832,7 +1838,6 @@ export const AuthStatusResponseMessageSchema = z.object({
   requestId: z.string(),
   authenticated: z.boolean(),
   origin: z.string().optional(),
-  beeApiUrl: z.string().url().optional(),
 })
 
 export const DisconnectResponseMessageSchema = z.object({
@@ -2073,6 +2078,7 @@ export const ConnectionInfoChangedMessageSchema = z.object({
     .optional(),
   partition: z.number().int().min(0).optional(),
   permissions: AppPermissionsSchema.optional(),
+  ownBeeNode: z.literal(true).optional(),
 })
 
 export const ConnectResponseMessageSchema = z.object({

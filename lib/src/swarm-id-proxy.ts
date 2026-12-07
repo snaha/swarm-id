@@ -740,6 +740,8 @@ export class SwarmIdProxy {
           return
         }
         this.applyNetworkSettings()
+        // The node decides `uploadMode` and `ownBeeNode`, so the app is told.
+        this.emitConnectionInfoIfChanged()
       }
       window.addEventListener("storage", onNetworkSettingsChange)
       this.unsubscribeStorageListeners.push(() =>
@@ -4233,7 +4235,6 @@ export class SwarmIdProxy {
       requestId: message.requestId,
       authenticated: this.authenticated,
       origin: this.authenticated ? this.parentOrigin : undefined,
-      beeApiUrl: this.beeApiUrl,
     })
   }
 
@@ -4341,6 +4342,9 @@ export class SwarmIdProxy {
       appKey,
       partition: this.drive?.coordinator?.currentPartition,
       permissions,
+      ownBeeNode:
+        (identity !== undefined && this.beeApiUrl !== DEFAULT_BEE_NODE_URL) ||
+        undefined,
     }
   }
 
@@ -4425,6 +4429,7 @@ export class SwarmIdProxy {
       appKey: info.appKey,
       partition: info.partition,
       permissions: info.permissions,
+      ownBeeNode: info.ownBeeNode,
     })
   }
 

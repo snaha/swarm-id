@@ -14,8 +14,8 @@
 
   let popoverOpen = $state(false)
 
-  // Derive whether custom Bee API URL is set
-  const hasCustomBeeApiUrl = $derived(clientStore.hasCustomBeeApiUrl)
+  // The person runs a Bee node of their own, so the gateway is not used
+  const ownBeeNode = $derived(clientStore.ownBeeNode)
 
   // Close popover when auth state changes (covers iframe button connect/disconnect)
   let prevAuth = $state(clientStore.authenticated)
@@ -144,16 +144,14 @@
         <Checkbox
           bind:checked={clientStore.subsidisedGatewayEnabled}
           id="popover-subsidised-gateway"
-          disabled={hasCustomBeeApiUrl}
+          disabled={ownBeeNode}
         />
         <Label
           for="popover-subsidised-gateway"
-          class="text-xs text-muted-foreground {hasCustomBeeApiUrl
-            ? 'opacity-50'
-            : 'cursor-pointer'}"
+          class="text-xs text-muted-foreground {ownBeeNode ? 'opacity-50' : 'cursor-pointer'}"
         >
           Use subsidised gateway
-          {#if hasCustomBeeApiUrl}
+          {#if ownBeeNode}
             (custom Bee node)
           {/if}
         </Label>

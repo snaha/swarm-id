@@ -43,6 +43,7 @@ export function connectionInfoEqual(
     // partitioned session it means the storage holding it was evicted, and the
     // session rejoined the roster as a new device (#584, #570).
     a.deviceId === b.deviceId &&
-    a.partition === b.partition
+    a.partition === b.partition &&
+    a.ownBeeNode === b.ownBeeNode
   )
 }
