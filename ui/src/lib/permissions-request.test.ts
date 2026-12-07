@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 import { BatchId, PrivateKey } from '@ethersphere/bee-js'
-import type { PostageStamp } from '@snaha/swarm-id/internal'
+import { PermissionsSchema, type PostageStamp } from '@snaha/swarm-id/internal'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -17,6 +17,7 @@ import {
   parsePermissionsHash,
   pinned,
   requestRows,
+  switchDescription,
   switchesToAsk,
   unknownDriveLabel,
   writableBatches,
@@ -209,6 +210,24 @@ describe('an edit', () => {
 
 // #885: the two sharing switches beside the drives.
 describe('the sharing switches', () => {
+  it('are described in the words the app gave, else in their own', () => {
+    const requested = { dataSharing: { description: 'To show contacts saved by other apps.' } }
+    expect(switchDescription(requested, 'dataSharing')).toBe(
+      'To show contacts saved by other apps.',
+    )
+    expect(switchDescription({ writeAccess: true }, 'writeAccess')).toBe(
+      'Allow this app to share data with other apps',
+    )
+    expect(switchDescription({ dataSharing: {} }, 'dataSharing')).toBe(
+      'Allow this app to access data shared by other apps',
+    )
+    // The schema trims it, so a description of spaces alone gets the default.
+    const blank = PermissionsSchema.parse({ dataSharing: { description: '   ' } })
+    expect(switchDescription(blank, 'dataSharing')).toBe(
+      'Allow this app to access data shared by other apps',
+    )
+  })
+
   const off = { dataSharing: false, writeAccess: false }
   const readOnly = { dataSharing: true, writeAccess: false }
   const both = ['dataSharing', 'writeAccess'] as const

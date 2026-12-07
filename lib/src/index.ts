@@ -28,6 +28,7 @@ export type {
   DriveKind,
   DriveRequest,
   DriveRequirement,
+  SwitchRequest,
   Permissions,
   AppPermissions,
   PermissionName,

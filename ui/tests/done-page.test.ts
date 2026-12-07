@@ -417,7 +417,7 @@ test('an app asks for a scratch drive later, and the Apps tab edits what it hold
   }
   const save = async (popup: Page) => {
     await popup
-      .getByRole('button', { name: 'Save permissions' })
+      .getByRole('button', { name: 'Save and continue' })
       .click()
       .catch(() => undefined)
     await expect.poll(() => popup.isClosed()).toBe(true)

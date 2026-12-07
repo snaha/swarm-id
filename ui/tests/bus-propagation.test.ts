@@ -412,7 +412,7 @@ test('requestDrives() hands a partitioned session the drive it was granted', asy
   await buyDriveInDialog(popup.getByRole('dialog'))
   await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await popup
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => popup.isClosed()).toBe(true)
@@ -435,7 +435,7 @@ test('requestDrives() saved with nothing chosen leaves a partitioned session as 
 
   const popup = await requestFromDemo(page, demoOrigin!, ['A scratch drive'])
   await popup
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => popup.isClosed()).toBe(true)
@@ -477,7 +477,7 @@ test('requestDrives() reaches a partitioned session over the bus when its popup 
   await buyDriveInDialog(popup.getByRole('dialog'))
   await expect(popup.getByRole('combobox')).toHaveAttribute('data-value', /^[0-9a-f]{64}$/)
   await popup
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => popup.isClosed(), { timeout: 15000 }).toBe(true)
@@ -521,7 +521,7 @@ test('requestPermissions() hands a partitioned session the switch turned on in i
   expect(new URL(popup.url()).hash).toContain('challenge=')
   await popup.getByRole('switch', { name: 'Cross-app data: Read' }).click()
   await popup
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => popup.isClosed()).toBe(true)
@@ -578,7 +578,7 @@ test('a switch reaches a partitioned session over the bus when its popup is bloc
   expect(new URL(popup.url()).hash).toContain('handover=bus')
   await popup.getByRole('switch', { name: 'Cross-app data: Read' }).click()
   await popup
-    .getByRole('button', { name: 'Save permissions' })
+    .getByRole('button', { name: 'Save and continue' })
     .click()
     .catch(() => undefined)
   await expect.poll(() => popup.isClosed(), { timeout: 15000 }).toBe(true)

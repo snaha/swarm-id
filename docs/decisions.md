@@ -7,6 +7,23 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 An app describes a sharing switch in its own words
+
+**Context.** The Permissions page and the connect screen showed the same generic text under
+Cross-app data's Read and Write for every app, while a drive row already carried the app's
+`description` (#1031). The design (SwarmID-MVP, PERMISSIONS, Frame 357) groups the page into
+sections and adds a tracking note under the switches.
+
+**Decision.** A switch is asked for with `true` or `{ description }`, the same 120-character,
+trimmed field a drive row has, and the description replaces the generic text under the switch.
+An empty one, spaces included, falls back to Swarm ID's own. The tracking note names Cross-app
+data only, not the design's "Privacy or Data sharing", until the Privacy switch (#922) exists.
+
+**Why.** The object form keeps `true` working and leaves room for more fields without a second
+shape; one length and one trim rule for every description an app writes keeps the screens'
+layout predictable. The note names only switches the page can show, so it never points at a
+section that is not there.
+
 ## 2026-12-02 A device's contexts take turns on its device-state feed
 
 **Context.** The device-state feed is one per device, and was written as if it had one
