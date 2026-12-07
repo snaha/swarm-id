@@ -23,7 +23,7 @@
  * Never import this from production code.
  */
 
-import { RollingValueProvider } from "cafe-utility"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { encodeFunctionData } from "viem"
 import { ERC20_ABI } from "./abi"
 import { ensureBundlingDelegate, fundLocalAccount } from "./dev"
