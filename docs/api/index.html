@@ -184,7 +184,7 @@
 <td><code dir="auto">options.permissions</code></td>
 <td><code dir="auto">Permissions</code></td>
 <td>No</td>
-<td>What the app asks the user for on the connect screen. <code dir="auto">permissions.drives</code> is <code dir="auto">'all'</code>, or a row per drive (<code dir="auto">{ kind, description?, optional? }</code>), regular ones first (up to 8 rows, <code dir="auto">description</code> max 120 characters); <code dir="auto">[]</code> opts out of drives. <code dir="auto">permissions.dataSharing</code> / <code dir="auto">permissions.writeAccess</code> (each <code dir="auto">true</code>) ask for the sharing switches too; see <a href="#getpermissions"><code dir="auto">getPermissions()</code></a>. See <a href="#getdrives"><code dir="auto">getDrives()</code></a></td>
+<td>What the app asks the user for on the connect screen. <code dir="auto">permissions.drives</code> is <code dir="auto">'all'</code>, or a row per drive (<code dir="auto">{ kind, description?, optional? }</code>), regular ones first (up to 8 rows, <code dir="auto">description</code> max 120 characters); <code dir="auto">[]</code> opts out of drives. <code dir="auto">permissions.dataSharing</code> / <code dir="auto">permissions.writeAccess</code> (each <code dir="auto">true</code>, or <code dir="auto">{ description? }</code> for the text under the switch, max 120 characters) ask for the sharing switches too; see <a href="#getpermissions"><code dir="auto">getPermissions()</code></a>. See <a href="#getdrives"><code dir="auto">getDrives()</code></a></td>
 </tr>
 </tbody>
 </table>
@@ -723,7 +723,7 @@
 </table>
 <p><strong>Returns:</strong> <code dir="auto">Promise&lt;Drive[]&gt;</code> — empty when the app was granted no drive</p>
 <p>Every write takes an optional <code dir="auto">batchID</code> (in its upload options, or as its own <code dir="auto">options</code> where there are none) naming one of these drives. A feed update’s payload and its SOC always go to the same drive. Naming a drive outside the grant rejects with <code dir="auto">drive-not-granted</code>.</p>
-<p><strong>Asking for the sharing switches.</strong> <code dir="auto">options.permissions.dataSharing: true</code> / <code dir="auto">writeAccess: true</code> put the switch on the connect screen when it is not already on for this app — off, for the user to turn on — and a switch turned on is pinned for the app. A switch left off is simply not granted; the app sees what it got from <a href="#getpermissions"><code dir="auto">getPermissions()</code></a> and can ask again later with <a href="#requestpermissionspermissions"><code dir="auto">requestPermissions()</code></a>.</p>
+<p><strong>Asking for the sharing switches.</strong> <code dir="auto">options.permissions.dataSharing</code> / <code dir="auto">writeAccess</code> (<code dir="auto">true</code>, or <code dir="auto">{ description }</code> to say what the app does with it) put the switch on the connect screen when it is not already on for this app — off, for the user to turn on — and a switch turned on is pinned for the app. A switch left off is simply not granted; the app sees what it got from <a href="#getpermissions"><code dir="auto">getPermissions()</code></a> and can ask again later with <a href="#requestpermissionspermissions"><code dir="auto">requestPermissions()</code></a>.</p>
 <p><strong>Asking for drives.</strong> Without <code dir="auto">options.permissions.drives</code> the app gets the account’s default drive. With it, the connect screen asks the user for what the app needs: one row per entry, each a select over the user’s drives of that kind with a way to create one there, or a single “full drive access” checkbox for <code dir="auto">'all'</code>, which also covers drives the user adds later. A row’s <code dir="auto">description</code> replaces the helper text under it (“Used to store permanent data” / “Used to store streaming data”); an <code dir="auto">optional</code> row may be left empty, and the app sees what it got from <code dir="auto">getDrives()</code>. Rows are granted in order, regular drives first, and the first regular one is the primary.</p>
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="typescript"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">const </span><span style="--0:#82AAFF;--1:#3B61B0">client</span><span style="--0:#C792EA;--1:#8844AE"> = </span><span style="--0:#7FDBCA;--1:#096E72">new</span><span style="--0:#C792EA;--1:#8844AE"> </span><span style="--0:#82AAFF;--1:#3B61B0">SwarmIdClient</span><span style="--0:#D6DEEB;--1:#403F53">(</span><span style="--0:#C792EA;--1:#8844AE">{</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#919F9F;--1:#5D6376">// …</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#C792EA;--1:#8844AE">  </span></span><span style="--0:#C792EA;--1:#8844AE">permissions: {</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#C792EA;--1:#8844AE">    </span></span><span style="--0:#C792EA;--1:#8844AE">drives:</span><span style="--0:#D6DEEB;--1:#403F53"> [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">      </span></span><span style="--0:#D6DEEB;--1:#403F53">{ kind: </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">regular</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53">, description: </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">Used to store your messages</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53"> },</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">      </span></span><span style="--0:#D6DEEB;--1:#403F53">{ kind: </span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#ECC48D;--1:#984E4D">scratch</span><span style="--0:#D9F5DD;--1:#111111">'</span><span style="--0:#D6DEEB;--1:#403F53">, optional: </span><span style="--0:#FF6A83;--1:#A24848">true</span><span style="--0:#D6DEEB;--1:#403F53"> },</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">]</span><span style="--0:#C792EA;--1:#8844AE">,</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#C792EA;--1:#8844AE">  </span></span><span style="--0:#C792EA;--1:#8844AE">},</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">}</span><span style="--0:#D6DEEB;--1:#403F53">)</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="const client = new SwarmIdClient({  // …  permissions: {    drives: [      { kind: &#x27;regular&#x27;, description: &#x27;Used to store your messages&#x27; },      { kind: &#x27;scratch&#x27;, optional: true },    ],  },})"><div></div></button></div></figure></div>
 <p><strong>Example:</strong></p>
@@ -831,7 +831,7 @@
 <p><strong>Returns:</strong> <code dir="auto">Promise&lt;{ dataSharing: boolean, writeAccess: boolean }&gt;</code></p>
 <div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="typescript"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">const { </span><span style="--0:#82AAFF;--1:#3B61B0">dataSharing</span><span style="--0:#C792EA;--1:#8844AE"> } = await </span><span style="--0:#D6DEEB;--1:#403F53">client</span><span style="--0:#C792EA;--1:#8844AE">.</span><span style="--0:#82AAFF;--1:#3B61B0">getPermissions</span><span style="--0:#D6DEEB;--1:#403F53">()</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">if</span><span style="--0:#D6DEEB;--1:#403F53"> (</span><span style="--0:#C792EA;--1:#8844AE">!</span><span style="--0:#D6DEEB;--1:#403F53">dataSharing) </span><span style="--0:#82AAFF;--1:#3B61B0">showSharedInboxLocked</span><span style="--0:#D6DEEB;--1:#403F53">()</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="const { dataSharing } = await client.getPermissions()if (!dataSharing) showSharedInboxLocked()"><div></div></button></div></figure></div>
 <div class="sl-heading-wrapper level-h3"><h3 id="requestpermissionspermissions"><code dir="auto">requestPermissions(permissions)</code></h3><a class="sl-anchor-link" href="#requestpermissionspermissions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “requestPermissions(permissions)”</span></a></div>
-<p>The general form of <a href="#requestdrivesdrives"><code dir="auto">requestDrives()</code></a>: asks the user for drives and the sharing switches in one popup. <code dir="auto">permissions</code> is <code dir="auto">{ drives?, dataSharing?: true, writeAccess?: true }</code>. The <strong>Permissions for &lt;app&gt;</strong> page shows only what is asked — the drive rows empty, each switch at its current value — and the user turns on what they allow, or nothing. Asking for <code dir="auto">writeAccess</code> shows <code dir="auto">dataSharing</code> too, which it implies.</p>
+<p>The general form of <a href="#requestdrivesdrives"><code dir="auto">requestDrives()</code></a>: asks the user for drives and the sharing switches in one popup. <code dir="auto">permissions</code> is <code dir="auto">{ drives?, dataSharing?, writeAccess? }</code>, each switch <code dir="auto">true</code> or <code dir="auto">{ description? }</code>. The <strong>Permissions for &lt;app&gt;</strong> page shows only what is asked — the drive rows empty, each switch at its current value — and the user turns on what they allow, or nothing. Asking for <code dir="auto">writeAccess</code> shows <code dir="auto">dataSharing</code> too, which it implies.</p>
 <p><strong>Returns:</strong> <code dir="auto">Promise&lt;{ dataSharing: boolean, writeAccess: boolean }&gt;</code> — what the app holds once the popup is closed, as <a href="#getpermissions"><code dir="auto">getPermissions()</code></a> reports it. When every switch asked for is already on and no drives were asked for, no popup opens and the call resolves at once.</p>
 <p><strong>Throws:</strong></p>
 <ul>
@@ -1869,6 +1869,49 @@
 </tr>
 </tbody>
 </table>
+<p><strong>Upload options (<code dir="auto">options</code>, for <code dir="auto">upload</code> and <code dir="auto">rawUpload</code>):</strong></p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">batchID</code></td>
+<td><code dir="auto">string</code></td>
+<td>No</td>
+<td>The drive to write to, from <a href="#getdrives"><code dir="auto">getDrives()</code></a>; defaults to the primary drive</td>
+</tr>
+<tr>
+<td><code dir="auto">pin</code></td>
+<td><code dir="auto">boolean</code></td>
+<td>No</td>
+<td>Whether to pin the SOC locally (ignored on a subsidised gateway)</td>
+</tr>
+<tr>
+<td><code dir="auto">tag</code></td>
+<td><code dir="auto">number</code></td>
+<td>No</td>
+<td>Tag ID for tracking upload progress (ignored on a subsidised gateway)</td>
+</tr>
+<tr>
+<td><code dir="auto">deferred</code></td>
+<td><code dir="auto">boolean</code></td>
+<td>No</td>
+<td>Whether to use deferred upload (defaults to <code dir="auto">false</code>); <code dir="auto">true</code> against a dev-mode node</td>
+</tr>
+<tr>
+<td><code dir="auto">encrypt</code></td>
+<td><code dir="auto">boolean</code></td>
+<td>No</td>
+<td><code dir="auto">upload</code> only: <code dir="auto">false</code> uploads the SOC unencrypted (defaults to <code dir="auto">true</code>)</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Returns (<code dir="auto">upload</code>):</strong> <code dir="auto">Promise&lt;SocUploadResult&gt;</code></p>
 <table>
 <thead>
@@ -1896,8 +1939,8 @@
 </tr>
 <tr>
 <td><code dir="auto">tagUid</code></td>
-<td><code dir="auto">number</code></td>
-<td>Upload tag UID, if provided</td>
+<td><code dir="auto">number | undefined</code></td>
+<td>Upload tag UID: the caller’s <code dir="auto">tag</code>, or one made for a <code dir="auto">deferred: true</code> upload when the node makes one. <code dir="auto">undefined</code> for a direct upload with no <code dir="auto">tag</code>, and always on a subsidised gateway</td>
 </tr>
 <tr>
 <td><code dir="auto">stampedChunks</code></td>
@@ -1933,8 +1976,8 @@
 </tr>
 <tr>
 <td><code dir="auto">tagUid</code></td>
-<td><code dir="auto">number</code></td>
-<td>Upload tag UID, if provided</td>
+<td><code dir="auto">number | undefined</code></td>
+<td>Upload tag UID: the caller’s <code dir="auto">tag</code>, or one made for a <code dir="auto">deferred: true</code> upload when the node makes one. <code dir="auto">undefined</code> for a direct upload with no <code dir="auto">tag</code>, and always on a subsidised gateway</td>
 </tr>
 <tr>
 <td><code dir="auto">stampedChunks</code></td>
@@ -2306,7 +2349,7 @@
 <td><code dir="auto">uploadOptions</code></td>
 <td><code dir="auto">UploadOptions</code></td>
 <td>No</td>
-<td>Upload configuration (tag, pin, deferred, etc.)</td>
+<td>Upload configuration for the payload (<code dir="auto">tag</code>, <code dir="auto">pin</code>, <code dir="auto">deferred</code>, etc.), as for <code dir="auto">uploadData</code>. The feed update’s own SOC takes none of it and is always written direct</td>
 </tr>
 <tr>
 <td><code dir="auto">encryptionKey</code></td>
@@ -2594,7 +2637,49 @@
 <td><code dir="auto">deferred</code></td>
 <td><code dir="auto">boolean</code></td>
 <td>No</td>
-<td>Whether to use deferred upload</td>
+<td>Whether to use deferred upload (defaults to <code dir="auto">false</code>); <code dir="auto">true</code> against a dev-mode node</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Returns (<code dir="auto">uploadPayload</code> / <code dir="auto">uploadRawPayload</code> / <code dir="auto">uploadReference</code>):</strong> <code dir="auto">Promise&lt;SequentialFeedUploadResult&gt;</code></p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code dir="auto">reference</code></td>
+<td><code dir="auto">string</code></td>
+<td>SOC address of the feed update</td>
+</tr>
+<tr>
+<td><code dir="auto">feedIndex</code></td>
+<td><code dir="auto">string</code></td>
+<td>Feed index the update was written at (stringified uint64)</td>
+</tr>
+<tr>
+<td><code dir="auto">owner</code></td>
+<td><code dir="auto">string</code></td>
+<td>Feed owner address</td>
+</tr>
+<tr>
+<td><code dir="auto">encryptionKey</code></td>
+<td><code dir="auto">string | undefined</code></td>
+<td>Encryption key for decrypting the payload, if encrypted</td>
+</tr>
+<tr>
+<td><code dir="auto">tagUid</code></td>
+<td><code dir="auto">number | undefined</code></td>
+<td>Upload tag UID: the caller’s <code dir="auto">tag</code>, or one made for a <code dir="auto">deferred: true</code> upload when the node makes one. <code dir="auto">undefined</code> for a direct upload with no <code dir="auto">tag</code>, and always on a subsidised gateway</td>
+</tr>
+<tr>
+<td><code dir="auto">stampedChunks</code></td>
+<td><code dir="auto">number | undefined</code></td>
+<td>Chunks this write sent, as for <code dir="auto">uploadData()</code></td>
 </tr>
 </tbody>
 </table>
@@ -2802,7 +2887,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>Returns:</strong> <code dir="auto">Promise&lt;UploadResult&gt;</code> - Contains the <code dir="auto">reference</code> of the uploaded chunk</p>
+<p><strong>Returns:</strong> <code dir="auto">Promise&lt;UploadResult&gt;</code> - Contains the <code dir="auto">reference</code> of the uploaded chunk, and a <code dir="auto">tagUid</code> when you passed a <code dir="auto">tag</code>, or <code dir="auto">deferred: true</code> and the node made one. A direct send makes no tag, and a subsidised gateway never returns one</p>
 <p><strong>Throws:</strong></p>
 <ul>
 <li><code dir="auto">Error</code> if the client is not initialized</li>

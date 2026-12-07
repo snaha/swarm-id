@@ -144,6 +144,11 @@ only deferred uploads: a direct upload (<code dir="auto">deferred: false</code>,
 answered and fails as <code dir="auto">Request timeout after 30000ms</code>, which says nothing about the mode. Ask
 the node with <code dir="auto">getNodeInfo()</code> and set <code dir="auto">deferred</code> from <code dir="auto">beeMode === 'dev'</code>, the way the demo
 does. Neither the <a href="../local-development/">local cluster</a> nor the public gateway is in dev mode.</p>
+<p>The same goes for single-owner chunk and feed writes, which are direct by default too: pass
+<code dir="auto">deferred: true</code> to the SOC writer’s <code dir="auto">upload</code> and <code dir="auto">rawUpload</code>, to <code dir="auto">gsocSend</code>, and to the
+sequential feed writer’s uploads. An epoch feed writer’s <code dir="auto">uploadOptions.deferred</code> covers only the
+payload: the feed update’s own SOC is always written direct, so against a dev-mode node the
+payload lands and the update then times out.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="the-local-development-cluster">The local development cluster</h2><a class="sl-anchor-link" href="#the-local-development-cluster"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The local development cluster”</span></a></div>
 <p>The <a href="../local-development/#starting-the-local-bee-cluster">local Bee cluster</a> started by
 <code dir="auto">pnpm dev:cluster:start</code> already sets <code dir="auto">BEE_CORS_ALLOWED_ORIGINS: "*"</code> on every node, so
