@@ -1,21 +1,19 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Regression: pressing Connect while `initialize()` was still running wedged
- * the demo until a page reload.
+ * Pressing Connect while `initialize()` is still running must not wedge the
+ * demo.
  *
- * `initialize()` guarded re-entry with `if (client || initializing) return`,
- * and `connect()` destroyed the client before re-initializing it for a changed
- * subsidised-gateway choice. A Connect that landed while the first run was
- * still in its tail — `getNodeInfo` → `checkAuthStatus`, two gateway
- * round-trips, so a 1-2s window against production — hit that guard and
- * silently bailed, and the run it had just pulled the client out from under
- * died on `Cannot read properties of undefined (reading 'checkAuthStatus')`.
- * What was left had no client, no iframe button, and a Connect button that did
- * nothing.
+ * `connect()` replaces the client when the subsidised-gateway choice changed,
+ * and the run in flight is routinely still in its tail — `checkAuthStatus`, a
+ * gateway round-trip — when the user presses it. The connect has to wait for
+ * that run instead of bailing on the re-entry guard, and a run whose client
+ * was torn down has to stop at its next checkpoint instead of carrying on
+ * with state that is gone. Otherwise the store is left with no client, no
+ * iframe button, and a Connect button that does nothing.
  *
- * The tests drive the same race deterministically by parking the tail on
- * `getNodeInfo` — where a real gateway round-trip parks it.
+ * The tests drive the race deterministically by parking the tail on
+ * `checkAuthStatus` — where a real gateway round-trip parks it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -24,8 +22,9 @@ const SUBSIDISED_GATEWAY_STORAGE_KEY = 'swarm-id-demo-subsidised-gateway'
 const hoisted = vi.hoisted(() => {
   const GATEWAY_URL = 'https://gateway.example'
 
-  interface NodeInfo {
-    beeMode: string
+  interface AuthStatus {
+    authenticated: boolean
+    beeApiUrl: string
   }
 
   interface ClientOptions {
@@ -41,13 +40,13 @@ const hoisted = vi.hoisted(() => {
   }
 
   // Set by tests that want the run to park mid-tail, or to fail outright.
-  const control = { holdNodeInfo: false, initializeError: undefined as Error | undefined }
+  const control = { holdAuthStatus: false, initializeError: undefined as Error | undefined }
 
   const instances: FakeClient[] = []
 
   class FakeClient {
     readonly options: ClientOptions
-    readonly nodeInfo = createGate<NodeInfo>()
+    readonly authStatus = createGate<AuthStatus>()
 
     constructor(options: ClientOptions) {
       this.options = options
@@ -59,11 +58,12 @@ const hoisted = vi.hoisted(() => {
       return undefined
     })
     makeSOCWriter = vi.fn(() => ({}))
-    getNodeInfo = vi.fn(
-      async (): Promise<NodeInfo> =>
-        control.holdNodeInfo ? this.nodeInfo.promise : { beeMode: 'full' },
+    checkAuthStatus = vi.fn(
+      async (): Promise<AuthStatus> =>
+        control.holdAuthStatus
+          ? this.authStatus.promise
+          : { authenticated: false, beeApiUrl: GATEWAY_URL },
     )
-    checkAuthStatus = vi.fn(async () => ({ authenticated: false, beeApiUrl: GATEWAY_URL }))
     connect = vi.fn(async () => undefined)
     disconnect = vi.fn(async () => undefined)
     destroy = vi.fn(() => undefined)
@@ -111,15 +111,19 @@ function errorLogs() {
   return logsOfType('error')
 }
 
+function authStatusLogs() {
+  return logStore.entries.filter((entry) => entry.message.startsWith('Auth status:'))
+}
+
 /**
  * Start a run and hand back its promise once it is parked in the tail, where
- * the two gateway round-trips happen. Wrapped so awaiting the helper does not
+ * the gateway round-trip happens. Wrapped so awaiting the helper does not
  * also await the run it is handing over.
  */
 async function initializeUpToTail(): Promise<{ settled: Promise<void> }> {
-  control.holdNodeInfo = true
+  control.holdAuthStatus = true
   const settled = clientStore.initialize()
-  await vi.waitFor(() => expect(instances[0]?.getNodeInfo).toHaveBeenCalled())
+  await vi.waitFor(() => expect(instances[0]?.checkAuthStatus).toHaveBeenCalled())
   return { settled }
 }
 
@@ -128,7 +132,7 @@ describe('clientStore', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined)
     clientStore.destroy()
     instances.length = 0
-    control.holdNodeInfo = false
+    control.holdAuthStatus = false
     control.initializeError = undefined
     logStore.clear()
     // Storage first, then the preference: the setter writes through, so
@@ -144,16 +148,17 @@ describe('clientStore', () => {
     // first run is still waiting on the gateway.
     clientStore.subsidisedGatewayEnabled = true
     const connecting = clientStore.connect()
-    control.holdNodeInfo = false
+    control.holdAuthStatus = false
 
-    instances[0].nodeInfo.release({ beeMode: 'full' })
+    instances[0].authStatus.release({ authenticated: false, beeApiUrl: GATEWAY_URL })
     await settled
     await connecting
 
     // The connect waited for the run in flight to finish its tail instead of
-    // pulling the client out from under it...
+    // pulling the client out from under it: a run stopped at its checkpoint
+    // never logs its auth status, so two lines mean both runs finished...
     expect(errorLogs()).toEqual([])
-    expect(instances[0].checkAuthStatus).toHaveBeenCalledTimes(1)
+    expect(authStatusLogs()).toHaveLength(2)
 
     // ...and only then replaced the client, so the connect has one to run on.
     expect(instances).toHaveLength(2)
@@ -167,18 +172,18 @@ describe('clientStore', () => {
     const { settled } = await initializeUpToTail()
 
     clientStore.destroy()
-    instances[0].nodeInfo.release({ beeMode: 'full' })
+    instances[0].authStatus.release({ authenticated: false, beeApiUrl: GATEWAY_URL })
     await settled
 
     // The tail stops at its next checkpoint instead of dereferencing the
     // client that destroy() just cleared.
     expect(errorLogs()).toEqual([])
-    expect(instances[0].checkAuthStatus).not.toHaveBeenCalled()
+    expect(clientStore.beeApiUrl).toBeUndefined()
     expect(clientStore.client).toBeUndefined()
     expect(clientStore.initializing).toBe(false)
 
     // ...and the store still comes back up afterwards.
-    control.holdNodeInfo = false
+    control.holdAuthStatus = false
     await clientStore.initialize()
     expect(instances).toHaveLength(2)
     expect(clientStore.client).toBeDefined()

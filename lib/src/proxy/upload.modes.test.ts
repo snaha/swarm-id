@@ -272,10 +272,8 @@ describe("an aborted signal stops the write", () => {
 })
 
 /**
- * Stamper mode honours `deferred` (#780 adjacent): a dev-mode Bee serves only
- * deferred uploads, and the documented remedy is to set the flag from
- * `getNodeInfo()`. Forcing `deferred: false` would silently drop the caller's
- * `true` and the upload would time out anyway (#298).
+ * Stamper mode honours `deferred` (#780 adjacent): a caller's `true` is
+ * passed through to Bee, not forced to `false`.
  */
 describe("stamper uploads honour deferred", () => {
   function spiedBee(): { bee: MockBee; chunkUpload: ReturnType<typeof vi.fn> } {

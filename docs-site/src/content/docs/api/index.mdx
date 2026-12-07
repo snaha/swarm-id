@@ -689,17 +689,17 @@ if (connected) {
 
 ### `getNodeInfo()`
 
-Gets information about the Bee node configuration. Needs a real Bee node: the [public gateway](../public-gateway/) has no `/node` endpoint and this call fails there. Do not gate uploads on it; its purpose is to detect a dev-mode node, where deferred uploads are required. Nothing else tells you: a direct upload against a dev-mode node does not fail with a mode error, it waits out the request timeout and rejects with `Request timeout after 30000ms`.
+Gets information about the Bee node configuration. Needs a real Bee node: the [public gateway](../public-gateway/) has no `/node` endpoint and this call fails there. Do not gate uploads on it: no upload or download needs its answer.
 
-This method retrieves the current Bee node's operating mode and feature flags. Use this to determine if deferred uploads are required (dev mode) or if direct uploads are available (production modes).
+This method retrieves the current Bee node's operating mode and feature flags.
 
 **Returns:** `Promise<{ beeMode, chequebookEnabled, swapEnabled }>` — an inline object; there is no exported `NodeInfo` type
 
-| Property            | Type      | Description                                                         |
-| ------------------- | --------- | ------------------------------------------------------------------- |
-| `beeMode`           | `string`  | The Bee node operating mode ("dev", "light", "full", "ultra-light") |
-| `chequebookEnabled` | `boolean` | Whether the chequebook is enabled                                   |
-| `swapEnabled`       | `boolean` | Whether SWAP is enabled                                             |
+| Property            | Type      | Description                                                  |
+| ------------------- | --------- | ------------------------------------------------------------ |
+| `beeMode`           | `string`  | The Bee node operating mode ("light", "full", "ultra-light") |
+| `chequebookEnabled` | `boolean` | Whether the chequebook is enabled                            |
+| `swapEnabled`       | `boolean` | Whether SWAP is enabled                                      |
 
 **Throws:**
 
@@ -711,13 +711,7 @@ This method retrieves the current Bee node's operating mode and feature flags. U
 
 ```typescript
 const nodeInfo = await client.getNodeInfo()
-if (nodeInfo.beeMode === 'dev') {
-  // Dev mode requires deferred uploads
-  await client.uploadData(data, { deferred: true })
-} else {
-  // Production modes can use direct uploads
-  await client.uploadData(data, { deferred: false })
-}
+console.log('Bee mode:', nodeInfo.beeMode)
 ```
 
 ---
@@ -749,7 +743,7 @@ The upload holds the drive's write lock for as long as it runs, and every writer
 | `options.encrypt`               | `boolean`                | No       | Whether to encrypt the data (defaults to `false`). The 128-hex reference then contains the decryption key: a capability, not an address — see [Quick Start](../getting-started/#upload-and-download-bytes)                                                                                                                                                                                                                                                                                                                                     |
 | `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure coding: `0` none (default), `1` medium, `2` strong, `3` insane, `4` paranoid, Bee's [levels of protection](https://docs.ethswarm.org/docs/concepts/DISC/erasure-coding#levels-of-protection). Each level adds Reed-Solomon parity chunks to every batch of the content's chunks, and 2, 4, 8 or 16 replicas of its root, so the content reads back with some chunks gone. The parity takes drive space: pass the same level to [`getDriveCapacity()`](#getdrivecapacityoptions) and [`fitProbability()`](#fitprobabilitybytes-options) |
 | `options.tag`                   | `number`                 | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway); with `useWebSocket`, refused with `invalid-request` unless `deferred: true`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `options.deferred`              | `boolean`                | No       | Whether to use deferred upload (defaults to `false`). A Bee node in dev mode serves only deferred uploads, and a direct upload against one fails as a request timeout, not as a mode error — see [`getNodeInfo`](#getnodeinfo). Not needed on the public gateway                                                                                                                                                                                                                                                                               |
+| `options.deferred`              | `boolean`                | No       | Whether to use deferred upload (defaults to `false`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `options.onProgress`            | `(progress) => void`     | No       | Callback for tracking upload progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag                                                                                                                                                                                                                                                                                                |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -1232,7 +1226,7 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 | `batchID`  | `string`  | No       | The drive to write to, from [`getDrives()`](#getdrives); defaults to the primary drive |
 | `pin`      | `boolean` | No       | Whether to pin the SOC locally (ignored on a subsidised gateway)                       |
 | `tag`      | `number`  | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                  |
-| `deferred` | `boolean` | No       | Whether to use deferred upload (defaults to `false`); `true` against a dev-mode node   |
+| `deferred` | `boolean` | No       | Whether to use deferred upload (defaults to `false`)                                   |
 | `encrypt`  | `boolean` | No       | `upload` only: `false` uploads the SOC unencrypted (defaults to `true`)                |
 
 **Returns (`upload`):** `Promise<SocUploadResult>`
@@ -1492,16 +1486,16 @@ Creates a sequential feed writer for updating and reading a topic. If `signer` i
 
 **Sequential upload options (`options`):**
 
-| Option            | Type                         | Required | Description                                                                          |
-| ----------------- | ---------------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `index`           | `number \| string \| bigint` | No       | Feed index to write (0..2^64-1); defaults to next index                              |
-| `at`              | `number \| string \| bigint` | No       | Unix timestamp (seconds); used when `hasTimestamp` is true                           |
-| `hasTimestamp`    | `boolean`                    | No       | Whether payloads include a timestamp prefix (default `true`)                         |
-| `lookupTimeoutMs` | `number`                     | No       | Timeout (ms) for sequential index lookups (default 2000)                             |
-| `pin`             | `boolean`                    | No       | Whether to pin the data locally (ignored on a subsidised gateway)                    |
-| `encrypt`         | `boolean`                    | No       | Whether to encrypt the data                                                          |
-| `tag`             | `number`                     | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                |
-| `deferred`        | `boolean`                    | No       | Whether to use deferred upload (defaults to `false`); `true` against a dev-mode node |
+| Option            | Type                         | Required | Description                                                           |
+| ----------------- | ---------------------------- | -------- | --------------------------------------------------------------------- |
+| `index`           | `number \| string \| bigint` | No       | Feed index to write (0..2^64-1); defaults to next index               |
+| `at`              | `number \| string \| bigint` | No       | Unix timestamp (seconds); used when `hasTimestamp` is true            |
+| `hasTimestamp`    | `boolean`                    | No       | Whether payloads include a timestamp prefix (default `true`)          |
+| `lookupTimeoutMs` | `number`                     | No       | Timeout (ms) for sequential index lookups (default 2000)              |
+| `pin`             | `boolean`                    | No       | Whether to pin the data locally (ignored on a subsidised gateway)     |
+| `encrypt`         | `boolean`                    | No       | Whether to encrypt the data                                           |
+| `tag`             | `number`                     | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway) |
+| `deferred`        | `boolean`                    | No       | Whether to use deferred upload (defaults to `false`)                  |
 
 **Returns (`uploadPayload` / `uploadRawPayload` / `uploadReference`):** `Promise<SequentialFeedUploadResult>`
 
