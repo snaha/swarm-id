@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Streaming transfers across the identity iframe, driven through the demo
- * (#979). A `File` handed to `uploadFile` or `uploadFiles` is pulled across
- * the bridge in pieces of at most 256 KiB, and `downloadFileStream` hands a
+ * (#979). A `File` handed to `client.file.upload` or `client.collection.upload` is pulled across
+ * the bridge in pieces of at most 256 KiB, and `client.file.downloadReadable` hands a
  * file back the same way, while a `Uint8Array` still crosses in one message.
  * The demo logs which path each transfer took, counted off the proxy's own
  * messages to its window, and its "Stream File to Disk" saves the stream;
@@ -141,7 +141,7 @@ test.describe('streaming transfers across the iframe', () => {
     test.setTimeout(UPLOAD_TIMEOUT_MS + WARM_UP_TIMEOUT_MS)
     const page = A.page
     const uploadStart = Date.now()
-    // The data card encodes its text and calls `uploadData` with the bytes.
+    // The data card encodes its text and calls `client.data.upload` with the bytes.
     await page.getByPlaceholder('Enter data to upload...').fill(`streaming ${Date.now()}`)
     await clickWhenEnabled(page, 'Upload Data')
     await logLine(A, UPLOAD_BUFFERED, uploadStart)

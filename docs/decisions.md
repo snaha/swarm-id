@@ -24,9 +24,11 @@ kinds; ACT uploads and downloads sit in `grantee` beside the grantee-list calls.
 `isBeeConnected`, `getNodeInfo` and `deriveAppSecret` stay on the client, undecided.
 
 **Why.** One breaking rename would move the demo, the docs and every dApp at once. Deprecating
-first lets them move ahead, and the 4,500-line class is split afterwards, on #939's transport and
-ahead of #424's proxy handler split. Following bee-js's names keeps one vocabulary across both
-libraries; where Swarm ID's model differs, the signature says so rather than imitating bee-js.
+first lets them move ahead with nothing breaking. The namespace modules are also the seam #424
+wants for splitting the 4,500-line class: the method bodies can move into them one namespace at a
+time, each move a change with no effect on callers. Following bee-js's names keeps one vocabulary
+across both libraries; where Swarm ID's model differs, the signature says so rather than imitating
+bee-js.
 
 ## 2026-12-07 A reconnect only adds drives
 
