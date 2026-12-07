@@ -24,6 +24,7 @@
 
 import { MantarayNode } from "@ethersphere/core-sdk"
 import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
+import { marshalManifestNode } from "../mantaray"
 
 // Constants
 const MAX_INT64 = BigInt("9223372036854775807")
@@ -255,7 +256,7 @@ export async function serializeHistoryTree(
     }
 
     // Now marshal this node (which will use children's selfAddresses)
-    const data = await node.marshal()
+    const data = await marshalManifestNode(node)
     const selfAddress = await node.calculateSelfAddress()
     node.selfAddress = selfAddress.toUint8Array()
     blobs.set(selfAddress.toHex(), data)
@@ -306,7 +307,7 @@ export async function saveHistoryTreeRecursively(
     }
 
     // Now marshal this node - children's selfAddress should be set from their uploads
-    const data = await node.marshal()
+    const data = await marshalManifestNode(node)
 
     // Upload and get Bee's actual reference
     const result = await uploadFn(data, isRoot)
@@ -335,7 +336,7 @@ export async function saveHistoryTreeRecursively(
 export async function serializeHistory(
   manifest: MantarayNode,
 ): Promise<Uint8Array> {
-  return manifest.marshal()
+  return marshalManifestNode(manifest)
 }
 
 /**
@@ -374,25 +375,9 @@ export async function loadHistoryEntries(
         throw new Error("Fork node selfAddress is not set")
       }
 
-      // Load the child node data
-      const childRef = uint8ArrayToHex(fork.node.selfAddress)
-      const childData = await loadData(childRef)
-
-      // Deserialize the child node
-      const childNode = MantarayNode.unmarshalFromData(
-        childData,
-        fork.node.selfAddress,
-      )
-
-      // Copy the loaded data to the fork node
-      fork.node.targetAddress = childNode.targetAddress
-      fork.node.forks = childNode.forks
-      fork.node.obfuscationKey = childNode.obfuscationKey
-
-      // Fix parent pointers for nested forks
-      for (const nestedFork of fork.node.forks.values()) {
-        nestedFork.node.parent = fork.node
-      }
+      // Load the stub in place, so it stays wired into its parent and
+      // counts as loaded for a later `addFork`
+      fork.node.hydrate(await loadData(uint8ArrayToHex(fork.node.selfAddress)))
 
       // Recursively load any nested forks
       await loadRecursively(fork.node)

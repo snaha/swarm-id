@@ -10,17 +10,17 @@
 import { describe, it, expect, vi } from "vitest"
 import { uploadData, type UploadTarget } from "./upload"
 import { downloadDataWithChunkAPI, openDataStream } from "./download-data"
-import {
-  CHUNK_SIZE,
-  ENCRYPTED_REFS_PER_CHUNK,
-  PLAIN_REFS_PER_CHUNK,
-} from "./chunking"
+import { CHUNK_SIZE } from "./chunking"
 import { DEFAULT_DOWNLOAD_CONCURRENCY } from "../chunk"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+
+// References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
+const PLAIN_REFS_PER_CHUNK = 128
+const ENCRYPTED_REFS_PER_CHUNK = 64
 
 function makeData(length: number): Uint8Array {
   const data = new Uint8Array(length)

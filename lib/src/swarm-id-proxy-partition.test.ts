@@ -2214,14 +2214,17 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         })
         return answer!
       }
-      const askCapacity = async (batchID?: string) =>
-        (await ask({ type: "getDriveCapacity", batchID })) as {
+      const askCapacity = async (batchID?: string, redundancyLevel?: number) =>
+        (await ask({ type: "getDriveCapacity", batchID, redundancyLevel })) as {
           type: string
           code?: string
           capacity?: DriveCapacity
         }
-      const askFit = (message: { bytes: number; batchID?: string }) =>
-        ask({ type: "fitProbability", ...message })
+      const askFit = (message: {
+        bytes: number
+        batchID?: string
+        redundancyLevel?: number
+      }) => ask({ type: "fitProbability", ...message })
       const homePartition = (): number =>
         deviceHomePartition(
           (proxy as unknown as { requireDeviceId(): string }).requireDeviceId(),
@@ -2239,16 +2242,18 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         const { capacity } = await askCapacity()
 
         expect(capacity?.partition).toBe(0)
-        expect(capacity?.usedBytes).toBe(5 * CHUNK_SIZE)
-        expect(
-          capacity?.partitions.map(({ partition, usedBytes }) => ({
-            partition,
-            usedBytes,
-          })),
-        ).toEqual([
-          { partition: 0, usedBytes: 5 * CHUNK_SIZE },
-          { partition: 1, usedBytes: 3 * CHUNK_SIZE },
+        // Used slots are counted at what a save puts in a slot, a little
+        // under a chunk each: 5 slots held live, 3 as published
+        const perSlot = (capacity?.usedBytes ?? 0) / 5
+        expect(perSlot).toBeGreaterThan(0)
+        expect(perSlot).toBeLessThanOrEqual(CHUNK_SIZE)
+        expect(capacity?.partitions.map(({ partition }) => partition)).toEqual([
+          0, 1,
         ])
+        expect(capacity?.partitions[0].usedBytes).toBe(capacity?.usedBytes)
+        expect(
+          Math.abs((capacity?.partitions[1].usedBytes ?? 0) - 3 * perSlot),
+        ).toBeLessThanOrEqual(1)
         // Only the partition this session does not hold is read from Swarm
         expect(
           vi.mocked(readPublishedCounter).mock.calls.map(([opts]) => ({
@@ -2375,7 +2380,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         const second = await askCapacity(SECOND_BATCH_ID_HEX)
 
         expect(primary.capacity?.partition).toBe(0)
-        expect(primary.capacity?.usedBytes).toBe(2 * CHUNK_SIZE)
+        // Two slots, each counted at a little under a chunk of payload
+        expect(primary.capacity?.usedBytes).toBeGreaterThan(CHUNK_SIZE)
+        expect(primary.capacity?.usedBytes).toBeLessThanOrEqual(2 * CHUNK_SIZE)
         // No write path is built for the second drive just to read it
         expect(second.capacity?.usedBytes).toBe(0)
         expect(UtilizationAwareStamper.create).toHaveBeenCalledTimes(1)
@@ -2424,6 +2431,30 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         )
         expect(answer.probability).toBeLessThan(1)
         expect(readPublishedCounter).not.toHaveBeenCalled()
+      })
+
+      it("sizes the drive and the save at the level asked (#307)", async () => {
+        const PARANOID = 4
+        const stamper = nextStamper()
+        stamper.dataCounters[0] = partitionCapacity(DEPTH, 2)
+        await connectWithTwoDrives([stampOf(BATCH_ID_HEX)])
+
+        const plain = await askCapacity()
+        const coded = await askCapacity(undefined, PARANOID)
+        const fit = await askFit({
+          bytes: SAVE_BYTES,
+          redundancyLevel: PARANOID,
+        })
+
+        expect(coded.capacity?.sizeBytes).toBeLessThan(
+          plain.capacity?.sizeBytes ?? 0,
+        )
+        expect(fit.probability).toBe(
+          fitProbability(
+            headroomHistogram(stamper.dataCounters, DEPTH, 2),
+            chunksForBytes(SAVE_BYTES, true, PARANOID),
+          ),
+        )
       })
 
       it("answers for the home partition while none is held", async () => {

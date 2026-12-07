@@ -13,6 +13,19 @@ import { downloadDataWithChunkAPI } from "./download-data"
 /**
  * Upload callback type for saveMantarayTreeRecursively
  */
+const OBFUSCATION_KEY_SIZE = 32
+
+/**
+ * A manifest node's bytes, under the zero obfuscation key Bee gives a plain
+ * manifest, so the same manifest lands on the same reference every time.
+ * core-sdk's own default is a random key per node. An encrypted manifest
+ * gets its secrecy from the chunk encryption on top.
+ */
+export function marshalManifestNode(node: MantarayNode): Promise<Uint8Array> {
+  node.obfuscationKey = new Uint8Array(OBFUSCATION_KEY_SIZE)
+  return node.marshal()
+}
+
 export type UploadCallback = (
   data: Uint8Array,
   isRoot: boolean,
@@ -43,7 +56,7 @@ export async function saveMantarayTreeRecursively(
       await saveRecursively(fork.node, false)
     }
 
-    const data = await current.marshal()
+    const data = await marshalManifestNode(current)
     const result = await uploadFn(data, isRoot)
     current.selfAddress = hexToUint8Array(result.reference)
 
@@ -117,7 +130,7 @@ export async function saveMantarayTree(
       await saveRecursively(fork.node, false)
     }
 
-    const data = await current.marshal()
+    const data = await marshalManifestNode(current)
 
     if (shouldEncrypt) {
       const encryptedChunk = makeEncryptedContentAddressedChunk(data)
@@ -231,20 +244,9 @@ export async function loadMantarayTreeWithChunkAPI(
         undefined,
         requestOptions,
       )
-      const childNode = MantarayNode.unmarshalFromData(
-        childData,
-        fork.node.selfAddress,
-      )
-
-      fork.node.targetAddress = childNode.targetAddress
-      fork.node.forks = childNode.forks
-      fork.node.obfuscationKey = childNode.obfuscationKey
-      fork.node.path = fork.prefix
-      fork.node.parent = node
-
-      for (const nestedFork of fork.node.forks.values()) {
-        nestedFork.node.parent = fork.node
-      }
+      // Loaded in place, so the stub stays wired into its parent and counts as
+      // loaded for a later `addFork`/`removeFork` (core-sdk 0.2)
+      fork.node.hydrate(childData)
 
       await loadRecursively(fork.node)
     }

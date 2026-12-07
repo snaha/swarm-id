@@ -19,16 +19,16 @@
 import { describe, it, expect } from "vitest"
 import { uploadData, type UploadTarget } from "./upload"
 import { downloadDataWithChunkAPI } from "./download-data"
-import {
-  CHUNK_SIZE,
-  ENCRYPTED_REFS_PER_CHUNK,
-  PLAIN_REFS_PER_CHUNK,
-} from "./chunking"
+import { CHUNK_SIZE } from "./chunking"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+
+// References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
+const PLAIN_REFS_PER_CHUNK = 128
+const ENCRYPTED_REFS_PER_CHUNK = 64
 
 const PLAIN_REF_HEX_LEN = 64 // 32-byte address
 const ENCRYPTED_REF_HEX_LEN = 128 // 32-byte address + 32-byte key

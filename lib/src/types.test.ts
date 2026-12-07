@@ -10,8 +10,42 @@ import {
   ParentToIframeMessageSchema,
   PermissionsSchema,
 } from "./types"
+import type { UploadFilesOptions } from "./types"
 
 const REFERENCE = "a".repeat(64)
+
+describe("UploadFilesOptions", () => {
+  it("takes a redundancy level, as the folder upload does (#307)", () => {
+    // A compile-time check: tsc refuses the literal without the key
+    const options: UploadFilesOptions = { redundancyLevel: 1 }
+    expect(options.redundancyLevel).toBe(1)
+  })
+})
+
+describe("redundancyLevel at the message boundary (#307)", () => {
+  const OUT_OF_RANGE = 5
+  const messages = [
+    { type: "uploadData", data: new Uint8Array(1), options: {} },
+    { type: "getDriveCapacity" },
+    { type: "fitProbability", bytes: 1 },
+  ]
+
+  for (const message of messages) {
+    const withLevel = (redundancyLevel: number) =>
+      "options" in message
+        ? { ...message, requestId: "r", options: { redundancyLevel } }
+        : { ...message, requestId: "r", redundancyLevel }
+
+    it(`${message.type} takes level 4 and refuses level 5`, () => {
+      expect(ParentToIframeMessageSchema.safeParse(withLevel(4)).success).toBe(
+        true,
+      )
+      expect(
+        ParentToIframeMessageSchema.safeParse(withLevel(OUT_OF_RANGE)).success,
+      ).toBe(false)
+    })
+  }
+})
 
 describe("DownloadOptionsSchema (#420)", () => {
   it("accepts plain non-ACT options", () => {
