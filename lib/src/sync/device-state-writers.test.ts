@@ -128,4 +128,38 @@ describe("two contexts of one device publishing its device state", () => {
       release()
     }
   })
+
+  it("reports a write granted as its wait ran out by the write's own failure", async () => {
+    // A lock manager that grants a request with a signal in the same task
+    // that signal aborts, which the Web Locks API allows, and one without at
+    // once.
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: <T>(
+          _name: string,
+          { signal }: { signal?: AbortSignal },
+          callback: () => Promise<T>,
+        ) =>
+          signal
+            ? new Promise<T>((resolve, reject) =>
+                signal.addEventListener("abort", () =>
+                  callback().then(resolve, reject),
+                ),
+              )
+            : callback(),
+      },
+    })
+    const beeDown = new Error("bee down")
+    vi.stubGlobal("fetch", () => Promise.reject(beeDown))
+    vi.useFakeTimers()
+    try {
+      const outcome = expect(write(DRIVE_X, "granted late")).rejects.toThrow(
+        beeDown.message,
+      )
+      await vi.advanceTimersByTimeAsync(DEVICE_STATE_LOCK_WAIT_MS)
+      await outcome
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

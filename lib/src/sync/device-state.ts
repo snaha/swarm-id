@@ -216,8 +216,9 @@ export const DEVICE_STATE_LOCK_WAIT_MS = 30_000
  *
  * The wait is bounded: a context stalled on its own drive must not stop the
  * device's other contexts for good. The write fails before it uploads
- * anything, for a later publish to retry, and the holder keeps the lock,
- * since its write may still land.
+ * anything, and nothing retries it on a timer: the device's next publish
+ * carries its state. The holder keeps the lock, since its write may still
+ * land.
  */
 async function withDeviceStateFeedLock<T>(
   accountId: string,

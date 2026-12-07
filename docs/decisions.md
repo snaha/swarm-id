@@ -17,7 +17,7 @@ epoch (#1113).
 
 **Decision.** `writeDeviceState` runs whole, the content upload and the feed update, under a
 Web Lock named after the feed, `swarm-devstate-<accountId>-<deviceId>`. It waits at most 30 s
-for it, then fails for a later publish to retry.
+for it, then fails; nothing retries it on a timer, the device's next publish carries its state.
 
 **Why.** A device id lives in one storage partition, and Web Locks are scoped to it, so the
 lock reaches every context that can write the feed and no other. The batch lock and the bus
