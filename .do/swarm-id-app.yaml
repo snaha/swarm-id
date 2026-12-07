@@ -14,7 +14,7 @@ static_sites:
     # Note: deploy_on_push disabled - deployments managed by GitHub Actions workflow
     github:
       repo: snaha/swarm-id
-      branch: main
+      branch: production
       deploy_on_push: false
 
     source_dir: /
@@ -47,7 +47,7 @@ services:
   - name: bus-signaling
     github:
       repo: snaha/swarm-id
-      branch: main
+      branch: production
       deploy_on_push: false
     source_dir: /
     # Filtered install: this service needs ws, zod and tsx, and nothing else in

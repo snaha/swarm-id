@@ -7,7 +7,8 @@ name: Dependency audit
 # no longer reported.
 #
 # Called by release.yml before the npm publish and by deploy-do.yml and
-# deploy-main-pages.yml before a production deploy. PR previews are not gated.
+# deploy-main-pages.yml before a production deploy (which release.yml calls
+# after the publish, or a manual dispatch runs). PR previews are not gated.
 # On a pull request it runs only when dependencies change, which includes the
 # release PR (it bumps lib/package.json), so a blocked release is red before
 # the merge that cuts its tag.

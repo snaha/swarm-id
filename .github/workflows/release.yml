@@ -10,7 +10,8 @@ name: Release & Publish
 #   2. Push to main (release PR merged) → release-please detects the merged PR,
 #      creates a GitHub release + tag → the three-device and streaming suites
 #      run against a real cluster and the dependency audit runs → publish runs
-#      and publishes to npm only if all three passed
+#      and publishes to npm only if all three passed → the sites deploy
+#      (deploy-main-pages.yml, deploy-do.yml): nothing else deploys them
 #   3. Manual workflow_dispatch → release-please and the suites are skipped,
 #      and the package is built and published without them (the override for a
 #      release whose suite runs were judged and found wanting for reasons that
@@ -144,3 +145,19 @@ jobs:
 
       - name: Publish to npm
         run: npm publish ./*.tgz --provenance --access public
+
+  # The sites follow the package: deployed once it is on npm, never from a
+  # plain push to main, so swarm.snaha.net and the DO domains always run a
+  # released version.
+  deploy-pages:
+    needs: publish
+    uses: ./.github/workflows/deploy-main-pages.yml
+    permissions:
+      contents: write
+
+  deploy-do:
+    needs: publish
+    uses: ./.github/workflows/deploy-do.yml
+    permissions:
+      contents: write
+    secrets: inherit

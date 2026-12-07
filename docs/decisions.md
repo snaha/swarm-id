@@ -7,6 +7,25 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 Production deploys only on a release
+
+**Context.** Every push to `main` deployed the identity UI, the demo and the docs, to GitHub
+Pages and to DigitalOcean, while the npm package shipped only when a release-please PR was
+merged. A breaking change such as #1035 would reach the identity site the moment it merged,
+ahead of the release that ships it.
+
+**Decision.** `release.yml` calls `deploy-main-pages.yml` and `deploy-do.yml` after the npm
+publish, and neither runs on a push. Each builds every app every time. DigitalOcean builds a
+branch's newest commit, so the deploy first force-pushes the commit being deployed to
+`production`, and the app specs track that branch. A manual dispatch of either still deploys
+the commit it runs on. PR previews are unchanged.
+
+**Why.** The sites and the package move together: what is live is a released version, and a
+breaking change can wait on `main` for its release. A release created by release-please does
+not trigger other workflows, so the deploys are called from the release run rather than
+listening for the release. Without `production`, anything merged while a release waits on its
+suites and approval would deploy with it.
+
 ## 2026-12-07 Bee dev mode is gone from the docs and the demo
 
 **Context.** Bee removed dev mode in 2.8.1
