@@ -156,10 +156,8 @@ are a 200 with <code dir="auto">text/html</code>.</p>
 </table>
 <div class="sl-heading-wrapper level-h2"><h2 id="what-that-means-for-an-app">What that means for an app</h2><a class="sl-anchor-link" href="#what-that-means-for-an-app"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What that means for an app”</span></a></div>
 <ul>
-<li><strong>Do not gate anything on <code dir="auto">getNodeInfo()</code>.</strong> It exists to detect a dev-mode Bee node,
-where deferred uploads are required. On the public gateway it fails, and the right
-response is to keep the default, which is what the demo does. Nothing about <code dir="auto">deferred</code>
-is needed against the public gateway.</li>
+<li><strong>Do not gate anything on <code dir="auto">getNodeInfo()</code>.</strong> On the public gateway it fails, and no upload
+or download needs its answer.</li>
 <li><strong>Pair the retrieval path with the upload method.</strong> <code dir="auto">uploadData</code> → <code dir="auto">/bytes/&lt;ref&gt;</code> or
 <code dir="auto">downloadData</code>; <code dir="auto">uploadFile</code> → <code dir="auto">downloadFile</code>, or <code dir="auto">/bzz/&lt;ref&gt;/</code> for a plain upload
 (<code dir="auto">encrypt: false</code>). See the <a href="../api/">API reference</a> for the same rule on each method.</li>
