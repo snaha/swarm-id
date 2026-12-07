@@ -288,11 +288,10 @@ Checks the current authentication status with the Swarm ID proxy.
 
 **Returns:** `Promise<AuthStatus>` - The authentication status object
 
-| Property        | Type                  | Description                                         |
-| --------------- | --------------------- | --------------------------------------------------- |
-| `authenticated` | `boolean`             | Whether the user is currently authenticated         |
-| `origin`        | `string \| undefined` | The origin that authenticated (if authenticated)    |
-| `beeApiUrl`     | `string \| undefined` | The Bee API URL configured in the identity provider |
+| Property        | Type                  | Description                                      |
+| --------------- | --------------------- | ------------------------------------------------ |
+| `authenticated` | `boolean`             | Whether the user is currently authenticated      |
+| `origin`        | `string \| undefined` | The origin that authenticated (if authenticated) |
 
 **Throws:**
 
@@ -421,6 +420,7 @@ Synchronous accessor for the current connection state. Populated by the proxy as
 | `appKey.address`                | `string`                                                                                                     | Ethereum address of the app key                                                                                                                                                                                                                                                                                                                                   |
 | `appKey.publicKey`              | `string`                                                                                                     | Public key of the app key                                                                                                                                                                                                                                                                                                                                         |
 | `permissions`                   | `{ dataSharing: boolean, writeAccess: boolean } \| undefined`                                                | What this app may do with the sharing key, as [`getPermissions()`](#getpermissions) reports it; refreshed when the user flips a switch in Swarm ID. Absent without a session                                                                                                                                                                                      |
+| `ownBeeNode`                    | `true \| undefined`                                                                                          | `true` when the person has set a Bee node of their own in Swarm ID. The app's subsidised gateway is not used then; the node's address is not shared                                                                                                                                                                                                               |
 
 **Example:**
 

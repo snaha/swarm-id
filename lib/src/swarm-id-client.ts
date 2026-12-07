@@ -669,6 +669,7 @@ export class SwarmIdClient {
           appKey: message.appKey,
           partition: message.partition,
           permissions: message.permissions,
+          ownBeeNode: message.ownBeeNode,
         }
         this.lastConnectionInfo = info
         if (this.firstConnectionInfoResolve) {
@@ -1367,7 +1368,6 @@ export class SwarmIdClient {
       requestId: string
       authenticated: boolean
       origin?: string
-      beeApiUrl?: string
     }>({
       type: "checkAuth",
       requestId,
@@ -1376,7 +1376,6 @@ export class SwarmIdClient {
     return {
       authenticated: response.authenticated,
       origin: response.origin,
-      beeApiUrl: response.beeApiUrl,
     }
   }
 
