@@ -12,7 +12,6 @@
  */
 
 import { vi } from "vitest"
-import { Binary } from "cafe-utility"
 import { SwarmIdClient } from "./swarm-id-client"
 import { SwarmIdProxy } from "./swarm-id-proxy"
 import {
@@ -20,6 +19,7 @@ import {
   type IframeToParentMessage,
 } from "./types"
 import { calculateChunkAddress } from "./chunk"
+import { uint8ArrayToHex } from "./utils/hex"
 import { MockBee, MockChunkStore } from "./proxy/feeds/epochs/test-utils"
 
 export const BRIDGE_GATEWAY_URL = "https://gateway.example.com"
@@ -70,7 +70,7 @@ export async function openBridge(): Promise<Bridge> {
       }
       await gateway.hold?.(fetchSpy.mock.calls.length)
       const body = init.body as Uint8Array
-      const reference = Binary.uint8ArrayToHex(
+      const reference = uint8ArrayToHex(
         calculateChunkAddress(body).toUint8Array(),
       )
       await store.put(reference, body)
