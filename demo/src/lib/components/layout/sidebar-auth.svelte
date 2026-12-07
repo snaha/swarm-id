@@ -14,7 +14,7 @@
 
   let popoverOpen = $state(false)
 
-  // Derive whether custom Bee API URL is set
+  // The person runs a Bee node of their own, so the gateway is not used
   const ownBeeNode = $derived(clientStore.ownBeeNode)
 
   // Close popover when auth state changes (covers iframe button connect/disconnect)

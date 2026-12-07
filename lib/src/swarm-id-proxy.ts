@@ -740,6 +740,8 @@ export class SwarmIdProxy {
           return
         }
         this.applyNetworkSettings()
+        // The node decides `uploadMode` and `ownBeeNode`, so the app is told.
+        this.emitConnectionInfoIfChanged()
       }
       window.addEventListener("storage", onNetworkSettingsChange)
       this.unsubscribeStorageListeners.push(() =>
