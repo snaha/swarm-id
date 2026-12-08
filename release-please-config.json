@@ -1,4 +1,5 @@
 {
+  "group-pull-request-title-pattern": "chore${scope}: release ${version}",
   "bootstrap-sha": "6cfeb8f508d76a13be932d6b389a03485a0a9abc",
   "packages": {
     "lib": {
