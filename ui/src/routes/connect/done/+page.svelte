@@ -105,6 +105,8 @@
     appStorageOffered(request?.appStorage === true) && rows.some((row) => row.kind === 'regular'),
   )
   let useAppStorage = $state(false)
+  // Regular rows come first (`pickerRows`), so the switch sits above row 0.
+  const regularRows = $derived(rows.filter((row) => row.kind === 'regular'))
   /** The sharing switches (#885): what was in effect at load, and what they show now. */
   let initialSharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
   let sharing = $state<AppPermissions>({ dataSharing: true, writeAccess: true })
@@ -293,8 +295,12 @@
               {#if storageRow && index === 0}
                 <div class="flex w-full flex-col gap-2 text-sm">
                   <div class="flex flex-col">
-                    <p>Drive</p>
-                    <p class="text-muted-foreground">{row.description}</p>
+                    {#if regularRows.length === 1}
+                      <p>Drive</p>
+                      <p class="text-muted-foreground">{row.description}</p>
+                    {:else}
+                      <p>Drives</p>
+                    {/if}
                   </div>
                   <label class="flex items-start gap-2">
                     <Switch
@@ -318,7 +324,8 @@
               {#if !(storageRow && useAppStorage)}
                 <div class="flex w-full flex-col gap-2">
                   <div class="flex flex-col text-sm">
-                    {#if storageRow}
+                    <!-- Several regular rows each keep their own description. -->
+                    {#if storageRow && regularRows.length === 1}
                       <p>Use your own drive</p>
                     {:else}
                       <p>{row.kind === 'scratch' ? 'Scratch drive' : 'Drive'}</p>

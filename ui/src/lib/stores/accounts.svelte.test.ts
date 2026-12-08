@@ -475,6 +475,22 @@ describe('Account sharing switches', () => {
     expect(account.connectedApps[0].writeAccess).toBeUndefined()
     expect(account.connectedApps[0].sessionDuration).toBeUndefined()
   })
+
+  // Otherwise a reconnect that shows no switch inherits the old choice
+  // through `connectApp`'s merge, and writes go through the app unasked.
+  it('forgets the app-storage choice with Remove, on its own clock', () => {
+    const account = accountWithApp()
+    account.connectApp({
+      appUrl: APP_URL,
+      appName: 'Test App',
+      lastConnectedAt: 2,
+      appStorage: true,
+      appStorageAt: 2,
+    })
+    account.removeApp(APP_URL)
+    expect(account.connectedApps[0].appStorage).toBeUndefined()
+    expect(account.connectedApps[0].appStorageAt).toBeGreaterThan(2)
+  })
 })
 
 describe('Account default drive', () => {

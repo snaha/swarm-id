@@ -378,6 +378,45 @@ test("the app's own storage stands in for the regular drive", async ({ page }) =
   ).toHaveAttribute('aria-checked', 'false')
 })
 
+// The switch stands in for every regular row, though the app listed a scratch
+// drive first, and each row keeps its own description when there are several.
+test("the app's storage switch covers several regular rows after a scratch row", async ({
+  page,
+}) => {
+  await page.goto(DEMO_URL)
+  await page.evaluate(() => {
+    localStorage.setItem('swarm-id-demo-drive-request', 'scratch-two-regular')
+    localStorage.setItem('swarm-id-demo-subsidised-gateway', 'true')
+  })
+  await page.reload()
+  const popup = await openConnectPopup(page)
+  await completeCreateFlow(popup)
+
+  const appStorage = popup.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+  await expect(popup.getByText('Drives', { exact: true })).toBeVisible()
+  await expect(popup.getByText('Used to store your notes')).toHaveCount(0)
+  await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
+
+  // The box's "Set up a drive" sets up a regular drive, not the scratch drive
+  // the app listed first.
+  await popup
+    .getByText(`${APP_NAME} pays for your storage.`)
+    .locator('..')
+    .locator('..')
+    .getByRole('button', { name: 'Set up a drive' })
+    .click()
+  await expect(popup.getByRole('dialog', { name: 'Add drive', exact: true })).toBeVisible()
+  await popup.keyboard.press('Escape')
+  await expect(popup.getByRole('dialog')).toHaveCount(0)
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+
+  await appStorage.click()
+  await expect(popup.getByText('Used to store your notes')).toBeVisible()
+  await expect(popup.getByText('Used to store your photos')).toBeVisible()
+  await expect(popup.getByText('Use your own drive')).toHaveCount(0)
+})
+
 // #879: a row waits on a drive, and the drive is created in another tab of the
 // identity UI rather than through the popup's own dialog.
 test('a drive created in another tab fills the row waiting for it', async ({ page }) => {
