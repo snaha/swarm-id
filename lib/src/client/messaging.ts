@@ -18,7 +18,7 @@ export class Messaging {
   /**
    * Mines a private key whose SOC address is proximate to a target overlay.
    *
-   * This is a synchronous, pure computation that does not require authentication.
+   * The mining runs in the identity iframe, so the client has to be initialised.
    * The mined signer can be used with `client.messaging.gsocSend` to send GSOC messages
    * that route to the target overlay node.
    *
