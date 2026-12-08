@@ -7,6 +7,30 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 SwarmIdClient groups its Bee operations in bee-js 13's namespaces
+
+**Context.** `SwarmIdClient` exposed every Bee operation as a flat method (`uploadData`,
+`actAddGrantees`, `getDrives`, …), while bee-js 13 groups the same operations into namespaces
+(`bee.data.upload`). A dApp moving between the two had to translate every call (#946).
+
+**Decision.** The client has `data`, `file`, `collection`, `chunk`, `soc`, `feed`, `messaging`,
+`grantee`, `stamp`, `drive`, `connectivity` and `status`. It comes in steps: the namespaces delegate to the flat methods,
+which are `@deprecated` and removed in a later step. Names follow bee-js where it has a
+counterpart: `file` and `collection` are split as bee-js splits them, the GSOC pair sits in
+`messaging` rather than `soc`, and a stream read is `downloadReadable`. Signatures do not match
+bee-js: Swarm ID picks the drive, so there is no stamp argument, only the `batchID` option.
+Feeds keep `makeEpoch*`/`makeSequential*`, since they take an options object and there are two
+kinds; ACT uploads and downloads sit in `grantee` beside the grantee-list calls.
+`deriveAppSecret` is left where it is, undecided: bee-js has no counterpart, and #889 changes what
+it returns.
+
+**Why.** One breaking rename would move the demo, the docs and every dApp at once. Deprecating
+first lets them move ahead with nothing breaking. The namespace modules are also the seam #424
+wants for splitting the 4,500-line class: the method bodies can move into them one namespace at a
+time, each move a change with no effect on callers. Following bee-js's names keeps one vocabulary
+across both libraries; where Swarm ID's model differs, the signature says so rather than imitating
+bee-js.
+
 ## 2026-12-07 A reconnect only adds drives
 
 **Context.** With nothing on the connect screen required (#1009), "Go to app" is always

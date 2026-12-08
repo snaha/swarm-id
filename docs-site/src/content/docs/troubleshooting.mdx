@@ -26,13 +26,13 @@ A `File`, `Blob` or stream is bounded by silence instead, at least 2 minutes by 
 longer timeout lets its source stay silent for 10 minutes at most.
 
 **Fix.** Pass a longer timeout in the call's `requestOptions` — the third argument
-of `uploadData`, the fourth of `uploadFile`. For a `Uint8Array` it bounds the whole upload, so the
+of `client.data.upload`, the fourth of `client.file.upload`. For a `Uint8Array` it bounds the whole upload, so the
 10 minutes below are all the upload gets; for a `File`, `Blob` or stream it is how long the
 identity iframe may stay silent, and the upload itself may take longer:
 
 ```typescript
-await client.uploadData(data, {}, { timeout: 600_000 })
-await client.uploadFile(data, 'report.pdf', {}, { timeout: 600_000 })
+await client.data.upload(data, {}, { timeout: 600_000 })
+await client.file.upload(data, 'report.pdf', {}, { timeout: 600_000 })
 ```
 
 or set `timeout` on the client for every call.
@@ -50,7 +50,7 @@ is not usable` with `stamp-not-usable` — as `upload-unavailable` with that `re
 
 **Fix.** A batch the node has not ingested yet needs a moment after purchase; the session says so
 as `stamp-warming-up` and `onConnectionChange` fires when it is over. Otherwise check the drive:
-`getPostageBatch()` reports `exists` and `usable` from a real node, and `connectionInfo.canUpload`
+`client.stamp.get()` reports `exists` and `usable` from a real node, and `connectionInfo.canUpload`
 with `uploadUnavailableReason` says whether the session will stamp at all. See the
 [upload availability table](../subsidised-gateway/#upload-availability-truth-table).
 
@@ -95,22 +95,22 @@ A real origin problem shows as the iframe never becoming ready, not as this line
 
 ### `308` and then `404` on `/bzz/<reference>/`
 
-**Cause.** A raw-bytes reference — the output of `uploadData` — asked of the manifest endpoint.
+**Cause.** A raw-bytes reference — the output of `client.data.upload` — asked of the manifest endpoint.
 
-**Fix.** Retrieve `uploadData` output at `/bytes/<reference>` or with `downloadData`. Read
-`uploadFile` output with `downloadFile`: its default reference is 128 hex characters and carries
+**Fix.** Retrieve `client.data.upload` output at `/bytes/<reference>` or with `client.data.download`. Read
+`client.file.upload` output with `client.file.download`: its default reference is 128 hex characters and carries
 the decryption key, which must never go into a gateway URL. `/bzz/<reference>/` is for a plain
 one only (`encrypt: false`). See [The Public Gateway](../public-gateway/).
 
-### `No manifest at this reference; a reference from uploadData needs downloadData.`
+### `No manifest at this reference; a reference from client.data.upload needs client.data.download.`
 
-**Cause.** The same crossed pair, reached through the library: `downloadFile` given the output of
-`uploadData`.
+**Cause.** The same crossed pair, reached through the library: `client.file.download` given the output of
+`client.data.upload`.
 
-**Fix.** `downloadData` for `uploadData` output, `downloadFile` for `uploadFile` output. See
-[`downloadData`](../api/#downloaddatareference-options-requestoptions).
+**Fix.** `client.data.download` for `client.data.upload` output, `client.file.download` for `client.file.upload` output. See
+[`client.data.download`](../api/#clientdatadownloadreference-options-requestoptions).
 
-### `getNodeInfo()` fails
+### `client.status.getNodeInfo()` fails
 
 **Cause.** The public gateway has no `/node` endpoint.
 

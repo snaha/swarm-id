@@ -36,10 +36,50 @@ await client.connect()
 // Check `canUpload` too — an authenticated user can still lack upload
 // capability (no postage stamp, no subsidised gateway).
 if (client.connectionInfo?.identity && client.connectionInfo.canUpload) {
-  const result = await client.uploadData(new Uint8Array([1, 2, 3]))
+  const result = await client.data.upload(new Uint8Array([1, 2, 3]))
   console.log('Uploaded with reference:', result.reference)
 }
 ```
+
+## Namespaces
+
+The Bee operations are grouped into namespaces as in bee-js 13: `bee.data.upload` there is `client.data.upload` here. Swarm ID picks the drive, so no call takes a postage stamp argument; a write names another of the app's drives with its `batchID` option instead. Session and permission calls (`connect`, `requestDrives`, …) stay directly on the client, and so does `deriveAppSecret` for now.
+
+The flat methods below still work and are deprecated; each is the namespaced call under another name.
+
+| Deprecated                 | Use                                |
+| -------------------------- | ---------------------------------- |
+| `uploadData`               | `client.data.upload`               |
+| `downloadData`             | `client.data.download`             |
+| `downloadDataStream`       | `client.data.downloadReadable`     |
+| `uploadFile`               | `client.file.upload`               |
+| `downloadFile`             | `client.file.download`             |
+| `downloadFileStream`       | `client.file.downloadReadable`     |
+| `uploadFiles`              | `client.collection.upload`         |
+| `listFiles`                | `client.collection.list`           |
+| `uploadChunk`              | `client.chunk.upload`              |
+| `downloadChunk`            | `client.chunk.download`            |
+| `makeSOCReader`            | `client.soc.makeReader`            |
+| `makeSOCWriter`            | `client.soc.makeWriter`            |
+| `gsocMine`                 | `client.messaging.gsocMine`        |
+| `gsocSend`                 | `client.messaging.gsocSend`        |
+| `makeEpochFeedReader`      | `client.feed.makeEpochReader`      |
+| `makeEpochFeedWriter`      | `client.feed.makeEpochWriter`      |
+| `makeSequentialFeedReader` | `client.feed.makeSequentialReader` |
+| `makeSequentialFeedWriter` | `client.feed.makeSequentialWriter` |
+| `createFeedManifest`       | `client.feed.createManifest`       |
+| `actUploadData`            | `client.grantee.upload`            |
+| `actDownloadData`          | `client.grantee.download`          |
+| `actDownloadDataStream`    | `client.grantee.downloadReadable`  |
+| `actAddGrantees`           | `client.grantee.add`               |
+| `actRevokeGrantees`        | `client.grantee.revoke`            |
+| `actGetGrantees`           | `client.grantee.get`               |
+| `getPostageBatch`          | `client.stamp.get`                 |
+| `getDrives`                | `client.drive.list`                |
+| `getDriveCapacity`         | `client.drive.getCapacity`         |
+| `fitProbability`           | `client.drive.fitProbability`      |
+| `isBeeConnected`           | `client.connectivity.isConnected`  |
+| `getNodeInfo`              | `client.status.getNodeInfo`        |
 
 ## Constructor
 
@@ -49,23 +89,23 @@ Creates a new SwarmIdClient instance.
 
 **Parameters:**
 
-| Parameter                       | Type                             | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options.iframeOrigin`          | `string`                         | Yes      | The origin URL where the Swarm ID proxy iframe is hosted                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `options.iframePath`            | `string`                         | No       | The path to the proxy iframe (defaults to `"/proxy"`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `options.timeout`               | `number`                         | No       | Request timeout in milliseconds (defaults to `30000`). Bounds each call's whole round trip through the iframe; a call's own `requestOptions.timeout` replaces it for that call. A write's time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it                                                                                                                                                                                           |
-| `options.initializationTimeout` | `number`                         | No       | Initialization timeout in milliseconds (defaults to `30000`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `options.onConnectionChange`    | `(info: ConnectionInfo) => void` | No       | Callback invoked when the app-visible connection state changes (identity, app key, account, auth, permissions), and whenever the app's drives change. The current snapshot is also available synchronously via `client.connectionInfo`.                                                                                                                                                                                                                                                                                               |
-| `options.onDrivesChange`        | `() => void`                     | No       | Callback invoked only when the app's drives change: one joins or leaves the grant, the primary moves, a lane moves, a drive expires. Fires once when the client initialises, connected or not, then after the `onConnectionChange` of the same event. Re-read [`getDrives()`](#getdrives) there.                                                                                                                                                                                                                                      |
-| `options.popupMode`             | `"popup" \| "window"`            | No       | How to display the authentication popup (defaults to `"window"`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `options.metadata`              | `AppMetadata`                    | Yes      | Application metadata shown to users during authentication                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `options.metadata.name`         | `string`                         | Yes      | Application name (1-100 characters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `options.metadata.description`  | `string`                         | No       | Application description (max 500 characters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `options.metadata.icon`         | `string`                         | No       | Application icon as a data URL (SVG or PNG, max 4KB)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `options.buttonConfig`          | `ButtonConfig`                   | No       | Button configuration for the authentication UI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `options.containerId`           | `string`                         | No       | ID of container element to place iframe in (optional)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `options.subsidisedGatewayUrl`  | `string`                         | No       | URL of a subsidised gateway for uploads without user's postage stamp. See [Subsidised Gateway](../subsidised-gateway/) for details.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `options.permissions`           | `Permissions`                    | No       | What the app asks the user for on the connect screen. `permissions.drives` is `'all'`, or a row per drive (`{ kind, description? }`), regular ones first, each of which the user may leave empty (up to 8 rows, `description` max 120 characters); `[]` opts out of drives. `permissions.dataSharing` / `permissions.writeAccess` (each `true`, or `{ description? }` for the text under the switch, max 120 characters) ask for the sharing switches too; see [`getPermissions()`](#getpermissions). See [`getDrives()`](#getdrives) |
+| Parameter                       | Type                             | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | -------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options.iframeOrigin`          | `string`                         | Yes      | The origin URL where the Swarm ID proxy iframe is hosted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `options.iframePath`            | `string`                         | No       | The path to the proxy iframe (defaults to `"/proxy"`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `options.timeout`               | `number`                         | No       | Request timeout in milliseconds (defaults to `30000`). Bounds each call's whole round trip through the iframe; a call's own `requestOptions.timeout` replaces it for that call. A write's time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it                                                                                                                                                                                                                       |
+| `options.initializationTimeout` | `number`                         | No       | Initialization timeout in milliseconds (defaults to `30000`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `options.onConnectionChange`    | `(info: ConnectionInfo) => void` | No       | Callback invoked when the app-visible connection state changes (identity, app key, account, auth, permissions), and whenever the app's drives change. The current snapshot is also available synchronously via `client.connectionInfo`.                                                                                                                                                                                                                                                                                                                           |
+| `options.onDrivesChange`        | `() => void`                     | No       | Callback invoked only when the app's drives change: one joins or leaves the grant, the primary moves, a lane moves, a drive expires. Fires once when the client initialises, connected or not, then after the `onConnectionChange` of the same event. Re-read [`client.drive.list()`](#clientdrivelistrequestoptions) there.                                                                                                                                                                                                                                      |
+| `options.popupMode`             | `"popup" \| "window"`            | No       | How to display the authentication popup (defaults to `"window"`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `options.metadata`              | `AppMetadata`                    | Yes      | Application metadata shown to users during authentication                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `options.metadata.name`         | `string`                         | Yes      | Application name (1-100 characters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `options.metadata.description`  | `string`                         | No       | Application description (max 500 characters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `options.metadata.icon`         | `string`                         | No       | Application icon as a data URL (SVG or PNG, max 4KB)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `options.buttonConfig`          | `ButtonConfig`                   | No       | Button configuration for the authentication UI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `options.containerId`           | `string`                         | No       | ID of container element to place iframe in (optional)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `options.subsidisedGatewayUrl`  | `string`                         | No       | URL of a subsidised gateway for uploads without user's postage stamp. See [Subsidised Gateway](../subsidised-gateway/) for details.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `options.permissions`           | `Permissions`                    | No       | What the app asks the user for on the connect screen. `permissions.drives` is `'all'`, or a row per drive (`{ kind, description? }`), regular ones first, each of which the user may leave empty (up to 8 rows, `description` max 120 characters); `[]` opts out of drives. `permissions.dataSharing` / `permissions.writeAccess` (each `true`, or `{ description? }` for the text under the switch, max 120 characters) ask for the sharing switches too; see [`getPermissions()`](#getpermissions). See [`client.drive.list()`](#clientdrivelistrequestoptions) |
 
 **Throws:**
 
@@ -443,168 +483,11 @@ if (info.canUpload) {
 
 ---
 
-### `getPostageBatch()`
-
-Gets the app's **primary drive**: the one a write goes to when it names none. The app's other drives, if it was granted any, are listed by [`getDrives()`](#getdrives).
-
-Returns information about the postage stamp behind it, including batch ID, utilization, depth, and TTL.
-
-**Parameters:**
-
-| Parameter        | Type             | Required | Description                                                                                                                                                                   |
-| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requestOptions` | `RequestOptions` | No       | Request configuration. `timeout` bounds the call, `headers` go to the Bee node's `/stamps` read, and `signal` stops the call: the promise rejects at once with code `aborted` |
-
-**Returns:** `Promise<PostageBatch | undefined>` - The postage batch info, or `undefined` if none is configured
-
-| Property             | Type                                          | Description                                                                                                                                                                                                                                                                                                      |
-| -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `batchID`            | `string`                                      | The batch ID (64 hex characters)                                                                                                                                                                                                                                                                                 |
-| `utilization`        | `number`                                      | How full the fullest bucket is, from 0 to 1, of what one partition may write into it; **not** Bee's fill count. Kept from the last write, in the partition it went to, so it can trail another device's writes. A batch stops accepting uploads when one bucket fills, before the nominal `2^depth × 4096` bytes |
-| `usable`             | `boolean`                                     | Whether the batch is usable                                                                                                                                                                                                                                                                                      |
-| `label`              | `string`                                      | Human-readable label                                                                                                                                                                                                                                                                                             |
-| `depth`              | `number`                                      | Batch depth                                                                                                                                                                                                                                                                                                      |
-| `amount`             | `string`                                      | Batch amount                                                                                                                                                                                                                                                                                                     |
-| `bucketDepth`        | `number`                                      | Bucket depth                                                                                                                                                                                                                                                                                                     |
-| `blockNumber`        | `number`                                      | Block number when created                                                                                                                                                                                                                                                                                        |
-| `immutableFlag`      | `boolean`                                     | Whether the batch is immutable                                                                                                                                                                                                                                                                                   |
-| `exists`             | `boolean`                                     | Whether the batch exists                                                                                                                                                                                                                                                                                         |
-| `batchTTL`           | `number \| undefined`                         | Remaining lifetime in seconds, as of `batchTTLMeasuredAt`                                                                                                                                                                                                                                                        |
-| `batchTTLSource`     | `'chain' \| 'bee' \| 'estimate' \| undefined` | Where `batchTTL` came from: the PostageStamp contract or the Bee node, both exact, or an estimate from the purchase amount and the current price, which knows nothing of top-ups, dilutes or price moves since. Show an estimate as one                                                                          |
-| `batchTTLMeasuredAt` | `number \| undefined`                         | When `batchTTL` was measured, in ms since the epoch; present with it. Age the figure from here, or show "checked …"                                                                                                                                                                                              |
-
-**Throws:**
-
-- `Error` if the client is not initialized
-- `Error` if the request times out
-
-**Example:**
-
-```typescript
-const batch = await client.getPostageBatch()
-if (batch) {
-  console.log('Batch ID:', batch.batchID)
-  console.log('Utilization:', batch.utilization)
-  console.log('Depth:', batch.depth)
-  console.log('TTL:', batch.batchTTL)
-} else {
-  console.log('No postage batch configured')
-}
-```
-
----
-
-### `getDrives()`
-
-Lists every drive the app was granted in Swarm ID. Each entry carries the fields of [`getPostageBatch()`](#getpostagebatch) plus:
-
-| Property    | Type                     | Description                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`      | `'regular' \| 'scratch'` | A scratch drive overwrites its oldest data once full; its contents carry no warranty                                                                                                                                                                                                                                                                                                      |
-| `primary`   | `boolean`                | The drive a write goes to when it names none: the account default for an `'all'` grant, otherwise the first granted regular drive. A scratch drive is never primary                                                                                                                                                                                                                       |
-| `partition` | `number \| undefined`    | The write partition this session holds on the drive, as `connectionInfo.partition` reports it for the primary: `undefined` while it holds none: until the drive's write path is built (at connect for the primary, on the first write that names it for any other), and after an idle release or a disconnect. Every lease change fires `onConnectionChange`, so re-read the drives there |
-
-**Parameters:**
-
-| Parameter        | Type             | Required | Description                                                                                                                                                                   |
-| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requestOptions` | `RequestOptions` | No       | Request configuration. `timeout` bounds the call, `headers` go to the Bee node's `/stamps` read, and `signal` stops the call: the promise rejects at once with code `aborted` |
-
-**Returns:** `Promise<Drive[]>` — empty when the app was granted no drive
-
-Every write takes an optional `batchID` (in its upload options, or as its own `options` where there are none) naming one of these drives. A feed update's payload and its SOC always go to the same drive. Naming a drive outside the grant rejects with `drive-not-granted`.
-
-**Asking for the sharing switches.** `options.permissions.dataSharing` / `writeAccess` (`true`, or `{ description }` to say what the app does with it) put the switch on the connect screen when it is not already on for this app — off, for the user to turn on — and a switch turned on is pinned for the app. A switch left off is simply not granted; the app sees what it got from [`getPermissions()`](#getpermissions) and can ask again later with [`requestPermissions()`](#requestpermissionspermissions).
-
-**Asking for drives.** Without `options.permissions.drives` the app gets the account's default drive. With it, the connect screen asks the user for what the app needs: one row per entry, each a select over the user's drives of that kind with a way to create one there, or a single "full drive access" checkbox for `'all'`, which also covers drives the user adds later. A row's `description` replaces the helper text under it ("Used to store permanent data" / "Used to store streaming data"); the user may leave any row empty, or the checkbox unticked, and the app sees what it got from `getDrives()`. Rows are granted in order, regular drives first, and the first regular one is the primary.
-
-```typescript
-const client = new SwarmIdClient({
-  // …
-  permissions: {
-    drives: [{ kind: 'regular', description: 'Used to store your messages' }],
-  },
-})
-```
-
-**Example:**
-
-```typescript
-const scratch = (await client.getDrives()).find((drive) => drive.kind === 'scratch')
-await client.uploadData(frame, { batchID: scratch?.batchID })
-```
-
-### `getDriveCapacity(options?)`
-
-How much a drive holds and has left for this device: the primary, or the one `options.batchID` names.
-
-A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at `DEFAULT_FIT_CONFIDENCE` (0.999): `leftBytes` is a save that fits 999 times in 1000, and `sizeBytes` is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save's own manifest and feed update, are already taken off. They assume encrypted saves without erasure coding. Pass `options.redundancyLevel` to count the parity chunks and replicas a save at that level adds (see [`uploadData`](#uploaddatadata-options-requestoptions)); every figure, `usedBytes` included, is then in bytes saved at that level, so a drive holds less: about 85% as much at level `1` and 18% at level `4`. Plain saves fit a little more than encrypted ones: under 1% more without erasure coding, about 8% more at level `1`, and two thirds more at level `4`, since an encrypted chunk carries more parity.
-
-A drive is split into partitions, so two devices can write to it at once, and one save goes into the one partition this device writes to: the one it holds, or else the one it would claim first. The figures are that partition's; `partitions` breaks the whole drive down.
-
-**Parameters:**
-
-| Parameter                 | Type                    | Required | Description                                                                                          |
-| ------------------------- | ----------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| `options.batchID`         | `string`                | No       | The drive, from [`getDrives()`](#getdrives); defaults to the primary                                 |
-| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4` | No       | The saves' erasure-coding level (defaults to `0`); every figure is then in bytes saved at that level |
-
-| Property     | Type                  | Description                                                                                                                                                     |
-| ------------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `partition`  | `number`              | The partition the figures describe                                                                                                                              |
-| `sizeBytes`  | `number`              | What the partition holds when empty                                                                                                                             |
-| `usedBytes`  | `number`              | What has been written to it, in the same bytes as `sizeBytes`: the slots written, each counted at what a save at this level puts in a slot                      |
-| `leftBytes`  | `number`              | The largest save that still fits, never more than `sizeBytes − usedBytes`                                                                                       |
-| `partitions` | `PartitionCapacity[]` | The same four figures for every partition whose counter could be read, this one included; another device's partition comes from what it last published to Swarm |
-
-**Returns:** `Promise<DriveCapacity | undefined>`, `undefined` for a scratch drive, which overwrites its oldest data instead of filling. Rejects with `not-authenticated` without a session, `upload-unavailable` when the app has no drive, `drive-not-granted` for a drive outside the grant, and `network` or `timeout` when this device's partition could not be read.
-
-It reads Swarm for the partitions this session does not hold, so call it when you show storage, not on every connection change.
-
-**Full, a little still free.** `usedBytes` can pass `sizeBytes`: `sizeBytes` is a cautious figure, and a drive usually takes more. `leftBytes` then reads `0`, while a small save may still fit; ask [`fitProbability()`](#fitprobabilitybytes-options).
-
-**Example:**
-
-```typescript
-const capacity = await client.getDriveCapacity()
-if (capacity) {
-  const { usedBytes, leftBytes, sizeBytes } = capacity
-  if (usedBytes >= sizeBytes) showFullButSomeFree()
-  else if (leftBytes < sizeBytes / 10) showLow(leftBytes)
-  else show(`About ${format(leftBytes)} left of ${format(sizeBytes)}`)
-}
-```
-
-### `fitProbability(bytes, options?)`
-
-The chance, from 0 to 1, that a save of `bytes` fits in a drive. It asks about the partition this device writes to, the same one [`getDriveCapacity()`](#getdrivecapacityoptions) reports. Always `1` on a scratch drive, which overwrites its oldest data instead.
-
-**Parameters:**
-
-| Parameter                 | Type                    | Required | Description                                                                                                  |
-| ------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `bytes`                   | `number`                | Yes      | The size of the save; a fraction is rounded up, a negative or non-finite size rejects with `invalid-request` |
-| `options.batchID`         | `string`                | No       | The drive, from [`getDrives()`](#getdrives); defaults to the primary                                         |
-| `options.encrypt`         | `boolean`               | No       | Whether the save is encrypted, as uploads are by default                                                     |
-| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4` | No       | The save's erasure-coding level (defaults to `0`), whose parity takes space too                              |
-
-**Returns:** `Promise<number>`. Rejects as [`getDriveCapacity()`](#getdrivecapacityoptions) does.
-
-**Example:**
-
-```typescript
-import { DEFAULT_FIT_CONFIDENCE } from '@snaha/swarm-id'
-
-if ((await client.fitProbability(file.size)) < DEFAULT_FIT_CONFIDENCE) {
-  showDriveFull()
-}
-```
-
 ### `requestDrives(drives)`
 
 Asks the user for more drives while the app is connected — a viewer who starts streaming and now needs a scratch drive, say. It opens the **Permissions for &lt;app&gt;** popup, which shows only what the app asks for; the user picks a drive for each row, can create one there, or grants nothing. The rows take the same shape as `options.permissions.drives` at connect, and what the user picks is **added** to what the app already holds.
 
-**Returns:** `Promise<Drive[]>` — the drives the app holds once the popup is closed, as [`getDrives()`](#getdrives) reports them. When the user granted nothing, or closed the popup, that is what the app held before.
+**Returns:** `Promise<Drive[]>` — the drives the app holds once the popup is closed, as [`client.drive.list()`](#clientdrivelistrequestoptions) reports them. When the user granted nothing, or closed the popup, that is what the app held before.
 
 The popup grants only to an app with a live connection. An app that was tracking the account default (connected with no drive request) holds an explicit list afterwards, with that default as its first drive: it keeps its primary, and no longer follows a later change of the account default.
 
@@ -655,15 +538,15 @@ The general form of [`requestDrives()`](#requestdrivesdrives): asks the user for
 button.onclick = async () => {
   const { writeAccess } = await client.requestPermissions({ writeAccess: true })
   if (!writeAccess) return showSharingUnavailable()
-  await client.actUploadData(data, grantees, { publisher: 'identity' })
+  await client.grantee.upload(data, grantees, { publisher: 'identity' })
 }
 ```
 
 ---
 
-## Bee Connectivity Methods
+## Connectivity (`client.connectivity`)
 
-### `isBeeConnected()`
+### `client.connectivity.isConnected()`
 
 Checks whether the Bee node is reachable.
 
@@ -674,7 +557,7 @@ This method never throws an exception. If the client is not initialized, the req
 **Example:**
 
 ```typescript
-const connected = await client.isBeeConnected()
+const connected = await client.connectivity.isConnected()
 if (connected) {
   console.log('Bee node is online')
 } else {
@@ -684,13 +567,15 @@ if (connected) {
 
 ---
 
-### `getNodeInfo()`
+## Status (`client.status`)
+
+### `client.status.getNodeInfo()`
 
 Gets information about the Bee node configuration. Needs a real Bee node: the [public gateway](../public-gateway/) has no `/node` endpoint and this call fails there. Do not gate uploads on it: no upload or download needs its answer.
 
 This method retrieves the current Bee node's operating mode and feature flags.
 
-**Returns:** `Promise<{ beeMode, chequebookEnabled, swapEnabled }>` — an inline object; there is no exported `NodeInfo` type
+**Returns:** `Promise<NodeInfo>`
 
 | Property            | Type      | Description                                                  |
 | ------------------- | --------- | ------------------------------------------------------------ |
@@ -707,17 +592,180 @@ This method retrieves the current Bee node's operating mode and feature flags.
 **Example:**
 
 ```typescript
-const nodeInfo = await client.getNodeInfo()
+const nodeInfo = await client.status.getNodeInfo()
 console.log('Bee mode:', nodeInfo.beeMode)
 ```
 
 ---
 
-## Data Methods
+## Stamp (`client.stamp`)
 
-### `uploadData(data, options?, requestOptions?)`
+### `client.stamp.get(requestOptions?)`
 
-Uploads raw binary data to the Swarm network. The reference it returns is read back with [`downloadData`](#downloaddatareference-options-requestoptions), or from a gateway at `/bytes/<reference>`; it carries no manifest, so `downloadFile` and `/bzz/` cannot resolve it.
+Gets the app's **primary drive**: the one a write goes to when it names none. The app's other drives, if it was granted any, are listed by [`client.drive.list()`](#clientdrivelistrequestoptions).
+
+Returns information about the postage stamp behind it, including batch ID, utilization, depth, and TTL.
+
+**Parameters:**
+
+| Parameter        | Type             | Required | Description                                                                                                                                                                   |
+| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requestOptions` | `RequestOptions` | No       | Request configuration. `timeout` bounds the call, `headers` go to the Bee node's `/stamps` read, and `signal` stops the call: the promise rejects at once with code `aborted` |
+
+**Returns:** `Promise<PostageBatch | undefined>` - The postage batch info, or `undefined` if none is configured
+
+| Property             | Type                                          | Description                                                                                                                                                                                                                                                                                                      |
+| -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `batchID`            | `string`                                      | The batch ID (64 hex characters)                                                                                                                                                                                                                                                                                 |
+| `utilization`        | `number`                                      | How full the fullest bucket is, from 0 to 1, of what one partition may write into it; **not** Bee's fill count. Kept from the last write, in the partition it went to, so it can trail another device's writes. A batch stops accepting uploads when one bucket fills, before the nominal `2^depth × 4096` bytes |
+| `usable`             | `boolean`                                     | Whether the batch is usable                                                                                                                                                                                                                                                                                      |
+| `label`              | `string`                                      | Human-readable label                                                                                                                                                                                                                                                                                             |
+| `depth`              | `number`                                      | Batch depth                                                                                                                                                                                                                                                                                                      |
+| `amount`             | `string`                                      | Batch amount                                                                                                                                                                                                                                                                                                     |
+| `bucketDepth`        | `number`                                      | Bucket depth                                                                                                                                                                                                                                                                                                     |
+| `blockNumber`        | `number`                                      | Block number when created                                                                                                                                                                                                                                                                                        |
+| `immutableFlag`      | `boolean`                                     | Whether the batch is immutable                                                                                                                                                                                                                                                                                   |
+| `exists`             | `boolean`                                     | Whether the batch exists                                                                                                                                                                                                                                                                                         |
+| `batchTTL`           | `number \| undefined`                         | Remaining lifetime in seconds, as of `batchTTLMeasuredAt`                                                                                                                                                                                                                                                        |
+| `batchTTLSource`     | `'chain' \| 'bee' \| 'estimate' \| undefined` | Where `batchTTL` came from: the PostageStamp contract or the Bee node, both exact, or an estimate from the purchase amount and the current price, which knows nothing of top-ups, dilutes or price moves since. Show an estimate as one                                                                          |
+| `batchTTLMeasuredAt` | `number \| undefined`                         | When `batchTTL` was measured, in ms since the epoch; present with it. Age the figure from here, or show "checked …"                                                                                                                                                                                              |
+
+**Throws:**
+
+- `Error` if the client is not initialized
+- `Error` if the request times out
+
+**Example:**
+
+```typescript
+const batch = await client.stamp.get()
+if (batch) {
+  console.log('Batch ID:', batch.batchID)
+  console.log('Utilization:', batch.utilization)
+  console.log('Depth:', batch.depth)
+  console.log('TTL:', batch.batchTTL)
+} else {
+  console.log('No postage batch configured')
+}
+```
+
+---
+
+## Drive (`client.drive`)
+
+### `client.drive.list(requestOptions?)`
+
+Lists every drive the app was granted in Swarm ID. Each entry carries the fields of [`client.stamp.get()`](#clientstampgetrequestoptions) plus:
+
+| Property    | Type                     | Description                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`      | `'regular' \| 'scratch'` | A scratch drive overwrites its oldest data once full; its contents carry no warranty                                                                                                                                                                                                                                                                                                      |
+| `primary`   | `boolean`                | The drive a write goes to when it names none: the account default for an `'all'` grant, otherwise the first granted regular drive. A scratch drive is never primary                                                                                                                                                                                                                       |
+| `partition` | `number \| undefined`    | The write partition this session holds on the drive, as `connectionInfo.partition` reports it for the primary: `undefined` while it holds none: until the drive's write path is built (at connect for the primary, on the first write that names it for any other), and after an idle release or a disconnect. Every lease change fires `onConnectionChange`, so re-read the drives there |
+
+**Parameters:**
+
+| Parameter        | Type             | Required | Description                                                                                                                                                                   |
+| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requestOptions` | `RequestOptions` | No       | Request configuration. `timeout` bounds the call, `headers` go to the Bee node's `/stamps` read, and `signal` stops the call: the promise rejects at once with code `aborted` |
+
+**Returns:** `Promise<Drive[]>` — empty when the app was granted no drive
+
+Every write takes an optional `batchID` (in its upload options, or as its own `options` where there are none) naming one of these drives. A feed update's payload and its SOC always go to the same drive. Naming a drive outside the grant rejects with `drive-not-granted`.
+
+**Asking for the sharing switches.** `options.permissions.dataSharing` / `writeAccess` (`true`, or `{ description }` to say what the app does with it) put the switch on the connect screen when it is not already on for this app — off, for the user to turn on — and a switch turned on is pinned for the app. A switch left off is simply not granted; the app sees what it got from [`getPermissions()`](#getpermissions) and can ask again later with [`requestPermissions()`](#requestpermissionspermissions).
+
+**Asking for drives.** Without `options.permissions.drives` the app gets the account's default drive. With it, the connect screen asks the user for what the app needs: one row per entry, each a select over the user's drives of that kind with a way to create one there, or a single "full drive access" checkbox for `'all'`, which also covers drives the user adds later. A row's `description` replaces the helper text under it ("Used to store permanent data" / "Used to store streaming data"); the user may leave any row empty, or the checkbox unticked, and the app sees what it got from `client.drive.list()`. Rows are granted in order, regular drives first, and the first regular one is the primary.
+
+```typescript
+const client = new SwarmIdClient({
+  // …
+  permissions: {
+    drives: [{ kind: 'regular', description: 'Used to store your messages' }],
+  },
+})
+```
+
+**Example:**
+
+```typescript
+const scratch = (await client.drive.list()).find((drive) => drive.kind === 'scratch')
+await client.data.upload(frame, { batchID: scratch?.batchID })
+```
+
+### `client.drive.getCapacity(options?)`
+
+How much a drive holds and has left for this device: the primary, or the one `options.batchID` names.
+
+A drive is not filled byte by byte. Every chunk lands in one of 65,536 buckets, picked by its address, and a save fails as soon as one of its chunks lands in a bucket that is already full. So how much still fits is a likelihood, reported at `DEFAULT_FIT_CONFIDENCE` (0.999): `leftBytes` is a save that fits 999 times in 1000, and `sizeBytes` is the same figure for an empty drive, which is the size a drive of its depth is sold as. The figures count the bytes you save: the chunks Swarm adds to address them, and a save's own manifest and feed update, are already taken off. They assume encrypted saves without erasure coding. Pass `options.redundancyLevel` to count the parity chunks and replicas a save at that level adds (see [`client.data.upload`](#clientdatauploaddata-options-requestoptions)); every figure, `usedBytes` included, is then in bytes saved at that level, so a drive holds less: about 85% as much at level `1` and 18% at level `4`. Plain saves fit a little more than encrypted ones: under 1% more without erasure coding, about 8% more at level `1`, and two thirds more at level `4`, since an encrypted chunk carries more parity.
+
+A drive is split into partitions, so two devices can write to it at once, and one save goes into the one partition this device writes to: the one it holds, or else the one it would claim first. The figures are that partition's; `partitions` breaks the whole drive down.
+
+**Parameters:**
+
+| Parameter                 | Type                    | Required | Description                                                                                          |
+| ------------------------- | ----------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `options.batchID`         | `string`                | No       | The drive, from [`client.drive.list()`](#clientdrivelistrequestoptions); defaults to the primary     |
+| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4` | No       | The saves' erasure-coding level (defaults to `0`); every figure is then in bytes saved at that level |
+
+| Property     | Type                  | Description                                                                                                                                                     |
+| ------------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `partition`  | `number`              | The partition the figures describe                                                                                                                              |
+| `sizeBytes`  | `number`              | What the partition holds when empty                                                                                                                             |
+| `usedBytes`  | `number`              | What has been written to it, in the same bytes as `sizeBytes`: the slots written, each counted at what a save at this level puts in a slot                      |
+| `leftBytes`  | `number`              | The largest save that still fits, never more than `sizeBytes − usedBytes`                                                                                       |
+| `partitions` | `PartitionCapacity[]` | The same four figures for every partition whose counter could be read, this one included; another device's partition comes from what it last published to Swarm |
+
+**Returns:** `Promise<DriveCapacity | undefined>`, `undefined` for a scratch drive, which overwrites its oldest data instead of filling. Rejects with `not-authenticated` without a session, `upload-unavailable` when the app has no drive, `drive-not-granted` for a drive outside the grant, and `network` or `timeout` when this device's partition could not be read.
+
+It reads Swarm for the partitions this session does not hold, so call it when you show storage, not on every connection change.
+
+**Full, a little still free.** `usedBytes` can pass `sizeBytes`: `sizeBytes` is a cautious figure, and a drive usually takes more. `leftBytes` then reads `0`, while a small save may still fit; ask [`client.drive.fitProbability()`](#clientdrivefitprobabilitybytes-options).
+
+**Example:**
+
+```typescript
+const capacity = await client.drive.getCapacity()
+if (capacity) {
+  const { usedBytes, leftBytes, sizeBytes } = capacity
+  if (usedBytes >= sizeBytes) showFullButSomeFree()
+  else if (leftBytes < sizeBytes / 10) showLow(leftBytes)
+  else show(`About ${format(leftBytes)} left of ${format(sizeBytes)}`)
+}
+```
+
+### `client.drive.fitProbability(bytes, options?)`
+
+The chance, from 0 to 1, that a save of `bytes` fits in a drive. It asks about the partition this device writes to, the same one [`client.drive.getCapacity()`](#clientdrivegetcapacityoptions) reports. Always `1` on a scratch drive, which overwrites its oldest data instead.
+
+**Parameters:**
+
+| Parameter                 | Type                    | Required | Description                                                                                                  |
+| ------------------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `bytes`                   | `number`                | Yes      | The size of the save; a fraction is rounded up, a negative or non-finite size rejects with `invalid-request` |
+| `options.batchID`         | `string`                | No       | The drive, from [`client.drive.list()`](#clientdrivelistrequestoptions); defaults to the primary             |
+| `options.encrypt`         | `boolean`               | No       | Whether the save is encrypted, as uploads are by default                                                     |
+| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4` | No       | The save's erasure-coding level (defaults to `0`), whose parity takes space too                              |
+
+**Returns:** `Promise<number>`. Rejects as [`client.drive.getCapacity()`](#clientdrivegetcapacityoptions) does.
+
+**Example:**
+
+```typescript
+import { DEFAULT_FIT_CONFIDENCE } from '@snaha/swarm-id'
+
+if ((await client.drive.fitProbability(file.size)) < DEFAULT_FIT_CONFIDENCE) {
+  showDriveFull()
+}
+```
+
+---
+
+## Data (`client.data`)
+
+### `client.data.upload(data, options?, requestOptions?)`
+
+Uploads raw binary data to the Swarm network. The reference it returns is read back with [`client.data.download`](#clientdatadownloadreference-options-requestoptions), or from a gateway at `/bytes/<reference>`; it carries no manifest, so `client.file.download` and `/bzz/` cannot resolve it.
 
 The data is uploaded using the authenticated user's postage stamp. Progress can be tracked via the `options.onProgress` callback.
 
@@ -727,27 +775,27 @@ For a stream or `Blob`, `requestOptions.timeout` does not bound the whole upload
 
 No write's timeout counts the wait for its drive past its first second: an upload queued behind another one to the same drive waits its turn, however long that takes, because the identity iframe keeps saying it is still there. That wait is unbounded; to cap it, pass `requestOptions.signal` and abort it. The timeout does count the rest of the write: the work before it queues, such as creating its tag, and all of it once it has its drive, so a hung step anywhere still times out. A request that does time out, or is aborted, is stopped inside the iframe too, so a queued write never runs after its promise rejected.
 
-The upload holds the drive's write lock for as long as it runs, and every writer to that drive on the device waits for it: other apps and the identity UI too. So your source may stay silent for 2 minutes, or for a longer `requestOptions.timeout` up to 10 minutes whatever it asks, before the upload fails with `timeout` and frees the drive. [`uploadFiles`](#uploadfilesfiles-options-requestoptions) gives the lock up between the files of a long folder.
+The upload holds the drive's write lock for as long as it runs, and every writer to that drive on the device waits for it: other apps and the identity UI too. So your source may stay silent for 2 minutes, or for a longer `requestOptions.timeout` up to 10 minutes whatever it asks, before the upload fails with `timeout` and frees the drive. [`client.collection.upload`](#clientcollectionuploadfiles-options-requestoptions) gives the lock up between the files of a long folder.
 
 **Parameters:**
 
-| Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------- | ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data`                          | `UploadInput`            | Yes      | The bytes to upload: a `Uint8Array`, `Blob`, `File` or `ReadableStream<Uint8Array>`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `options`                       | `UploadOptions`          | No       | Upload configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `options.batchID`               | `string`                 | No       | The drive to write to, from [`getDrives()`](#getdrives). Defaults to the primary drive. Every writer takes it                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `options.pin`                   | `boolean`                | No       | Whether to pin the data locally (defaults to `false`; ignored on a subsidised gateway); with `useWebSocket`, refused with `invalid-request`                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `options.encrypt`               | `boolean`                | No       | Whether to encrypt the data (defaults to `false`). The 128-hex reference then contains the decryption key: a capability, not an address — see [Quick Start](../getting-started/#upload-and-download-bytes)                                                                                                                                                                                                                                                                                                                                     |
-| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure coding: `0` none (default), `1` medium, `2` strong, `3` insane, `4` paranoid, Bee's [levels of protection](https://docs.ethswarm.org/docs/concepts/DISC/erasure-coding#levels-of-protection). Each level adds Reed-Solomon parity chunks to every batch of the content's chunks, and 2, 4, 8 or 16 replicas of its root, so the content reads back with some chunks gone. The parity takes drive space: pass the same level to [`getDriveCapacity()`](#getdrivecapacityoptions) and [`fitProbability()`](#fitprobabilitybytes-options) |
-| `options.tag`                   | `number`                 | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway); with `useWebSocket`, refused with `invalid-request` unless `deferred: true`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `options.deferred`              | `boolean`                | No       | Whether to use deferred upload (defaults to `false`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `options.onProgress`            | `(progress) => void`     | No       | Callback for tracking upload progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag                                                                                                                                                                                                                                                                                                |
-| `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in `new SwarmIdClient({ timeout })`. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it. For a stream or `Blob`, see above                                                                 |
-| `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `requestOptions.endlesslyRetry` | `boolean`                | No       | Whether to retry endlessly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `requestOptions.signal`         | `AbortSignal`            | No       | Stops the call: the promise rejects at once with code `aborted`, and the proxy aborts its Bee requests and stops stamping                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data`                          | `UploadInput`            | Yes      | The bytes to upload: a `Uint8Array`, `Blob`, `File` or `ReadableStream<Uint8Array>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `options`                       | `UploadOptions`          | No       | Upload configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `options.batchID`               | `string`                 | No       | The drive to write to, from [`client.drive.list()`](#clientdrivelistrequestoptions). Defaults to the primary drive. Every writer takes it                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `options.pin`                   | `boolean`                | No       | Whether to pin the data locally (defaults to `false`; ignored on a subsidised gateway); with `useWebSocket`, refused with `invalid-request`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `options.encrypt`               | `boolean`                | No       | Whether to encrypt the data (defaults to `false`). The 128-hex reference then contains the decryption key: a capability, not an address — see [Quick Start](../getting-started/#upload-and-download-bytes)                                                                                                                                                                                                                                                                                                                                                                           |
+| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure coding: `0` none (default), `1` medium, `2` strong, `3` insane, `4` paranoid, Bee's [levels of protection](https://docs.ethswarm.org/docs/concepts/DISC/erasure-coding#levels-of-protection). Each level adds Reed-Solomon parity chunks to every batch of the content's chunks, and 2, 4, 8 or 16 replicas of its root, so the content reads back with some chunks gone. The parity takes drive space: pass the same level to [`client.drive.getCapacity()`](#clientdrivegetcapacityoptions) and [`client.drive.fitProbability()`](#clientdrivefitprobabilitybytes-options) |
+| `options.tag`                   | `number`                 | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway); with `useWebSocket`, refused with `invalid-request` unless `deferred: true`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `options.deferred`              | `boolean`                | No       | Whether to use deferred upload (defaults to `false`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `options.onProgress`            | `(progress) => void`     | No       | Callback for tracking upload progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag                                                                                                                                                                                                                                                                                                                                      |
+| `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in `new SwarmIdClient({ timeout })`. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it. For a stream or `Blob`, see above                                                                                                       |
+| `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `requestOptions.endlesslyRetry` | `boolean`                | No       | Whether to retry endlessly                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `requestOptions.signal`         | `AbortSignal`            | No       | Stops the call: the promise rejects at once with code `aborted`, and the proxy aborts its Bee requests and stops stamping                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 **Returns:** `Promise<UploadResult>`
 
@@ -767,7 +815,7 @@ The upload holds the drive's write lock for as long as it runs, and every writer
 
 ```typescript
 const data = new TextEncoder().encode('Hello, Swarm!')
-const result = await client.uploadData(data, {
+const result = await client.data.upload(data, {
   encrypt: true,
   onProgress: (progress) => {
     console.log(`Progress: ${progress.processed}/${progress.total}`)
@@ -778,9 +826,9 @@ console.log('Reference:', result.reference)
 
 ---
 
-### `downloadData(reference, options?, requestOptions?)`
+### `client.data.download(reference, options?, requestOptions?)`
 
-Downloads raw binary data from the Swarm network: the counterpart of [`uploadData`](#uploaddatadata-options-requestoptions). Pass an encrypted (128-hex) reference here rather than putting it in a gateway URL, since the reference contains the decryption key.
+Downloads raw binary data from the Swarm network: the counterpart of [`client.data.upload`](#clientdatauploaddata-options-requestoptions). Pass an encrypted (128-hex) reference here rather than putting it in a gateway URL, since the reference contains the decryption key.
 
 **Parameters:**
 
@@ -811,16 +859,16 @@ Downloads raw binary data from the Swarm network: the counterpart of [`uploadDat
 **Example:**
 
 ```typescript
-const data = await client.downloadData('a1b2c3...') // 64 char hex reference
+const data = await client.data.download('a1b2c3...') // 64 char hex reference
 const text = new TextDecoder().decode(data)
 console.log('Downloaded:', text)
 ```
 
 ---
 
-### `downloadDataStream(reference, requestOptions?)`
+### `client.data.downloadReadable(reference, requestOptions?)`
 
-Reads raw binary data as it arrives, for a file too large to hold whole: the streaming counterpart of [`downloadData`](#downloaddatareference-options-requestoptions), without its `options`. The returned stream is pulled: it asks for one piece ahead of the reader, so the next piece is on its way while the reader takes this one, and fetches no further ahead than that piece and one small batch per tree level.
+Reads raw binary data as it arrives, for a file too large to hold whole: the streaming counterpart of [`client.data.download`](#clientdatadownloadreference-options-requestoptions), without its `options`. The returned stream is pulled: it asks for one piece ahead of the reader, so the next piece is on its way while the reader takes this one, and fetches no further ahead than that piece and one small batch per tree level.
 
 Read the stream to the end, or cancel it, or abort `requestOptions.signal`: otherwise the request stays open inside the identity iframe until the stream has gone unread for 2 minutes, or a longer `requestOptions.timeout`, and then errors with `timeout`. `requestOptions.timeout` is how long the iframe may stay silent for each piece (default: at least 2 minutes), not a bound on the whole download.
 
@@ -840,22 +888,22 @@ Read the stream to the end, or cancel it, or abort `requestOptions.signal`: othe
 
 ```typescript
 // `writable` is ready before the call: a stream left unread is ended after the idle deadline
-const { stream, size } = await client.downloadDataStream('a1b2c3...')
+const { stream, size } = await client.data.downloadReadable('a1b2c3...')
 console.log(`Saving ${size} bytes`)
 await stream.pipeTo(writable)
 ```
 
 ---
 
-## File Methods
+## File (`client.file`)
 
-### `uploadFile(file, name?, options?, requestOptions?)`
+### `client.file.upload(file, name?, options?, requestOptions?)`
 
-Uploads a file to the Swarm network, wrapped in a manifest that carries its name and content type. The reference is read back with [`downloadFile`](#downloadfilereference-path-options-requestoptions). A gateway's `/bzz/<reference>/` is only for a plain reference, uploaded with `encrypt: false`: the default one carries the key, which [never goes in a gateway URL](../public-gateway/#what-that-means-for-an-app).
+Uploads a file to the Swarm network, wrapped in a manifest that carries its name and content type. The reference is read back with [`client.file.download`](#clientfiledownloadreference-path-options-requestoptions). A gateway's `/bzz/<reference>/` is only for a plain reference, uploaded with `encrypt: false`: the default one carries the key, which [never goes in a gateway URL](../public-gateway/#what-that-means-for-an-app).
 
-Takes what [`uploadData`](#uploaddatadata-options-requestoptions) takes: a `File` from a file input, a `Blob` or `ReadableStream<Uint8Array>`, read piece by piece and never held whole, or a `Uint8Array`. A `File`'s own name is used unless `name` overrides it. A stream is handed back once read to the end and cancelled on failure or abort, and `requestOptions.timeout` means what it does for `uploadData`.
+Takes what [`client.data.upload`](#clientdatauploaddata-options-requestoptions) takes: a `File` from a file input, a `Blob` or `ReadableStream<Uint8Array>`, read piece by piece and never held whole, or a `Uint8Array`. A `File`'s own name is used unless `name` overrides it. A stream is handed back once read to the end and cancelled on failure or abort, and `requestOptions.timeout` means what it does for `client.data.upload`.
 
-Content and manifest are encrypted by default, so the reference is 128 hex characters and carries the key — the same rule as [`uploadFiles`](#uploadfilesfiles-options-requestoptions). `encryptManifest: false` gives a 64-character reference whose manifest anyone can read over encrypted content; `encrypt: false` leaves everything plain, which is what a `/bzz/` gateway link to a public file wants.
+Content and manifest are encrypted by default, so the reference is 128 hex characters and carries the key — the same rule as [`client.collection.upload`](#clientcollectionuploadfiles-options-requestoptions). `encryptManifest: false` gives a 64-character reference whose manifest anyone can read over encrypted content; `encrypt: false` leaves everything plain, which is what a `/bzz/` gateway link to a public file wants.
 
 **Parameters:**
 
@@ -863,11 +911,11 @@ Content and manifest are encrypted by default, so the reference is 128 hex chara
 | ------------------------------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `file`                          | `UploadInput`            | Yes      | The file to upload: a `File`, `Blob`, `ReadableStream<Uint8Array>` or `Uint8Array`                                                                                                                                                                                                                                                                                                                                                                                             |
 | `name`                          | `string`                 | No       | Filename (a `File`'s own name if not provided)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `options`                       | `UploadOptions`          | No       | Upload configuration (see `uploadData`)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `options`                       | `UploadOptions`          | No       | Upload configuration (see `client.data.upload`)                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `options.encrypt`               | `boolean`                | No       | Encrypt the file content (defaults to `true`). `false` also leaves the manifest plain                                                                                                                                                                                                                                                                                                                                                                                          |
 | `options.encryptManifest`       | `boolean`                | No       | Encrypt the manifest too, so the reference carries the key (defaults to `true`)                                                                                                                                                                                                                                                                                                                                                                                                |
-| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure-coding level of the file content, as in [`uploadData`](#uploaddatadata-options-requestoptions). Each manifest node gets the level's replicas too                                                                                                                                                                                                                                                                                                                       |
-| `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag. The manifest stays on HTTP. `pin` and `tag` are refused with it as in [`uploadData`](#uploaddatadata-options-requestoptions)                                                                                                  |
+| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure-coding level of the file content, as in [`client.data.upload`](#clientdatauploaddata-options-requestoptions). Each manifest node gets the level's replicas too                                                                                                                                                                                                                                                                                                         |
+| `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag. The manifest stays on HTTP. `pin` and `tag` are refused with it as in [`client.data.upload`](#clientdatauploaddata-options-requestoptions)                                                                                    |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole upload — the round trip through the iframe as well as the Bee request; a file of a few MB over a testnet or the public gateway needs more, here or in `new SwarmIdClient({ timeout })`. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it. For a stream or `Blob`, see above |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -888,23 +936,23 @@ Content and manifest are encrypted by default, so the reference is 128 hex chara
 // From file input
 const fileInput = document.querySelector('input[type="file"]')
 const file = fileInput.files[0]
-const result = await client.uploadFile(file)
+const result = await client.file.upload(file)
 
 // From Uint8Array with custom name
 const data = new Uint8Array([...])
-const result = await client.uploadFile(data, 'document.pdf')
+const result = await client.file.upload(data, 'document.pdf')
 
 // From a stream, read as it arrives
 const response = await fetch(url)
 if (!response.body) throw new Error(`No body in the response from ${url}`)
-const result = await client.uploadFile(response.body, 'video.mp4')
+const result = await client.file.upload(response.body, 'video.mp4')
 ```
 
 ---
 
-### `downloadFile(reference, path?, options?, requestOptions?)`
+### `client.file.download(reference, path?, options?, requestOptions?)`
 
-Downloads a file from the Swarm network: the counterpart of [`uploadFile`](#uploadfilefile-name-options-requestoptions). It resolves a manifest, so a reference from `uploadData` fails here inside the manifest parser; use `downloadData` for those.
+Downloads a file from the Swarm network: the counterpart of [`client.file.upload`](#clientfileuploadfile-name-options-requestoptions). It resolves a manifest, so a reference from `client.data.upload` fails here inside the manifest parser; use `client.data.download` for those.
 
 Returns both the file data and its original filename (if available). For manifest references, an optional path can be specified to retrieve a specific file from the manifest.
 
@@ -914,7 +962,7 @@ Returns both the file data and its original filename (if available). For manifes
 | ------------------------------- | ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `reference`                     | `string`                 | Yes      | The Swarm reference of the file                                                                                                        |
 | `path`                          | `string`                 | No       | Path within a manifest to retrieve a specific file                                                                                     |
-| `options`                       | `DownloadOptions`        | No       | Download configuration (see `downloadData`)                                                                                            |
+| `options`                       | `DownloadOptions`        | No       | Download configuration (see `client.data.download`)                                                                                    |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                  |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                         |
@@ -937,7 +985,7 @@ Returns both the file data and its original filename (if available). For manifes
 **Example:**
 
 ```typescript
-const file = await client.downloadFile('a1b2c3...')
+const file = await client.file.download('a1b2c3...')
 console.log('Filename:', file.name)
 
 // Create download link
@@ -947,9 +995,9 @@ const url = URL.createObjectURL(blob)
 
 ---
 
-### `downloadFileStream(reference, path?, requestOptions?)`
+### `client.file.downloadReadable(reference, path?, requestOptions?)`
 
-Reads a file as it arrives, for a file too large to hold whole: the streaming counterpart of [`downloadFile`](#downloadfilereference-path-options-requestoptions), without its `options`. The manifest and the path are resolved as there, then the content streams with the contract of [`downloadDataStream`](#downloaddatastreamreference-requestoptions): one piece is fetched ahead of the reader and no more, `requestOptions.timeout` is how long the iframe may stay silent for each piece, and the stream must be read to the end, cancelled, or stopped with `requestOptions.signal`.
+Reads a file as it arrives, for a file too large to hold whole: the streaming counterpart of [`client.file.download`](#clientfiledownloadreference-path-options-requestoptions), without its `options`. The manifest and the path are resolved as there, then the content streams with the contract of [`client.data.downloadReadable`](#clientdatadownloadreadablereference-requestoptions): one piece is fetched ahead of the reader and no more, `requestOptions.timeout` is how long the iframe may stay silent for each piece, and the stream must be read to the end, cancelled, or stopped with `requestOptions.signal`.
 
 **Returns:** `Promise<FileDownload>`
 
@@ -971,40 +1019,44 @@ Open the destination before the download: the click that allows a save picker ma
 ```typescript
 // Straight to disk, never held whole (File System Access API)
 const handle = await window.showSaveFilePicker()
-const { stream } = await client.downloadFileStream('a1b2c3...')
+const { stream } = await client.file.downloadReadable('a1b2c3...')
 await stream.pipeTo(await handle.createWritable())
 ```
 
 ---
 
-### `uploadFiles(files, options?, requestOptions?)`
+## Collection (`client.collection`)
+
+A folder: many files under one manifest.
+
+### `client.collection.upload(files, options?, requestOptions?)`
 
 Uploads a folder as one manifest: a fork per file with its path and content type. A gateway serves a plain folder, uploaded with `encrypt: false`, at `/bzz/<reference>/<path>`; the default reference carries the key and stays out of gateway URLs. Takes what bee-js takes — the `FileList` of an `<input type="file" webkitdirectory>` or a dropped directory, a `File[]`, or `{ path, file }` pairs for a folder the app assembled itself. A `File`'s path is its `webkitRelativePath` with the picked folder's own name removed, or its name. Which files to include is the app's decision; the library uploads what it is given.
 
-Read a folder back with [`listFiles`](#listfilesreference-requestoptions) and [`downloadData`](#downloaddatareference-options-requestoptions) per entry, or one file with [`downloadFile`](#downloadfilereference-path-options-requestoptions) and its path.
+Read a folder back with [`client.collection.list`](#clientcollectionlistreference-requestoptions) and [`client.data.download`](#clientdatadownloadreference-options-requestoptions) per entry, or one file with [`client.file.download`](#clientfiledownloadreference-path-options-requestoptions) and its path.
 
 Each file is read piece by piece when the upload reaches it, one file at a time, so a folder is never held whole on either side of the iframe. A file that cannot be read therefore fails the upload only when the upload reaches it, after the earlier files' chunks are already stamped: the error names the file and says the files before it were uploaded but no reference reaches them, so upload the folder again.
 
-Once the upload has held the drive's write lock for 30 seconds it gives the lock up at the next file and queues for it again, so other writers to the drive on the device get in between its files; a folder that goes through faster takes the lock once. One large file holds the lock for as long as it takes, as with [`uploadData`](#uploaddatadata-options-requestoptions). While the folder queues again `requestOptions.timeout` is paused, as for any write queued behind another.
+Once the upload has held the drive's write lock for 30 seconds it gives the lock up at the next file and queues for it again, so other writers to the drive on the device get in between its files; a folder that goes through faster takes the lock once. One large file holds the lock for as long as it takes, as with [`client.data.upload`](#clientdatauploaddata-options-requestoptions). While the folder queues again `requestOptions.timeout` is paused, as for any write queued behind another.
 
 **Parameters:**
 
-| Parameter                 | Type                                                 | Required | Description                                                                                                                                                                                           |
-| ------------------------- | ---------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `files`                   | `FileList \| Iterable<File \| { path, file: Blob }>` | Yes      | The folder's files                                                                                                                                                                                    |
-| `options`                 | `UploadFilesOptions`                                 | No       | Upload configuration                                                                                                                                                                                  |
-| `options.encrypt`         | `boolean`                                            | No       | Encrypt the file content (defaults to `true`). `false` also leaves the manifest plain                                                                                                                 |
-| `options.encryptManifest` | `boolean`                                            | No       | Encrypt the manifest too, so the root reference carries the key (defaults to `true`). `false` gives a 32-byte root reference whose manifest anyone can read, while the content stays encrypted        |
-| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4`                              | No       | Erasure-coding level of each file's content, as in [`uploadData`](#uploaddatadata-options-requestoptions). Each manifest node gets the level's replicas too                                           |
-| `options.indexDocument`   | `string`                                             | No       | The file the bare `/bzz/<reference>/` serves (`website-index-document`), e.g. `index.html`                                                                                                            |
-| `options.errorDocument`   | `string`                                             | No       | The file served for a path that is not in the folder (`website-error-document`)                                                                                                                       |
-| `options.pin`             | `boolean`                                            | No       | Pin on the user's own node (defaults to `false`; ignored on a subsidised gateway)                                                                                                                     |
-| `options.deferred`        | `boolean`                                            | No       | Whether to use deferred upload (defaults to `false`); see [`uploadData`](#uploaddatadata-options-requestoptions)                                                                                      |
-| `options.tag`             | `number`                                             | No       | Tag ID for tracking upload progress                                                                                                                                                                   |
-| `options.onProgress`      | `(progress) => void`                                 | No       | Called once per file with `{ total, processed }`                                                                                                                                                      |
-| `options.useWorkers`      | `boolean`                                            | No       | Stamp in a worker pool, as [`uploadData`](#uploaddatadata-options-requestoptions) does                                                                                                                |
-| `options.workerCount`     | `number`                                             | No       | Size of that pool                                                                                                                                                                                     |
-| `requestOptions`          | `RequestOptions`                                     | No       | Request configuration; `timeout` is how long the identity iframe may stay silent, as for a `Blob` given to [`uploadData`](#uploaddatadata-options-requestoptions), a file's source 10 minutes at most |
+| Parameter                 | Type                                                 | Required | Description                                                                                                                                                                                                         |
+| ------------------------- | ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `files`                   | `FileList \| Iterable<File \| { path, file: Blob }>` | Yes      | The folder's files                                                                                                                                                                                                  |
+| `options`                 | `UploadFilesOptions`                                 | No       | Upload configuration                                                                                                                                                                                                |
+| `options.encrypt`         | `boolean`                                            | No       | Encrypt the file content (defaults to `true`). `false` also leaves the manifest plain                                                                                                                               |
+| `options.encryptManifest` | `boolean`                                            | No       | Encrypt the manifest too, so the root reference carries the key (defaults to `true`). `false` gives a 32-byte root reference whose manifest anyone can read, while the content stays encrypted                      |
+| `options.redundancyLevel` | `0 \| 1 \| 2 \| 3 \| 4`                              | No       | Erasure-coding level of each file's content, as in [`client.data.upload`](#clientdatauploaddata-options-requestoptions). Each manifest node gets the level's replicas too                                           |
+| `options.indexDocument`   | `string`                                             | No       | The file the bare `/bzz/<reference>/` serves (`website-index-document`), e.g. `index.html`                                                                                                                          |
+| `options.errorDocument`   | `string`                                             | No       | The file served for a path that is not in the folder (`website-error-document`)                                                                                                                                     |
+| `options.pin`             | `boolean`                                            | No       | Pin on the user's own node (defaults to `false`; ignored on a subsidised gateway)                                                                                                                                   |
+| `options.deferred`        | `boolean`                                            | No       | Whether to use deferred upload (defaults to `false`); see [`client.data.upload`](#clientdatauploaddata-options-requestoptions)                                                                                      |
+| `options.tag`             | `number`                                             | No       | Tag ID for tracking upload progress                                                                                                                                                                                 |
+| `options.onProgress`      | `(progress) => void`                                 | No       | Called once per file with `{ total, processed }`                                                                                                                                                                    |
+| `options.useWorkers`      | `boolean`                                            | No       | Stamp in a worker pool, as [`client.data.upload`](#clientdatauploaddata-options-requestoptions) does                                                                                                                |
+| `options.workerCount`     | `number`                                             | No       | Size of that pool                                                                                                                                                                                                   |
+| `requestOptions`          | `RequestOptions`                                     | No       | Request configuration; `timeout` is how long the identity iframe may stay silent, as for a `Blob` given to [`client.data.upload`](#clientdatauploaddata-options-requestoptions), a file's source 10 minutes at most |
 
 **Returns:** `Promise<UploadResult>` - Contains `reference` (the manifest's) and optional `tagUid`
 
@@ -1018,16 +1070,16 @@ Once the upload has held the drive's write lock for 30 seconds it gives the lock
 
 ```typescript
 // <input type="file" webkitdirectory>
-const { reference } = await client.uploadFiles(input.files)
+const { reference } = await client.collection.upload(input.files)
 
 // a public website: plain, so a gateway serves it at /bzz/<reference>/
-await client.uploadFiles(input.files, {
+await client.collection.upload(input.files, {
   encrypt: false,
   indexDocument: 'index.html',
 })
 
 // a folder the app assembled
-await client.uploadFiles([
+await client.collection.upload([
   { path: 'index.html', file: new Blob([html], { type: 'text/html' }) },
   { path: 'assets/app.js', file: new Blob([js], { type: 'text/javascript' }) },
 ])
@@ -1035,9 +1087,9 @@ await client.uploadFiles([
 
 ---
 
-### `listFiles(reference, requestOptions?)`
+### `client.collection.list(reference, requestOptions?)`
 
-Lists the files of a manifest — one uploaded with [`uploadFiles`](#uploadfilesfiles-options-requestoptions), or any other. Each entry carries the path, the content type, and the reference of the file's content, which `downloadData` reads. The index-document fork is not an entry.
+Lists the files of a manifest — one uploaded with [`client.collection.upload`](#clientcollectionuploadfiles-options-requestoptions), or any other. Each entry carries the path, the content type, and the reference of the file's content, which `client.data.download` reads. The index-document fork is not an entry.
 
 **Parameters:**
 
@@ -1051,7 +1103,7 @@ Lists the files of a manifest — one uploaded with [`uploadFiles`](#uploadfiles
 | Property      | Type     | Description                                                |
 | ------------- | -------- | ---------------------------------------------------------- |
 | `path`        | `string` | The file's path inside the folder                          |
-| `reference`   | `string` | The reference of its content, for `downloadData`           |
+| `reference`   | `string` | The reference of its content, for `client.data.download`   |
 | `contentType` | `string` | Its `Content-Type` metadata, when the manifest records one |
 
 **Throws:**
@@ -1063,30 +1115,30 @@ Lists the files of a manifest — one uploaded with [`uploadFiles`](#uploadfiles
 **Example:**
 
 ```typescript
-for (const { path, reference } of await client.listFiles(root)) {
-  const data = await client.downloadData(reference)
+for (const { path, reference } of await client.collection.list(root)) {
+  const data = await client.data.download(reference)
   console.log(path, data.length)
 }
 ```
 
 ---
 
-## Chunk Methods
+## Chunk (`client.chunk`)
 
-### `uploadChunk(data, options?, requestOptions?)`
+### `client.chunk.upload(data, options?, requestOptions?)`
 
 Uploads a single chunk to the Swarm network.
 
 Chunks are the fundamental unit of storage in Swarm (4KB each). This method is useful for low-level operations or when implementing custom chunking strategies.
 
-`data` is the chunk's payload, not a finished chunk: the proxy builds the content-addressed chunk around it (span header, BMT address) and returns that address. A chunk that already carries its span header is wrapped a second time and stored under an address nothing else computes. To store a folder as a manifest, use [`uploadFiles`](#uploadfilesfiles-options-requestoptions); to save a Mantaray tree of your own, use `saveMantarayTreeRecursively` with [`uploadData`](#uploaddatadata-options-requestoptions), which hands back the reference each node was stored under.
+`data` is the chunk's payload, not a finished chunk: the proxy builds the content-addressed chunk around it (span header, BMT address) and returns that address. A chunk that already carries its span header is wrapped a second time and stored under an address nothing else computes. To store a folder as a manifest, use [`client.collection.upload`](#clientcollectionuploadfiles-options-requestoptions); to save a Mantaray tree of your own, use `saveMantarayTreeRecursively` with [`client.data.upload`](#clientdatauploaddata-options-requestoptions), which hands back the reference each node was stored under.
 
 **Parameters:**
 
 | Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                               |
 | ------------------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `data`                          | `Uint8Array`             | Yes      | The chunk payload, 1 to 4096 bytes                                                                                                                                                                                                                                                        |
-| `options`                       | `ChunkUploadOptions`     | No       | `batchID`, `pin`, `tag`, `deferred` (see `uploadData`)                                                                                                                                                                                                                                    |
+| `options`                       | `ChunkUploadOptions`     | No       | `batchID`, `pin`, `tag`, `deferred` (see `client.data.upload`)                                                                                                                                                                                                                            |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                     |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                            |
@@ -1106,13 +1158,13 @@ Chunks are the fundamental unit of storage in Swarm (4KB each). This method is u
 ```typescript
 const chunk = new Uint8Array(4096) // 4KB chunk
 chunk.fill(0x42) // Fill with data
-const result = await client.uploadChunk(chunk)
+const result = await client.chunk.upload(chunk)
 console.log('Chunk reference:', result.reference)
 ```
 
 ---
 
-### `downloadChunk(reference, options?, requestOptions?)`
+### `client.chunk.download(reference, options?, requestOptions?)`
 
 Downloads a single chunk from the Swarm network.
 
@@ -1123,7 +1175,7 @@ Retrieves a chunk by its reference hash. This method is useful for low-level ope
 | Parameter                       | Type                     | Required | Description                                                                                                                            |
 | ------------------------------- | ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `reference`                     | `string`                 | Yes      | The Swarm reference of the chunk                                                                                                       |
-| `options`                       | `DownloadOptions`        | No       | Download configuration (see `downloadData`)                                                                                            |
+| `options`                       | `DownloadOptions`        | No       | Download configuration (see `client.data.download`)                                                                                    |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                  |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                         |
@@ -1141,17 +1193,17 @@ Retrieves a chunk by its reference hash. This method is useful for low-level ope
 **Example:**
 
 ```typescript
-const chunk = await client.downloadChunk('a1b2c3...')
+const chunk = await client.chunk.download('a1b2c3...')
 console.log('Chunk size:', chunk.length)
 ```
 
 ---
 
-## SOC Methods
+## SOC (`client.soc`)
 
 SOC (Single Owner Chunk) methods provide read/write helpers for SOCs, which are signed chunks owned by an Ethereum address. Uploads via `SOCWriter.upload` are encrypted by default and return an `encryptionKey` for later decryption.
 
-### `makeSOCReader(ownerAddress, requestOptions?)`
+### `client.soc.makeReader(ownerAddress, requestOptions?)`
 
 Creates an SOC reader bound to the given owner address.
 
@@ -1183,7 +1235,7 @@ Creates an SOC reader bound to the given owner address.
 
 ```typescript
 const owner = '0x1234...'
-const reader = client.makeSOCReader(owner)
+const reader = client.soc.makeReader(owner)
 const resolvedOwner = await reader.getOwner()
 const soc = await reader.download(identifier, encryptionKey)
 console.log('Payload:', new TextDecoder().decode(soc.payload))
@@ -1191,7 +1243,7 @@ console.log('Payload:', new TextDecoder().decode(soc.payload))
 
 ---
 
-### `makeSOCWriter(signer?, requestOptions?)`
+### `client.soc.makeWriter(signer?, requestOptions?)`
 
 Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted, the proxy uses the app signer.
 
@@ -1218,13 +1270,13 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 
 **Upload options (`options`, for `upload` and `rawUpload`):**
 
-| Option     | Type      | Required | Description                                                                            |
-| ---------- | --------- | -------- | -------------------------------------------------------------------------------------- |
-| `batchID`  | `string`  | No       | The drive to write to, from [`getDrives()`](#getdrives); defaults to the primary drive |
-| `pin`      | `boolean` | No       | Whether to pin the SOC locally (ignored on a subsidised gateway)                       |
-| `tag`      | `number`  | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                  |
-| `deferred` | `boolean` | No       | Whether to use deferred upload (defaults to `false`)                                   |
-| `encrypt`  | `boolean` | No       | `upload` only: `false` uploads the SOC unencrypted (defaults to `true`)                |
+| Option     | Type      | Required | Description                                                                                                        |
+| ---------- | --------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `batchID`  | `string`  | No       | The drive to write to, from [`client.drive.list()`](#clientdrivelistrequestoptions); defaults to the primary drive |
+| `pin`      | `boolean` | No       | Whether to pin the SOC locally (ignored on a subsidised gateway)                                                   |
+| `tag`      | `number`  | No       | Tag ID for tracking upload progress (ignored on a subsidised gateway)                                              |
+| `deferred` | `boolean` | No       | Whether to use deferred upload (defaults to `false`)                                                               |
+| `encrypt`  | `boolean` | No       | `upload` only: `false` uploads the SOC unencrypted (defaults to `true`)                                            |
 
 **Returns (`upload`):** `Promise<SocUploadResult>`
 
@@ -1234,7 +1286,7 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 | `owner`         | `string`              | SOC owner address                                                                                                                                                                        |
 | `encryptionKey` | `string`              | Encryption key for decrypting the SOC                                                                                                                                                    |
 | `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `client.data.upload()`                                                                                                                                    |
 
 **Returns (`rawUpload`):** `Promise<SocRawUploadResult>`
 
@@ -1244,7 +1296,7 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 | `owner`         | `string`              | SOC owner address                                                                                                                                                                        |
 | `encryptionKey` | `string`              | Optional; present only if returned by proxy                                                                                                                                              |
 | `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `client.data.upload()`                                                                                                                                    |
 
 **Throws:**
 
@@ -1254,7 +1306,7 @@ Creates an SOC writer for uploading and downloading SOCs. If `signer` is omitted
 **Example:**
 
 ```typescript
-const writer = client.makeSOCWriter()
+const writer = client.soc.makeWriter()
 const payload = new TextEncoder().encode('Hello SOC')
 const upload = await writer.upload(identifier, payload)
 
@@ -1279,11 +1331,13 @@ console.log('Owner:', soc.owner)
 
 ---
 
-## Epoch Feed Methods
+## Feed (`client.feed`)
 
-Epoch feed methods provide time-indexed updates backed by Single Owner Chunks (SOCs). Feed updates are addressed by `(topic, owner)` and can be looked up by timestamp. The interface mirrors sequential feeds with upload and download helpers.
+Feeds come in two kinds, epoch and sequential, each with its own reader and writer. `createManifest` gives either kind a stable reference.
 
-### `makeEpochFeedReader(options, requestOptions?)`
+Epoch feeds provide time-indexed updates backed by Single Owner Chunks (SOCs). Feed updates are addressed by `(topic, owner)` and can be looked up by timestamp. The interface mirrors sequential feeds with upload and download helpers.
+
+### `client.feed.makeEpochReader(options, requestOptions?)`
 
 Creates a feed reader bound to a topic and optional owner.
 
@@ -1337,7 +1391,7 @@ Creates a feed reader bound to a topic and optional owner.
 **Example:**
 
 ```typescript
-const reader = client.makeEpochFeedReader({ topic })
+const reader = client.feed.makeEpochReader({ topic })
 const owner = await reader.getOwner()
 const reference = await reader.downloadReference({ at: BigInt(Math.floor(Date.now() / 1000)) })
 const payload = await reader.downloadPayload({ at: BigInt(Math.floor(Date.now() / 1000)) })
@@ -1345,7 +1399,7 @@ const payload = await reader.downloadPayload({ at: BigInt(Math.floor(Date.now() 
 
 ---
 
-### `makeEpochFeedWriter(options, requestOptions?)`
+### `client.feed.makeEpochWriter(options, requestOptions?)`
 
 Creates a feed writer for updating and reading a topic. If `signer` is omitted, the proxy uses the app signer.
 
@@ -1379,28 +1433,28 @@ Creates a feed writer for updating and reading a topic. If `signer` is omitted, 
 
 **Epoch upload options (`options`):**
 
-| Option          | Type                         | Required | Description                                                                                                                                                         |
-| --------------- | ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `at`            | `number \| string \| bigint` | No       | Unix timestamp (seconds); defaults to current time                                                                                                                  |
-| `encrypt`       | `boolean`                    | No       | Whether payload uploads are encrypted (default `true`)                                                                                                              |
-| `uploadOptions` | `UploadOptions`              | No       | Upload configuration for the payload (`tag`, `pin`, `deferred`, etc.), as for `uploadData`. The feed update's own SOC takes none of it and is always written direct |
-| `encryptionKey` | `Uint8Array \| string`       | No       | Encryption key for encrypted feed updates                                                                                                                           |
+| Option          | Type                         | Required | Description                                                                                                                                                                 |
+| --------------- | ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `at`            | `number \| string \| bigint` | No       | Unix timestamp (seconds); defaults to current time                                                                                                                          |
+| `encrypt`       | `boolean`                    | No       | Whether payload uploads are encrypted (default `true`)                                                                                                                      |
+| `uploadOptions` | `UploadOptions`              | No       | Upload configuration for the payload (`tag`, `pin`, `deferred`, etc.), as for `client.data.upload`. The feed update's own SOC takes none of it and is always written direct |
+| `encryptionKey` | `Uint8Array \| string`       | No       | Encryption key for encrypted feed updates                                                                                                                                   |
 
 **Returns (`uploadPayload` / `uploadReference` / `uploadRawPayload` / `uploadRawReference`):**
 
-| Property        | Type                               | Description                                                                                                       |
-| --------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `socAddress`    | `string`                           | SOC address for the feed update                                                                                   |
-| `reference`     | `string`                           | Swarm reference stored in the feed                                                                                |
-| `encryptionKey` | `string \| undefined`              | Encryption key (hex) if reference is encrypted                                                                    |
-| `epoch`         | `{ start: string; level: number }` | The epoch where the update was stored                                                                             |
-| `timestamp`     | `string`                           | The timestamp used (stringified bigint)                                                                           |
-| `stampedChunks` | `number \| undefined`              | Chunks this update sent, the payload's upload included, as for `uploadData()`; absent when either part is unknown |
+| Property        | Type                               | Description                                                                                                               |
+| --------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `socAddress`    | `string`                           | SOC address for the feed update                                                                                           |
+| `reference`     | `string`                           | Swarm reference stored in the feed                                                                                        |
+| `encryptionKey` | `string \| undefined`              | Encryption key (hex) if reference is encrypted                                                                            |
+| `epoch`         | `{ start: string; level: number }` | The epoch where the update was stored                                                                                     |
+| `timestamp`     | `string`                           | The timestamp used (stringified bigint)                                                                                   |
+| `stampedChunks` | `number \| undefined`              | Chunks this update sent, the payload's upload included, as for `client.data.upload()`; absent when either part is unknown |
 
 **Example:**
 
 ```typescript
-const writer = client.makeEpochFeedWriter({ topic })
+const writer = client.feed.makeEpochWriter({ topic })
 const upload = await writer.uploadPayload('Hello feed', {
   at: BigInt(Math.floor(Date.now() / 1000)),
 })
@@ -1409,11 +1463,9 @@ const latest = await writer.downloadReference({ at: BigInt(Math.floor(Date.now()
 
 ---
 
-## Sequential Feed Methods
+Sequential feeds provide index-based updates backed by Single Owner Chunks (SOCs) and use the chunk API only. Payload uploads are encrypted by default; raw uploads allow supplying or omitting an encryption key.
 
-Sequential feed methods provide index-based updates backed by Single Owner Chunks (SOCs) and use the chunk API only. Payload uploads are encrypted by default; raw uploads allow supplying or omitting an encryption key.
-
-### `makeSequentialFeedReader(options, requestOptions?)`
+### `client.feed.makeSequentialReader(options, requestOptions?)`
 
 Creates a sequential feed reader bound to a topic and optional owner.
 
@@ -1448,14 +1500,14 @@ Creates a sequential feed reader bound to a topic and optional owner.
 **Example:**
 
 ```typescript
-const reader = client.makeSequentialFeedReader({ topic })
+const reader = client.feed.makeSequentialReader({ topic })
 const owner = await reader.getOwner()
 const payload = await reader.downloadPayload(encryptionKey, { index: 0 })
 ```
 
 ---
 
-### `makeSequentialFeedWriter(options, requestOptions?)`
+### `client.feed.makeSequentialWriter(options, requestOptions?)`
 
 Creates a sequential feed writer for updating and reading a topic. If `signer` is omitted, the proxy uses the app signer.
 
@@ -1503,21 +1555,19 @@ Creates a sequential feed writer for updating and reading a topic. If `signer` i
 | `owner`         | `string`              | Feed owner address                                                                                                                                                                       |
 | `encryptionKey` | `string \| undefined` | Encryption key for decrypting the payload, if encrypted                                                                                                                                  |
 | `tagUid`        | `number \| undefined` | Upload tag UID: the caller's `tag`, or one made for a `deferred: true` upload when the node makes one. `undefined` for a direct upload with no `tag`, and always on a subsidised gateway |
-| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `uploadData()`                                                                                                                                            |
+| `stampedChunks` | `number \| undefined` | Chunks this write sent, as for `client.data.upload()`                                                                                                                                    |
 
 **Example:**
 
 ```typescript
-const writer = client.makeSequentialFeedWriter({ topic })
+const writer = client.feed.makeSequentialWriter({ topic })
 const upload = await writer.uploadPayload('Hello feed!', { index: 0 })
 const payload = await writer.downloadPayload(upload.encryptionKey, { index: 0 })
 ```
 
 ---
 
-## Feed Manifest Methods
-
-### `createFeedManifest(topic, options?, requestOptions?)`
+### `client.feed.createManifest(topic, options?, requestOptions?)`
 
 Creates a feed manifest for accessing feed content via URL.
 
@@ -1553,29 +1603,29 @@ Epoch feed manifests cannot be resolved via the `/bzz` endpoint. Only use `"Sequ
 
 ```typescript
 // Create manifest for a feed (uses app signer as owner)
-const manifestRef = await client.createFeedManifest(topic)
+const manifestRef = await client.feed.createManifest(topic)
 console.log('Feed accessible at /bzz/' + manifestRef)
 
 // Create manifest with explicit owner
-const manifestRef = await client.createFeedManifest(topic, {
+const manifestRef = await client.feed.createManifest(topic, {
   owner: '0x1234...',
 })
 
 // Use with feed writer
-const writer = client.makeSequentialFeedWriter({ topic })
+const writer = client.feed.makeSequentialWriter({ topic })
 const result = await writer.uploadPayload('Hello feed!')
 
-const manifestRef = await client.createFeedManifest(topic)
+const manifestRef = await client.feed.createManifest(topic)
 // Now feed content accessible via /bzz/{manifestRef}/
 ```
 
 ---
 
-## GSOC Methods
+## Messaging (`client.messaging`)
 
 GSOC (Global Single Owner Chunk) methods enable proximity-based message routing on the Swarm network. These methods allow you to mine a private key that produces a SOC address proximate to a target overlay, then send messages using that key.
 
-### `gsocMine(targetOverlay, identifier, proximity?)`
+### `client.messaging.gsocMine(targetOverlay, identifier, proximity?)`
 
 Mines a private key whose SOC (Single Owner Chunk) address is proximate to a target overlay address.
 
@@ -1602,26 +1652,26 @@ This is useful for sending messages to specific nodes in the Swarm network based
 ```typescript
 const targetOverlay = 'a1b2c3d4e5f6...'
 const identifier = 'my-channel'
-const signer = await client.gsocMine(targetOverlay, identifier, 8)
+const signer = await client.messaging.gsocMine(targetOverlay, identifier, 8)
 console.log('Mined signer:', signer)
 ```
 
 ---
 
-### `gsocSend(signer, identifier, data, options?, requestOptions?)`
+### `client.messaging.gsocSend(signer, identifier, data, options?, requestOptions?)`
 
 Sends a GSOC (Global Single Owner Chunk) message using a mined signer.
 
-Use the signer obtained from `gsocMine()` to send messages that will be routed to nodes with the target overlay address.
+Use the signer obtained from `client.messaging.gsocMine()` to send messages that will be routed to nodes with the target overlay address.
 
 **Parameters:**
 
 | Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                               |
 | ------------------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signer`                        | `string`                 | Yes      | The mined signer (private key) from `gsocMine()`                                                                                                                                                                                                                                          |
+| `signer`                        | `string`                 | Yes      | The mined signer (private key) from `client.messaging.gsocMine()`                                                                                                                                                                                                                         |
 | `identifier`                    | `string`                 | Yes      | The identifier for the SOC (must match the one used in mining)                                                                                                                                                                                                                            |
 | `data`                          | `Uint8Array`             | Yes      | The message data to send                                                                                                                                                                                                                                                                  |
-| `options`                       | `ChunkUploadOptions`     | No       | `batchID`, `pin`, `tag`, `deferred` (see `uploadData`)                                                                                                                                                                                                                                    |
+| `options`                       | `ChunkUploadOptions`     | No       | `batchID`, `pin`, `tag`, `deferred` (see `client.data.upload`)                                                                                                                                                                                                                            |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                     |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                            |
@@ -1642,19 +1692,19 @@ Use the signer obtained from `gsocMine()` to send messages that will be routed t
 // First, mine a signer for the target overlay
 const targetOverlay = 'a1b2c3d4e5f6...'
 const identifier = 'my-channel'
-const signer = await client.gsocMine(targetOverlay, identifier, 8)
+const signer = await client.messaging.gsocMine(targetOverlay, identifier, 8)
 
 // Then send a message using the mined signer
 const message = new TextEncoder().encode('Hello, Swarm!')
-const result = await client.gsocSend(signer, identifier, message)
+const result = await client.messaging.gsocSend(signer, identifier, message)
 console.log('Message sent with reference:', result.reference)
 ```
 
 ---
 
-## ACT Methods
+## Grantee (`client.grantee`)
 
-ACT (Access Control Tries) methods enable encrypted data sharing with specific grantees. Data is encrypted and only users with the appropriate public key can decrypt it.
+ACT (Access Control Tries) shares encrypted data with specific grantees: only users with the appropriate public key can decrypt it. Uploading and downloading ACT-protected data sit here beside the calls that manage its grantee list.
 
 #### Which key do I grant to?
 
@@ -1665,17 +1715,17 @@ A grantee is a compressed public key, and a SwarmID user has two of them:
 
 The proxy tries both of the reader's keys on download, so nothing changes on the reading side. Trust consequence: anything granted to a sharing key can be read by every app that user connects — the person granting chooses which key to grant to.
 
-By default the ACT is published with the app key, and only that origin can add or revoke grantees afterwards. Pass `publisher: "identity"` to `actUploadData` to publish with the sharing key instead, so any of the user's apps can manage the grantee list.
+By default the ACT is published with the app key, and only that origin can add or revoke grantees afterwards. Pass `publisher: "identity"` to `client.grantee.upload` to publish with the sharing key instead, so any of the user's apps can manage the grantee list.
 
 **The user decides which apps get the sharing key.** Two switches in Swarm ID under **Cross-app data**, on by default, account-wide or per app: **Read** (`dataSharing`: reading a share made out to the sharing key, listing the grantees of one the identity published) and **Write** (`writeAccess`: publishing as the identity, adding or revoking grantees of such a share). A call that needs a switch that is off rejects with `permission-denied`: on download the proxy still tries both keys, and refuses only when the sharing key is the one the share names, so the error means "ask the user", not "not a grantee". Read the switches with [`getPermissions()`](#getpermissions) and ask with [`requestPermissions()`](#requestpermissionspermissions). While Read is off, `identity.sharingPublicKey` is absent.
 
-### `actUploadData(data, grantees, options?, requestOptions?)`
+### `client.grantee.upload(data, grantees, options?, requestOptions?)`
 
 Uploads encrypted data to the Swarm network with access control for specific grantees.
 
 The data is encrypted using ACT (Access Control Tries) and can only be downloaded by users who have one of the grantee public keys.
 
-A `Blob`, `File` or `ReadableStream<Uint8Array>` is read piece by piece, with the same streaming behaviour and `timeout` meaning as [`uploadData`](#uploaddatadata-options-requestoptions).
+A `Blob`, `File` or `ReadableStream<Uint8Array>` is read piece by piece, with the same streaming behaviour and `timeout` meaning as [`client.data.upload`](#clientdatauploaddata-options-requestoptions).
 
 **Parameters:**
 
@@ -1690,7 +1740,7 @@ A `Blob`, `File` or `ReadableStream<Uint8Array>` is read piece by piece, with th
 | `options.onProgress`            | `(progress) => void`     | No       | Callback for tracking upload progress                                                                                                                                                                                                                                                               |
 | `options.useWebSocket`          | `boolean`                | No       | Send the content's chunks over Bee's chunk stream instead of HTTP. Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload fails. Ignored in subsidised mode. A direct upload is slower than a deferred one and reports no tag. The manifest and the ACT's own chunks stay on HTTP |
 | `options.publisher`             | `"app" \| "identity"`    | No       | Key that publishes: this origin's app key (default) or the account-wide sharing key                                                                                                                                                                                                                 |
-| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure-coding level of the content, as in [`uploadData`](#uploaddatadata-options-requestoptions). The ACT's manifest and history get no replicas                                                                                                                                                   |
+| `options.redundancyLevel`       | `0 \| 1 \| 2 \| 3 \| 4`  | No       | Erasure-coding level of the content, as in [`client.data.upload`](#clientdatauploaddata-options-requestoptions). The ACT's manifest and history get no replicas                                                                                                                                     |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                               |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it           |
 | `requestOptions.headers`        | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                                                      |
@@ -1699,15 +1749,15 @@ A `Blob`, `File` or `ReadableStream<Uint8Array>` is read piece by piece, with th
 
 **Returns:** `Promise<ActUploadResult>`
 
-| Property               | Type                  | Description                                                                               |
-| ---------------------- | --------------------- | ----------------------------------------------------------------------------------------- |
-| `encryptedReference`   | `string`              | The encrypted Swarm reference (pass to actDownloadData)                                   |
-| `historyReference`     | `string`              | The history reference (pass to add/revoke grantees)                                       |
-| `granteeListReference` | `string`              | Reference to the grantee list                                                             |
-| `publisherPubKey`      | `string`              | Publisher's compressed public key (pass to actDownloadData)                               |
-| `actReference`         | `string`              | The ACT reference                                                                         |
-| `tagUid`               | `number \| undefined` | The tag UID if a tag was created                                                          |
-| `stampedChunks`        | `number \| undefined` | Chunks this write sent, the ACT, history and grantee list included, as for `uploadData()` |
+| Property               | Type                  | Description                                                                                       |
+| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------- |
+| `encryptedReference`   | `string`              | The encrypted Swarm reference (pass to `client.grantee.download`)                                 |
+| `historyReference`     | `string`              | The history reference (pass to add/revoke grantees)                                               |
+| `granteeListReference` | `string`              | Reference to the grantee list                                                                     |
+| `publisherPubKey`      | `string`              | Publisher's compressed public key (pass to `client.grantee.download`)                             |
+| `actReference`         | `string`              | The ACT reference                                                                                 |
+| `tagUid`               | `number \| undefined` | The tag UID if a tag was created                                                                  |
+| `stampedChunks`        | `number \| undefined` | Chunks this write sent, the ACT, history and grantee list included, as for `client.data.upload()` |
 
 **Throws:**
 
@@ -1726,7 +1776,7 @@ const grantees = [
   '03def456...', // Bob's public key
 ]
 
-const result = await client.actUploadData(data, grantees, {
+const result = await client.grantee.upload(data, grantees, {
   onProgress: (progress) => {
     console.log(`Progress: ${progress.processed}/${progress.total}`)
   },
@@ -1742,7 +1792,7 @@ console.log('Publisher Public Key:', result.publisherPubKey)
 
 ---
 
-### `actDownloadData(encryptedReference, historyReference, publisherPubKey, timestamp?, requestOptions?)`
+### `client.grantee.download(encryptedReference, historyReference, publisherPubKey, timestamp?, requestOptions?)`
 
 Downloads and decrypts ACT-protected data from the Swarm network.
 
@@ -1752,9 +1802,9 @@ The user must have access (their public key must be in the grantee list) to decr
 
 | Parameter                       | Type                     | Required | Description                                                                                                                            |
 | ------------------------------- | ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `encryptedReference`            | `string`                 | Yes      | The encrypted reference from actUploadData                                                                                             |
-| `historyReference`              | `string`                 | Yes      | The history reference from actUploadData                                                                                               |
-| `publisherPubKey`               | `string`                 | Yes      | Publisher's compressed public key from actUploadData                                                                                   |
+| `encryptedReference`            | `string`                 | Yes      | The encrypted reference from `client.grantee.upload`                                                                                   |
+| `historyReference`              | `string`                 | Yes      | The history reference from `client.grantee.upload`                                                                                     |
+| `publisherPubKey`               | `string`                 | Yes      | Publisher's compressed public key from `client.grantee.upload`                                                                         |
 | `timestamp`                     | `number`                 | No       | Unix timestamp for historical access (optional)                                                                                        |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                  |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request |
@@ -1774,21 +1824,21 @@ The user must have access (their public key must be in the grantee list) to decr
 **Example:**
 
 ```typescript
-// Using the references from actUploadData
-const data = await client.actDownloadData(encryptedReference, historyReference, publisherPubKey)
+// Using the references from client.grantee.upload
+const data = await client.grantee.download(encryptedReference, historyReference, publisherPubKey)
 const text = new TextDecoder().decode(data)
 console.log('Decrypted:', text)
 ```
 
 ---
 
-### `actDownloadDataStream(encryptedReference, historyReference, publisherPubKey, timestamp?, requestOptions?)`
+### `client.grantee.downloadReadable(encryptedReference, historyReference, publisherPubKey, timestamp?, requestOptions?)`
 
-Reads ACT-protected data as it arrives. Takes the same arguments as [`actDownloadData`](#actdownloaddataencryptedreference-historyreference-publisherpubkey-timestamp-requestoptions) and returns a `DataDownload`, with the contract of [`downloadDataStream`](#downloaddatastreamreference-requestoptions). A caller who is not a grantee is refused before any stream exists.
+Reads ACT-protected data as it arrives. Takes the same arguments as [`client.grantee.download`](#clientgranteedownloadencryptedreference-historyreference-publisherpubkey-timestamp-requestoptions) and returns a `DataDownload`, with the contract of [`client.data.downloadReadable`](#clientdatadownloadreadablereference-requestoptions). A caller who is not a grantee is refused before any stream exists.
 
 ---
 
-### `actAddGrantees(historyReference, grantees, options?, requestOptions?)`
+### `client.grantee.add(historyReference, grantees, options?, requestOptions?)`
 
 Adds new grantees to an existing ACT.
 
@@ -1798,7 +1848,7 @@ This method adds new public keys to the ACT's access list. The encrypted referen
 
 | Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                               |
 | ------------------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `historyReference`              | `string`                 | Yes      | The history reference from actUploadData or previous actAddGrantees                                                                                                                                                                                                                       |
+| `historyReference`              | `string`                 | Yes      | The history reference from `client.grantee.upload` or previous `client.grantee.add`                                                                                                                                                                                                       |
 | `grantees`                      | `string[]`               | Yes      | Array of compressed public keys to add (66 hex chars each)                                                                                                                                                                                                                                |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                     |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it |
@@ -1808,12 +1858,12 @@ This method adds new public keys to the ACT's access list. The encrypted referen
 
 **Returns:** `Promise<ActAddGranteesResult>`
 
-| Property               | Type                  | Description                                   |
-| ---------------------- | --------------------- | --------------------------------------------- |
-| `historyReference`     | `string`              | New history reference (use for future ops)    |
-| `granteeListReference` | `string`              | Reference to the updated grantee list         |
-| `actReference`         | `string`              | The ACT reference                             |
-| `stampedChunks`        | `number \| undefined` | Chunks this write sent, as for `uploadData()` |
+| Property               | Type                  | Description                                           |
+| ---------------------- | --------------------- | ----------------------------------------------------- |
+| `historyReference`     | `string`              | New history reference (use for future ops)            |
+| `granteeListReference` | `string`              | Reference to the updated grantee list                 |
+| `actReference`         | `string`              | The ACT reference                                     |
+| `stampedChunks`        | `number \| undefined` | Chunks this write sent, as for `client.data.upload()` |
 
 **Throws:**
 
@@ -1828,7 +1878,7 @@ const newGrantees = [
   '02xyz789...', // Charlie's public key
 ]
 
-const result = await client.actAddGrantees(historyReference, newGrantees)
+const result = await client.grantee.add(historyReference, newGrantees)
 console.log('New History Reference:', result.historyReference)
 // The encrypted reference remains the same
 // Use the new historyReference for future operations
@@ -1836,7 +1886,7 @@ console.log('New History Reference:', result.historyReference)
 
 ---
 
-### `actRevokeGrantees(historyReference, encryptedReference, revokeGrantees, options?, requestOptions?)`
+### `client.grantee.revoke(historyReference, encryptedReference, revokeGrantees, options?, requestOptions?)`
 
 Revokes access from grantees by removing them from the ACT.
 
@@ -1875,7 +1925,7 @@ under a new ACT.
 | `historyReference`     | `string`              | **New** history reference, without the revoked entries       |
 | `granteeListReference` | `string`              | Reference to the updated grantee list                        |
 | `actReference`         | `string`              | The ACT reference                                            |
-| `stampedChunks`        | `number \| undefined` | Chunks this write sent, as for `uploadData()`                |
+| `stampedChunks`        | `number \| undefined` | Chunks this write sent, as for `client.data.upload()`        |
 
 **Throws:**
 
@@ -1890,7 +1940,7 @@ const revokeKeys = [
   '02abc123...', // Alice's public key (revoke access)
 ]
 
-const result = await client.actRevokeGrantees(historyReference, encryptedReference, revokeKeys)
+const result = await client.grantee.revoke(historyReference, encryptedReference, revokeKeys)
 
 // The history reference is new — store it, and use it for everything from here on.
 console.log('New history reference:', result.historyReference)
@@ -1901,7 +1951,7 @@ console.log('Content reference unchanged:', result.encryptedReference === encryp
 
 ---
 
-### `actGetGrantees(historyReference, requestOptions?)`
+### `client.grantee.get(historyReference, requestOptions?)`
 
 Retrieves the list of current grantees for an ACT.
 
@@ -1927,7 +1977,7 @@ Retrieves the list of current grantees for an ACT.
 **Example:**
 
 ```typescript
-const grantees = await client.actGetGrantees(historyReference)
+const grantees = await client.grantee.get(historyReference)
 console.log('Current grantees:', grantees.length)
 grantees.forEach((pubKey) => console.log('  -', pubKey))
 ```
@@ -1942,7 +1992,7 @@ Every rejection a client call produces is a `SwarmIdError`. Its `message` is the
 import { SwarmIdError } from '@snaha/swarm-id'
 
 try {
-  await client.uploadData(data)
+  await client.data.upload(data)
 } catch (error) {
   if (!(error instanceof SwarmIdError)) throw error
   switch (error.code) {
@@ -1965,7 +2015,7 @@ try {
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | `not-authenticated`   | No session for this origin                                                                                                                                                                                                                           |                               |
 | `upload-unavailable`  | The session refuses to stamp; see [Why Uploads Are Unavailable](../subsidised-gateway/#why-uploads-are-unavailable)                                                                                                                                  | `reason`                      |
-| `drive-not-granted`   | The write names a drive this app was not granted; see [`getDrives()`](#getdrives)                                                                                                                                                                    |                               |
+| `drive-not-granted`   | The write names a drive this app was not granted; see [`client.drive.list()`](#clientdrivelistrequestoptions)                                                                                                                                        |                               |
 | `permission-denied`   | The call needs the account-wide sharing key in a way the user has not allowed this app; see [`getPermissions()`](#getpermissions)                                                                                                                    | `permission`                  |
 | `partition-contended` | Every partition of the batch is held by other devices and none yielded in time                                                                                                                                                                       |                               |
 | `lease-lost`          | This device's partition was reclaimed mid-write                                                                                                                                                                                                      |                               |

@@ -27,7 +27,7 @@
     error = undefined
     try {
       logStore.log(`Listing folder: ${reference.trim()}`)
-      entries = await clientStore.client!.listFiles(reference.trim())
+      entries = await clientStore.client!.collection.list(reference.trim())
       logStore.log(`Folder has ${entries.length} files`)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -38,7 +38,7 @@
 
   async function handleDownload(entry: CollectionEntry) {
     try {
-      const data = await clientStore.client!.downloadData(entry.reference)
+      const data = await clientStore.client!.data.download(entry.reference)
       logStore.log(`Downloaded ${entry.path} (${formatBytes(data.length)})`)
       const url = URL.createObjectURL(
         new Blob([data as Uint8Array<ArrayBuffer>], { type: entry.contentType }),

@@ -70,7 +70,7 @@
       const encoder = new TextEncoder()
       const uint8Data = encoder.encode(data)
 
-      const actResult = await clientStore.client!.actUploadData(uint8Data, grantees, {
+      const actResult = await clientStore.client!.grantee.upload(uint8Data, grantees, {
         ...clientStore.uploadTarget,
         deferred: clientStore.deferred,
         beeCompatible,

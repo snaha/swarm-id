@@ -55,7 +55,7 @@
 
     try {
       logStore.log(`Creating feed manifest (feedType: ${feedType}, encrypt: ${encryptManifest})...`)
-      const reference = await clientStore.client!.createFeedManifest(topic, {
+      const reference = await clientStore.client!.feed.createManifest(topic, {
         owner,
         feedType,
         uploadOptions: {
@@ -241,7 +241,7 @@
         const at = parseInt(atRaw)
         logStore.log(`Using timestamp: ${at} (root epoch)`)
 
-        const reader = clientStore.client!.makeEpochFeedReader({
+        const reader = clientStore.client!.feed.makeEpochReader({
           topic: currentTopic,
           owner,
         })
@@ -275,7 +275,7 @@
           }
         }
       } else {
-        const reader = clientStore.client!.makeSequentialFeedReader({
+        const reader = clientStore.client!.feed.makeSequentialReader({
           topic: currentTopic,
           owner,
         })

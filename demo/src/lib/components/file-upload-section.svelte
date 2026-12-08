@@ -67,7 +67,7 @@
       )
 
       const progressTracker = { total: 0 }
-      const uploadResult = await clientStore.client!.uploadFile(selectedFile, selectedFile.name, {
+      const uploadResult = await clientStore.client!.file.upload(selectedFile, selectedFile.name, {
         ...clientStore.uploadTarget,
         encrypt: enableEncryption,
         encryptManifest: enableEncryption,

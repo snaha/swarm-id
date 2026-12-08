@@ -158,8 +158,8 @@ describe("loadMantarayTreeWithChunkAPI", () => {
       expect(error).toBeInstanceOf(Error)
       const message = (error as Error).message
       expect(message).toContain("No manifest")
-      expect(message).toContain("uploadData")
-      expect(message).toContain("downloadData")
+      expect(message).toContain("client.data.upload")
+      expect(message).toContain("client.data.download")
       expect(message).not.toContain("MantarayNode#unmarshal")
       expect((error as Error).cause).toBeInstanceOf(Error)
     },

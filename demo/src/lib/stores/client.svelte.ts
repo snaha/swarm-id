@@ -207,7 +207,7 @@ let currentSharingRequest: string | undefined = undefined
 
 let currentIdentityId: string | undefined
 let currentIdentityName: string | undefined
-let socWriterInstance: ReturnType<SwarmIdClient['makeSOCWriter']> | undefined
+let socWriterInstance: ReturnType<SwarmIdClient['soc']['makeWriter']> | undefined
 // The gateway the live client was built with — compared against the current
 // preference to decide whether `connect()` has to rebuild it.
 let currentSubsidisedGatewayUrl: string | undefined = undefined
@@ -225,7 +225,7 @@ let initializeGeneration = 0
 let connectPromise: Promise<void> | undefined
 
 // Monotonic generation counter for connection-change handler runs. Used to
-// drop stale results from in-flight `getPostageBatch()` calls when the user
+// drop stale results from in-flight `stamp.get()` calls when the user
 // switches identity or disconnects while a fetch is pending.
 let connectionGeneration = 0
 
@@ -245,9 +245,9 @@ async function updatePostageStampInfo(generation: number) {
   if (!client) return
 
   try {
-    const batch = await client.getPostageBatch()
+    const batch = await client.stamp.get()
     if (generation !== connectionGeneration) return
-    drives = await client.getDrives()
+    drives = await client.drive.list()
     if (generation !== connectionGeneration) return
     if (!drives.some((drive) => drive.batchID === targetBatchID)) targetBatchID = undefined
     if (batch) {
@@ -318,7 +318,7 @@ function uploadUnavailableDescription(info: ConnectionInfo): string {
 }
 
 async function onConnectionChange(info: ConnectionInfo) {
-  // Bump the generation so any in-flight `getPostageBatch` from the previous
+  // Bump the generation so any in-flight `stamp.get` from the previous
   // snapshot (e.g. a different identity or pre-disconnect state) is dropped
   // when it resolves instead of overwriting current state.
   const generation = ++connectionGeneration
@@ -446,7 +446,7 @@ async function runInitialize(generation: number) {
     logStore.log('Starting client initialization...')
     await instance.initialize()
     if (generation !== initializeGeneration) return
-    socWriterInstance = instance.makeSOCWriter()
+    socWriterInstance = instance.soc.makeWriter()
     logStore.log('Client initialized successfully')
 
     logStore.log('Checking auth status...')
@@ -568,7 +568,7 @@ export const clientStore = {
     if (!client) return undefined
     try {
       const held = await client.requestPermissions(request)
-      drives = await client.getDrives()
+      drives = await client.drive.list()
       logStore.log(
         `Permissions after the request: cross-app data read ${held.dataSharing ? 'on' : 'off'}, write ${held.writeAccess ? 'on' : 'off'}, drives ${drives.map((drive) => `${drive.batchID.slice(0, 8)} (${drive.kind})`).join(', ') || 'none'}`,
       )
@@ -678,7 +678,7 @@ export const clientStore = {
   },
 
   destroy() {
-    // Bumps the generations so an in-flight `getPostageBatch` resolving after
+    // Bumps the generations so an in-flight `stamp.get` resolving after
     // destroy can't write `stamp` back and an in-flight `initialize()` stops,
     // and stops any pending re-poll.
     teardownClient()

@@ -51,7 +51,7 @@
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
       logStore.log(`Downloading data from reference: ${ref}`)
-      const data = await clientStore.client!.downloadData(ref)
+      const data = await clientStore.client!.data.download(ref)
       const text = new TextDecoder().decode(data)
       logStore.log(describeDownload(stopWatching()))
       logStore.log(`Download successful! (${data.length} bytes)`)
@@ -65,7 +65,7 @@
     }
   }
 
-  /** `downloadDataStream`, saved to disk as it arrives; the bytes are never rendered. */
+  /** `data.downloadReadable`, saved to disk as it arrives; the bytes are never rendered. */
   async function handleStreamToDisk() {
     result = undefined
     error = undefined
@@ -76,7 +76,7 @@
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
       logStore.log(`Streaming data to disk from reference: ${ref}`)
-      const outcome = await saveStream(name, () => clientStore.client!.downloadDataStream(ref))
+      const outcome = await saveStream(name, () => clientStore.client!.data.downloadReadable(ref))
       if (outcome.path === 'cancelled') {
         logStore.log(`Save of ${name} cancelled in the picker; nothing was downloaded`)
         return

@@ -10,7 +10,7 @@
  * a write to one drive moves nothing on the other, one device's lanes are
  * released together on its disconnect while the other's stay, and a drive
  * leaving the grant tears down its lane on every device and nothing else. The lanes are
- * read off the demo's sidebar, one line per drive, from `getDrives()`'s
+ * read off the demo's sidebar, one line per drive, from `client.drive.list()`'s
  * `partition`.
  *
  * Runs under `playwright.devices.config.ts` beside `three-devices.test.ts`,

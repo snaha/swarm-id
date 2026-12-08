@@ -82,7 +82,7 @@ const info = client.connectionInfo
 // 5. Upload. A connected user can still have canUpload=false: no drive and
 //    no subsidised gateway means nothing pays for the upload.
 if (info.identity && info.canUpload) {
-  const result = await client.uploadData(new TextEncoder().encode('Hello, Swarm!'))
+  const result = await client.data.upload(new TextEncoder().encode('Hello, Swarm!'))
   console.log('Uploaded:', result.reference)
 }
 
@@ -151,7 +151,7 @@ const client = new SwarmIdClient({
 })
 
 // What the user granted, now and whenever they change it in Swarm ID
-const drives = await client.getDrives()
+const drives = await client.drive.list()
 const { dataSharing, writeAccess } = await client.getPermissions()
 
 // Ask for more later, from a click
@@ -170,22 +170,22 @@ Everything below needs a connected user. Call `client.connect()` or let the ifra
 
 ```typescript
 // Plain
-const result = await client.uploadData(data)
+const result = await client.data.upload(data)
 
 // Encrypted
-const result = await client.uploadData(data, { encrypt: true })
+const result = await client.data.upload(data, { encrypt: true })
 
 // With progress, counted in chunks
-const result = await client.uploadData(data, {
+const result = await client.data.upload(data, {
   onProgress: (progress) => console.log(`${progress.processed}/${progress.total} chunks`),
 })
 
 // Read it back. An encrypted reference is 128 hex characters instead of 64.
-const bytes = await client.downloadData(result.reference)
+const bytes = await client.data.download(result.reference)
 ```
 
-What `uploadData` stores is raw bytes with no manifest. Read it back with `downloadData`, or from
-a gateway at `/bytes/<reference>`; `downloadFile` and `/bzz/<reference>/` cannot resolve it.
+What `client.data.upload` stores is raw bytes with no manifest. Read it back with `client.data.download`, or from
+a gateway at `/bytes/<reference>`; `client.file.download` and `/bzz/<reference>/` cannot resolve it.
 
 **An encrypted reference is a capability, not an address.** The 128-hex reference from
 `{ encrypt: true }` contains the decryption key, so whoever holds it can read the content. Treat
@@ -197,15 +197,15 @@ payload alone says something, pad or bucket it before upload.
 
 ### Upload and download files
 
-`uploadFile` wraps the bytes in a manifest that carries the filename, so its reference is read
-back with `downloadFile`. The two pairs do not cross. `uploadFile` encrypts by default, and its
+`client.file.upload` wraps the bytes in a manifest that carries the filename, so its reference is read
+back with `client.file.download`. The two pairs do not cross. `client.file.upload` encrypts by default, and its
 128-hex reference carries the key: a gateway's `/bzz/<reference>/` is only for a plain reference,
 uploaded with `encrypt: false`.
 
 ```typescript
-const result = await client.uploadFile(file, 'myfile.txt')
+const result = await client.file.upload(file, 'myfile.txt')
 
-const fileData = await client.downloadFile(result.reference)
+const fileData = await client.file.download(result.reference)
 console.log(fileData.name, fileData.data)
 ```
 
