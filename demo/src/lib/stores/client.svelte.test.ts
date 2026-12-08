@@ -247,6 +247,16 @@ describe('clientStore', () => {
     expect(() => clientStore.requireClient()).toThrow('Swarm ID client is not initialised')
   })
 
+  it('requireSocWriter() throws the same error as requireClient() when there is no client', async () => {
+    expect(() => clientStore.requireSocWriter()).toThrow('Swarm ID client is not initialised')
+
+    await clientStore.initialize()
+    expect(clientStore.requireSocWriter()).toBeDefined()
+
+    clientStore.destroy()
+    expect(() => clientStore.requireSocWriter()).toThrow('Swarm ID client is not initialised')
+  })
+
   it('builds the client with the persisted subsidised-gateway choice', async () => {
     // `true` was seeded before the module loaded, so this is the stored choice
     // winning over the default rather than the default itself.

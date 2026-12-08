@@ -18,6 +18,7 @@ import { resolveProxyOrigin } from '$lib/utils/environment'
 import { logStore } from './log.svelte'
 
 const PROXY_PATH = '/proxy'
+const CLIENT_NOT_INITIALISED = 'Swarm ID client is not initialised'
 const CLIENT_TIMEOUT = 600000 // 10 minutes for large file uploads
 const STAMP_USABLE_POLL_INTERVAL = 10000 // fresh batches become usable after ~30s
 // Cap re-polling — on a public gateway the Bee node never learns about the
@@ -536,7 +537,7 @@ export const clientStore = {
    * keep the reference, so every step runs against the same client.
    */
   requireClient(): SwarmIdClient {
-    if (!client) throw new Error('Swarm ID client is not initialised')
+    if (!client) throw new Error(CLIENT_NOT_INITIALISED)
     return client
   },
   get authenticated() {
@@ -616,7 +617,9 @@ export const clientStore = {
   get initializing() {
     return initializing
   },
-  get socWriter() {
+  /** The live client's SOC writer; throws as `requireClient()` does when there is none. */
+  requireSocWriter(): NonNullable<typeof socWriterInstance> {
+    if (!socWriterInstance) throw new Error(CLIENT_NOT_INITIALISED)
     return socWriterInstance
   },
   /** The person runs a Bee node of their own, so the app's gateway is not used. */

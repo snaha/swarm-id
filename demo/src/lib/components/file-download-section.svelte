@@ -106,9 +106,7 @@
       // The picker opens before the manifest is read, so it cannot suggest
       // the file's own name.
       const suggestedName = `swarm-${ref.slice(0, FILE_NAME_REFERENCE_CHARS)}`
-      const outcome = await saveStream(suggestedName, () =>
-        client.file.downloadReadable(ref),
-      )
+      const outcome = await saveStream(suggestedName, () => client.file.downloadReadable(ref))
       if (outcome.path === 'cancelled') {
         logStore.log('Save cancelled in the picker; nothing was downloaded')
         return

@@ -39,6 +39,7 @@
 
   async function handleDownload(entry: CollectionEntry) {
     try {
+      const client = clientStore.requireClient()
       const data = await client.data.download(entry.reference)
       logStore.log(`Downloaded ${entry.path} (${formatBytes(data.length)})`)
       const url = URL.createObjectURL(

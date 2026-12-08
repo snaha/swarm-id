@@ -47,11 +47,6 @@
     uploadResult = undefined
     uploadError = undefined
 
-    if (!clientStore.socWriter) {
-      uploadError = 'SOC writer not initialized'
-      logStore.log('SOC writer not initialized', 'error')
-      return
-    }
     if (!identifier || identifier.length !== IDENTIFIER_LENGTH) {
       uploadError = `Identifier must be ${IDENTIFIER_LENGTH} hex chars`
       logStore.log('Invalid SOC identifier', 'error')
@@ -64,9 +59,10 @@
     }
 
     try {
+      const socWriter = clientStore.requireSocWriter()
       const uint8Data = new TextEncoder().encode(uploadData)
       logStore.log('Uploading encrypted SOC...')
-      const result = await clientStore.socWriter.upload(identifier, uint8Data)
+      const result = await socWriter.upload(identifier, uint8Data)
 
       logStore.log(`SOC upload successful! Reference: ${result.reference}`)
       owner = result.owner
@@ -93,11 +89,6 @@
     uploadError = undefined
     encryptionKey = ''
 
-    if (!clientStore.socWriter) {
-      uploadError = 'SOC writer not initialized'
-      logStore.log('SOC writer not initialized', 'error')
-      return
-    }
     if (!identifier || identifier.length !== IDENTIFIER_LENGTH) {
       uploadError = `Identifier must be ${IDENTIFIER_LENGTH} hex chars`
       logStore.log('Invalid SOC identifier', 'error')
@@ -110,9 +101,10 @@
     }
 
     try {
+      const socWriter = clientStore.requireSocWriter()
       const uint8Data = new TextEncoder().encode(uploadData)
       logStore.log('Uploading raw SOC...')
-      const result = await clientStore.socWriter.rawUpload(identifier, uint8Data)
+      const result = await socWriter.rawUpload(identifier, uint8Data)
 
       logStore.log(`SOC raw upload successful! Reference: ${result.reference}`)
       owner = result.owner
@@ -153,6 +145,7 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       const reader = client.soc.makeReader(owner)
       logStore.log('Downloading encrypted SOC...')
       const soc = await reader.download(downloadIdentifier, encryptionKey)
@@ -189,6 +182,7 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       const reader = client.soc.makeReader(owner)
       logStore.log('Downloading raw SOC...')
       const soc = await reader.rawDownload(downloadIdentifier)

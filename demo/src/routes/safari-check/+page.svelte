@@ -130,16 +130,20 @@
   })
 
   async function connect() {
-    await clientStore.client?.connect()
+    try {
+      await clientStore.requireClient().connect()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      logStore.log(`Safari check: connect failed — ${message}`, 'error')
+    }
   }
 
   async function runUpload() {
-    const client = clientStore.client
-    if (!client) return
     uploading = true
     uploadRoundTrip = undefined
     uploadError = undefined
     try {
+      const client = clientStore.requireClient()
       const result = await client.data.upload(new TextEncoder().encode(TEST_PAYLOAD))
       reference = result.reference
       const back = await client.data.download(result.reference)

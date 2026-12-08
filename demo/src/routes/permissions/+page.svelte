@@ -83,22 +83,25 @@
    * user may have left the drive out at connect, or taken it away since.
    */
   async function saveNote() {
-    const client = clientStore.client
-    if (!client) return
-    let drive = (await client.drive.list()).find((held) => held.kind === 'regular')
-    if (!drive) {
-      const granted = await client.requestDrives([
-        { kind: 'regular', description: 'To save your notes.' },
-      ])
-      drive = granted.find((held) => held.kind === 'regular')
+    try {
+      const client = clientStore.requireClient()
+      let drive = (await client.drive.list()).find((held) => held.kind === 'regular')
+      if (!drive) {
+        const granted = await client.requestDrives([
+          { kind: 'regular', description: 'To save your notes.' },
+        ])
+        drive = granted.find((held) => held.kind === 'regular')
+      }
+      if (!drive) {
+        noteResult = 'No drive granted, so the note was not saved.'
+        return
+      }
+      const note = new TextEncoder().encode(`A note saved at ${new Date().toISOString()}`)
+      const { reference } = await client.data.upload(note, { batchID: drive.batchID })
+      noteResult = `Saved to drive ${drive.batchID.slice(0, 8)}…: ${reference}`
+    } catch (error) {
+      noteResult = `The note was not saved: ${error instanceof Error ? error.message : String(error)}`
     }
-    if (!drive) {
-      noteResult = 'No drive granted, so the note was not saved.'
-      return
-    }
-    const note = new TextEncoder().encode(`A note saved at ${new Date().toISOString()}`)
-    const { reference } = await client.data.upload(note, { batchID: drive.batchID })
-    noteResult = `Saved to drive ${drive.batchID.slice(0, 8)}…: ${reference}`
   }
 </script>
 
