@@ -63,12 +63,13 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       logStore.log('Downloading ACT data...')
       logStore.log(`Encrypted Ref: ${ref}`)
       logStore.log(`History Ref: ${hist}`)
       logStore.log(`Publisher Key: ${pub}`)
 
-      const data = await clientStore.client!.grantee.download(ref, hist, pub)
+      const data = await client.grantee.download(ref, hist, pub)
       const text = new TextDecoder().decode(data)
 
       logStore.log(`ACT Download successful! (${data.length} bytes)`)

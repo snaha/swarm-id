@@ -44,13 +44,14 @@
     // A Uint8Array goes over in one message: the log says so.
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
+      const client = clientStore.requireClient()
       logStore.log(
         `Uploading data (${data.length} bytes, encryption: ${encrypt ? 'enabled' : 'disabled'})...`,
       )
       const encoder = new TextEncoder()
       const uint8Data = encoder.encode(data)
 
-      const uploadResult = await clientStore.client!.data.upload(uint8Data, {
+      const uploadResult = await client.data.upload(uint8Data, {
         ...clientStore.uploadTarget,
         encrypt,
         deferred: clientStore.deferred,

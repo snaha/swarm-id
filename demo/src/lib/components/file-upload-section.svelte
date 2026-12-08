@@ -61,13 +61,14 @@
     // A File is pulled across the iframe piece by piece; the log says how many.
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
+      const client = clientStore.requireClient()
       const encryptionStatus = enableEncryption ? 'encrypted' : 'no encryption'
       logStore.log(
         `Uploading file: ${selectedFile.name} (${selectedFile.size} bytes, ${encryptionStatus})...`,
       )
 
       const progressTracker = { total: 0 }
-      const uploadResult = await clientStore.client!.file.upload(selectedFile, selectedFile.name, {
+      const uploadResult = await client.file.upload(selectedFile, selectedFile.name, {
         ...clientStore.uploadTarget,
         encrypt: enableEncryption,
         encryptManifest: enableEncryption,

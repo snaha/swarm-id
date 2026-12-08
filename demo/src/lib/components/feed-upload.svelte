@@ -96,6 +96,7 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       const options = getUploadOptions()
 
       if (isManifestCompat) {
@@ -106,7 +107,7 @@
         logStore.log(
           `Step 1: Uploading content (${uint8Data.length} bytes, deferred: ${deferred})...`,
         )
-        const uploadResult = await clientStore.client!.data.upload(uint8Data, {
+        const uploadResult = await client.data.upload(uint8Data, {
           ...clientStore.uploadTarget,
           encrypt: false,
           deferred,
@@ -122,7 +123,7 @@
           manifestNode,
           async (data: Uint8Array, isRoot: boolean) => {
             logStore.log(`  Uploading ${isRoot ? 'root' : 'child'} node (${data.length} bytes)...`)
-            const uploadResult = await clientStore.client!.data.upload(data, {
+            const uploadResult = await client.data.upload(data, {
               ...clientStore.uploadTarget,
               encrypt: false,
               deferred,
@@ -137,7 +138,7 @@
 
         if (isEpoch) {
           let atRaw = feedAt || Math.floor(Date.now() / 1000).toString()
-          const writer = clientStore.client!.feed.makeEpochWriter({ topic })
+          const writer = client.feed.makeEpochWriter({ topic })
           const feedResult = await writer.uploadRawReference(manifestReference, {
             at: atRaw,
           })
@@ -161,7 +162,7 @@
           }
           logStore.log(`Epoch feed upload (v1 compat) successful: soc=${feedResult.socAddress}`)
         } else {
-          const writer = clientStore.client!.feed.makeSequentialWriter({ topic })
+          const writer = client.feed.makeSequentialWriter({ topic })
           const timestamp = Math.floor(Date.now() / 1000)
           const v1Payload = buildV1Payload(manifestReference, timestamp)
           const feedResult = await writer.uploadRawPayload(v1Payload, {
@@ -195,7 +196,7 @@
       } else {
         if (isEpoch) {
           let atRaw = feedAt || Math.floor(Date.now() / 1000).toString()
-          const writer = clientStore.client!.feed.makeEpochWriter({ topic })
+          const writer = client.feed.makeEpochWriter({ topic })
           const epochEncKey = resolveEpochEncryptionKey(uploadEncryptionKey)
           if (epochEncKey.length !== 64) {
             error = 'Upload encryption key must be 64 hex chars'
@@ -230,7 +231,7 @@
             `Epoch feed upload successful: soc=${uploadResult.socAddress} at=${atRaw} topic=${topic}`,
           )
         } else {
-          const writer = clientStore.client!.feed.makeSequentialWriter({ topic })
+          const writer = client.feed.makeSequentialWriter({ topic })
           if (uploadEncryptionKey && uploadEncryptionKey.length !== 64) {
             error = 'Upload encryption key must be 64 hex chars'
             logStore.log('Invalid upload encryption key', 'error')
@@ -292,11 +293,12 @@
     }
 
     try {
+      const client = clientStore.requireClient()
       const options = getUploadOptions()
 
       if (isEpoch) {
         let atRaw = feedAt || Math.floor(Date.now() / 1000).toString()
-        const writer = clientStore.client!.feed.makeEpochWriter({ topic })
+        const writer = client.feed.makeEpochWriter({ topic })
         const epochEncKey = resolveEpochEncryptionKey(uploadEncryptionKey)
         if (epochEncKey.length !== 64) {
           error = 'Upload encryption key must be 64 hex chars'
@@ -331,7 +333,7 @@
           `Epoch feed upload successful: soc=${uploadResult.socAddress} at=${atRaw} topic=${topic}`,
         )
       } else {
-        const writer = clientStore.client!.feed.makeSequentialWriter({ topic })
+        const writer = client.feed.makeSequentialWriter({ topic })
         if (uploadEncryptionKey && uploadEncryptionKey.length !== 64) {
           error = 'Upload encryption key must be 64 hex chars'
           logStore.log('Invalid upload encryption key', 'error')

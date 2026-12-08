@@ -53,8 +53,9 @@
     // Each file is pulled across the iframe in turn; the log says how many pieces.
     const stopWatching = watchBridgeTraffic(resolveProxyOrigin())
     try {
+      const client = clientStore.requireClient()
       logStore.log(`Uploading folder: ${files.length} files, ${formatBytes(totalBytes)}...`)
-      const uploadResult = await clientStore.client!.collection.upload(files, {
+      const uploadResult = await client.collection.upload(files, {
         ...clientStore.uploadTarget,
         encrypt,
         indexDocument: indexDocument || undefined,

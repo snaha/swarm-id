@@ -54,8 +54,9 @@
     const feedType = isEpoch ? 'Epoch' : 'Sequence'
 
     try {
+      const client = clientStore.requireClient()
       logStore.log(`Creating feed manifest (feedType: ${feedType}, encrypt: ${encryptManifest})...`)
-      const reference = await clientStore.client!.feed.createManifest(topic, {
+      const reference = await client.feed.createManifest(topic, {
         owner,
         feedType,
         uploadOptions: {
@@ -230,6 +231,7 @@
     error = undefined
 
     try {
+      const client = clientStore.requireClient()
       const currentTopic = lastManifestTopic || topic
       const owner = lastManifestOwner || feedOwner.trim()
       const feedType = lastManifestType || (isEpoch ? 'Epoch' : 'Sequence')
@@ -241,7 +243,7 @@
         const at = parseInt(atRaw)
         logStore.log(`Using timestamp: ${at} (root epoch)`)
 
-        const reader = clientStore.client!.feed.makeEpochReader({
+        const reader = client.feed.makeEpochReader({
           topic: currentTopic,
           owner,
         })
@@ -275,7 +277,7 @@
           }
         }
       } else {
-        const reader = clientStore.client!.feed.makeSequentialReader({
+        const reader = client.feed.makeSequentialReader({
           topic: currentTopic,
           owner,
         })
