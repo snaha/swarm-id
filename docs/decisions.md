@@ -7,6 +7,24 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 A reconnect only adds drives
+
+**Context.** With nothing on the connect screen required (#1009), "Go to app" is always
+enabled. The screen started empty on a reconnect too, so one click wrote `drives: []` (an
+unticked `'all'` box) or the default-filled rows over whatever the app held, on a fresh clock
+that also won the cross-device merge. On the reusable-secret path there is no unlock, so an app
+that calls `connect()` again could strip its own grant with the user's single click.
+
+**Decision.** A reconnect starts the screen from what the app holds, and its grant only adds,
+as a permissions request does (`connectDriveGrant`): an unticked box or a row on None leaves a
+held drive in place, and an unchanged grant writes nothing. A first connect, or one after the
+app was removed, still grants exactly what the screen shows. Taking a drive away stays on the
+app's page.
+
+**Why.** Revoking there takes a typed confirmation; the connect screen is one an app can reopen
+at will, so it must not be the cheaper way to narrow a grant. Writing nothing when nothing
+changed keeps a stale screen from overwriting a change made on another device.
+
 ## 2026-12-07 `scripts/` is not in the dependency audit
 
 **Context.** `scripts/` has its own lockfile outside the workspace, so neither the root
@@ -180,6 +198,26 @@ identity UI's callers. The demo keeps its own components.
 the designs; a hand-written stand-in drifts, and some, like the select, cannot do what the design
 shows at all. bits-ui brings the keyboard, focus and screen-reader behaviour a popover-based control
 needs, which a hand-written one would have to get right on its own.
+
+## 2026-12-01 Nothing on the connect screen is required
+
+**Context.** An app could mark a requested drive row as required (`optional` absent), and a
+required row kept "Go to app" disabled until it held a drive; a first connect with several drives
+also asked which one to use, and an account with none was pitched a drive. The design review on
+2026-11-30 settled on one kind of setup item, the ones the app suggests
+([#1009](https://github.com/snaha/swarm-id/issues/1009),
+[#1031](https://github.com/snaha/swarm-id/issues/1031)).
+
+**Decision.** What an app passes in `ClientOptions.permissions` is what it suggests, and none of it
+blocks: every drive row can be left on "None", and "Go to app" is always enabled. The `optional`
+flag is gone. An app that asks for no drive sees nothing about drives at connect and gets the
+account default; the drive pitch and the default-drive picker are removed. The docs tell app
+developers to ask at connect only for what the app cannot start without, and to ask for the rest
+with `requestPermissions()` when a feature needs it.
+
+**Why.** The user is in control either way: they can change or remove a drive on the app's page
+at any time, so an app has to check `getDrives()` and ask again regardless, and a required row only
+added friction to the step that decides whether they use the app at all.
 
 ## 2026-11-25 Erasure coding is set per write, and core-sdk's splitter builds every tree
 

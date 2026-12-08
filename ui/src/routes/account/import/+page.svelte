@@ -67,6 +67,8 @@
         // settled (#862).
         const request = connectStore.request
         if (request) {
+          // Not an unlock: no "verification successful", whatever an earlier one left.
+          connectStore.setVerified(false)
           connectStore.setPending({
             account: existing,
             appSecret: await deriveAppSecret(wallet.entropy, request.appOrigin),

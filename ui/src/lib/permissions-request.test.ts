@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   askedPatch,
+  connectDriveGrant,
   customised,
   drivesTakenAway,
   editRows,
@@ -288,5 +289,59 @@ describe('the sharing switches', () => {
       'dataSharing',
       'writeAccess',
     ])
+  })
+})
+
+describe("the connect screen's drive grant (#1092)", () => {
+  const APP = { appUrl: 'https://app.example', appName: 'App', lastConnectedAt: 1 }
+  const row = (chosen: string, kind: 'regular' | 'scratch' = 'regular') => ({
+    kind,
+    description: '',
+    optional: true,
+    chosen,
+  })
+
+  it('grants what the screen shows on a first connect, nothing for an unticked box', () => {
+    expect(connectDriveGrant(undefined, 'all', false, [], A)).toEqual({ drives: [] })
+    expect(connectDriveGrant(undefined, 'all', true, [], A)).toEqual({ drives: 'all' })
+    expect(
+      hex(connectDriveGrant(undefined, [{ kind: 'regular' }], false, [row(A)], A)?.drives),
+    ).toEqual([A])
+    expect(connectDriveGrant(undefined, [{ kind: 'regular' }], false, [row('')], A)).toEqual({
+      drives: [],
+    })
+    expect(connectDriveGrant(undefined, undefined, false, [], A)).toBeUndefined()
+  })
+
+  it('starts afresh for a removed app', () => {
+    const removed = { ...APP, drives: 'all' as const, revokedAt: 5 }
+    expect(connectDriveGrant(removed, 'all', false, [], A)).toEqual({ drives: [] })
+  })
+
+  it('never takes a drive away on a reconnect, and writes nothing when nothing changes', () => {
+    const holdsAll = { ...APP, drives: 'all' as const }
+    const holdsA = { ...APP, drives: [new BatchId(A)] }
+    // The untouched box keeps "all", and a held list, rather than granting nothing.
+    expect(connectDriveGrant(holdsAll, 'all', true, [], A)).toBeUndefined()
+    expect(connectDriveGrant(holdsA, 'all', false, [], A)).toBeUndefined()
+    // Rows set to None leave the held drive; one picked is added.
+    expect(connectDriveGrant(holdsA, [{ kind: 'regular' }], false, [row('')], A)).toBeUndefined()
+    expect(connectDriveGrant(holdsA, [{ kind: 'regular' }], false, [row(A)], A)).toBeUndefined()
+    expect(
+      hex(
+        connectDriveGrant(
+          holdsA,
+          [{ kind: 'regular' }, { kind: 'scratch' }],
+          false,
+          [row(A), row(S, 'scratch')],
+          A,
+        )?.drives,
+      ),
+    ).toEqual([A, S])
+    // Ticking the box widens a held list to "all".
+    expect(connectDriveGrant(holdsA, 'all', true, [], A)).toEqual({ drives: 'all' })
+    // A grant on the account default keeps following it when the row shows that default.
+    expect(connectDriveGrant(APP, [{ kind: 'regular' }], false, [row(A)], A)).toBeUndefined()
+    expect(connectDriveGrant(APP, 'all', false, [], A)).toBeUndefined()
   })
 })
