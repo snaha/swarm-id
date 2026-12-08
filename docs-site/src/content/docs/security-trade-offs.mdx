@@ -20,9 +20,10 @@ page describes the limits.
 - **A web page holds the keys.** The identity site unlocks the phrase and keeps the working
   keys in the browser. That is what makes Swarm ID work everywhere with no install, and it
   is also the ceiling on its security.
-- **Apps never get the account.** An app gets a secret made for it alone and the right to
-  spend the drives it was granted. It cannot reach the phrase, the master key, or another
-  app's secret.
+- **An app on another origin never gets the account.** It gets a secret made for it alone
+  and the right to spend the drives it was granted. It cannot reach the phrase, the master
+  key, or another app's secret. An app served from the identity site's own origin can read
+  everything the identity site stores.
 - **Every later step chose usability and recorded the cost.** Recovery, multi-device sync
   and uploads on Safari each put more key material in the browser. The steps are listed
   [below](#how-we-got-here).
@@ -56,9 +57,16 @@ trusted domain, `swarm-id.snaha.net` or a self-hosted copy.
   `deriveAppSecret`, and feed and GSOC keys. Those are plain bytes in your page, so any
   script you load can read them. Treat them like a session token, and keep third-party
   scripts off pages that use them.
-- **The worst case for your users is bounded by your app.** A compromised app page loses
-  that app's data and can spend the drives the user granted it. It cannot reach other apps
-  or the account.
+- **The worst case for your users is bounded by your app, if it has an origin of its own.**
+  A compromised app page loses that app's data and can spend the drives the user granted
+  it. It cannot reach other apps or the account.
+- **Keep the app and the identity site on separate origins.** The browser shares
+  `localStorage` across one origin, whatever the path. An app at `example.com/app` beside an
+  identity site at `example.com/id` can read the identity site's storage directly: the
+  encrypted vault, `derivationKey` and every connected app's secret. The bound above is then
+  gone. This is the case for the demo on GitHub Pages (`swarm.snaha.net/demo` beside
+  `swarm.snaha.net/id`), and for a self-hosted identity site served from the app's own
+  origin. Give a self-hosted identity site its own subdomain.
 - **`iframeOrigin` is a decision about trust.** The identity site you name is the one your
   users type their recovery phrase into. Name one you would trust with it, or
   [host your own](../self-hosting/) and accept that its security is then yours.
@@ -199,9 +207,14 @@ encrypted copy.
 
 - **Gained:** uploads, account sync and later the [account bus](../account-bus/), with no
   prompt.
-- **Cost:** four keys derive from it: the sharing key, the postage signer, the backup signer
-  and the bus key. Script running on the identity site, the proxy iframe included, can reach
-  all four. Per-app secrets and the master key stay out of reach.
+- **Cost:** five keys derive from it: the sharing key, the postage signer, the bus key, the
+  sync encryption key, and through that one the backup signer. The sync encryption key
+  decrypts every account snapshot on Swarm, with its apps, drives and devices, and the
+  backup signer owns the feeds they are written to. Script running on the identity site's
+  origin, the proxy iframe included, can reach all five.
+- **Also reachable:** each connected app's secret. It is stored in plain text on the app's
+  record in the identity site's `localStorage` while the account is signed in, so the same
+  script can read every one. Only the master key stays out of reach.
 
 Every drive bought through the identity site is owned by the one postage signer, so that any
 device can use any drive from the phrase alone. The cost is that code holding the signer for
@@ -249,8 +262,13 @@ The open security work answers the costs above, one by one:
 | Recovery phrase entry that resists look-alike sites                | Phishing the phrase                          | [#1087](https://github.com/snaha/swarm-id/issues/1087) |
 | Succession for a lost or stolen phrase                             | A phrase that cannot be revoked              | [#1079](https://github.com/snaha/swarm-id/issues/1079) |
 | An identity site the user chooses                                  | Typing the phrase into a site the app picked | [#849](https://github.com/snaha/swarm-id/issues/849)   |
+| Move the wallet libraries to an origin of their own                | Third-party code near the vault              | [#1139](https://github.com/snaha/swarm-id/issues/1139) |
 
-All five tighten the browser model. None of them changes where the keys live.
+All six tighten the browser model. None of them changes where the keys live, and none
+removes the plain-text app secrets from the identity site's storage:
+[#1139](https://github.com/snaha/swarm-id/issues/1139) removes the likeliest source of
+unwanted script on that origin, and [#917](https://github.com/snaha/swarm-id/issues/917)
+keeps `derivationKey` out of the embedded frame.
 
 ## Where else the keys could live
 
@@ -343,14 +361,21 @@ While the root is held by a web page, no hardening changes these:
   long as an upload runs.
 - **The identity site is a single point.** If it is down or blocked, no app that names it
   can connect.
-- **On Safari the proxy iframe shares a process with the app page.** Chrome and Firefox on
-  desktop put a cross-site frame in a process of its own; WebKit does not, so on Safari the
-  separation between the two is enforced by the browser engine alone.
+- **The proxy iframe usually shares a process with the app page.** Chrome and Firefox on
+  desktop put a frame in a process of its own only when it is cross-site, and WebKit does
+  not at all. Every deployment today is same-site: localhost, the `snaha.net` subdomains,
+  and the single origin on GitHub Pages. There, and on Safari everywhere, the separation
+  between the two is enforced by the browser engine alone.
 
 ## Privacy
 
-- **Apps cannot be linked to each other or to the account by their keys.** An app's secret
-  is computed from the master key and the app's origin, so it says nothing about any other.
+- **Apps can tell that two of their users are the same account.** Every connected app is
+  given the account's id, its public key and the postage signer's address, and the sharing
+  public key when data sharing is on. Two apps can join their records on any of these.
+  [#922](https://github.com/snaha/swarm-id/pull/922) puts the signer's address behind a
+  privacy switch; the account id and public key still go to every app after it.
+- **Only an app's secret is unlinkable.** It is computed from the master key and the app's
+  origin, so it says nothing about any other app or about the account.
 - **A drive is a link.** Every chunk carries the id of the postage batch that paid for it,
   and an app sees the ids of its drives. Two apps on one drive, or two accounts sharing a
   batch, can be correlated by anyone reading the chunks. This is the limit accepted in the
