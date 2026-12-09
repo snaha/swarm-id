@@ -112,13 +112,7 @@ export {
 
 export type { AccountStateSnapshot } from "./utils/account-state-snapshot"
 
-export {
-  GRANT_CLOCKS,
-  SETTINGS_CLOCKS,
-  effectivePermissions,
-  sharingDefault,
-  stampClocks,
-} from "./permissions"
+export { GRANT_CLOCKS, effectivePermissions, stampClocks } from "./permissions"
 
 export {
   BUCKET_DEPTH,
@@ -153,6 +147,7 @@ export {
 
 export {
   isScratchDrive,
+  resolveStampForApp,
   stampsReachableByApp,
 } from "./utils/postage-stamp-association"
 

@@ -2,57 +2,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest"
+
 import {
   GRANT_CLOCKS,
-  SETTINGS_CLOCKS,
   effectivePermissions,
   overlayNewer,
-  sharingDefault,
   stampClocks,
 } from "./permissions"
 
 describe("effectivePermissions", () => {
-  it("is on by default", () => {
-    expect(effectivePermissions(undefined, undefined)).toEqual({
-      dataSharing: true,
-      writeAccess: true,
-    })
-    expect(sharingDefault(undefined, "writeAccess")).toBe(true)
-  })
-
-  it("follows the account defaults when the app has no say", () => {
-    expect(effectivePermissions({}, { dataSharing: false })).toEqual({
+  it("is off unless turned on for the app (#998)", () => {
+    expect(effectivePermissions(undefined)).toEqual({
       dataSharing: false,
       writeAccess: false,
     })
-    expect(effectivePermissions({}, { writeAccess: false })).toEqual({
+    expect(effectivePermissions({ writeAccess: true })).toEqual({
+      dataSharing: false,
+      writeAccess: false,
+    })
+    expect(effectivePermissions({ dataSharing: true })).toEqual({
       dataSharing: true,
       writeAccess: false,
     })
-  })
-
-  it("lets a pinned app value override the account default either way", () => {
     expect(
-      effectivePermissions({ dataSharing: true }, { dataSharing: false }),
+      effectivePermissions({ dataSharing: true, writeAccess: true }),
     ).toEqual({ dataSharing: true, writeAccess: true })
-    expect(
-      effectivePermissions(
-        { writeAccess: false },
-        { dataSharing: true, writeAccess: true },
-      ),
-    ).toEqual({ dataSharing: true, writeAccess: false })
-  })
-
-  it("never grants write access without data sharing", () => {
-    expect(
-      effectivePermissions({ dataSharing: false, writeAccess: true }, {}),
-    ).toEqual({ dataSharing: false, writeAccess: false })
   })
 })
 
-// Each switch rides its own last-writer-wins clock, on the account and on the
-// app entry alike: an unrelated edit made on a stale copy must not take an
-// "off" with it.
+// Each field of an app's grant rides its own last-writer-wins clock: an
+// unrelated edit made on a stale copy must not take an "off" with it.
 describe("per-field clocks", () => {
   it("stamp the clock of each field a patch names, present or cleared", () => {
     expect(
@@ -63,27 +42,27 @@ describe("per-field clocks", () => {
       drives: undefined,
       drivesAt: 7,
     })
-    expect(stampClocks({ appSessionDuration: 5 }, SETTINGS_CLOCKS, 7)).toEqual({
-      appSessionDuration: 5,
+    expect(stampClocks({ appName: "x" }, GRANT_CLOCKS, 7)).toEqual({
+      appName: "x",
     })
   })
 
   it("overlay each field whose clock is newer on the loser, and nothing else", () => {
     const winner = {
-      appSessionDuration: 5,
+      appName: "a",
       dataSharing: true,
       writeAccess: true,
       writeAccessAt: 3,
     }
     const loser = {
-      appSessionDuration: 1,
+      appName: "b",
       dataSharing: false,
       dataSharingAt: 2,
       writeAccess: false,
       writeAccessAt: 1,
     }
-    expect(overlayNewer(winner, loser, SETTINGS_CLOCKS)).toEqual({
-      appSessionDuration: 5,
+    expect(overlayNewer(winner, loser, GRANT_CLOCKS)).toEqual({
+      appName: "a",
       dataSharing: false,
       dataSharingAt: 2,
       writeAccess: true,

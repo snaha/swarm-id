@@ -123,19 +123,12 @@ export const DeviceSchemaV1 = z.object({
 // ============================================================================
 
 /**
- * Per-account settings, on the account's `settingsAt` clock. The two sharing
- * switches (#885) are the account-wide defaults every app follows unless it
- * is pinned otherwise (`ConnectedAppSchemaV1`); absent means on. Each rides
- * its own clock on top (`SETTINGS_CLOCKS`, `permissions.ts`): `settingsAt`
- * ranks the object whole, so a session-length change made on a stale copy
- * would otherwise carry that copy's switches with it and undo an "off".
+ * Per-account settings, on the account's `settingsAt` clock: how long app
+ * connections last unless an app has its own. The sharing switches have no
+ * account-wide default: each app's are off until turned on for it (#998).
  */
 export const AccountSettingsSchemaV1 = z.object({
   appSessionDuration: z.number().optional(),
-  dataSharing: z.boolean().optional(),
-  dataSharingAt: z.number().optional(),
-  writeAccess: z.boolean().optional(),
-  writeAccessAt: z.number().optional(),
 })
 
 // ============================================================================
@@ -160,10 +153,9 @@ export const ConnectedAppSchemaV1 = z.object({
   // `"all"` → every drive the account has, including ones added later. A
   // list → exactly those drives; an empty one opts the app out of drives.
   drives: z.union([z.literal("all"), z.array(StoredBatchId)]).optional(),
-  // The app's own say on the account-wide sharing key (#885): reading with it
-  // (`dataSharing`) and publishing or managing with it (`writeAccess`). Absent
-  // → the account's `settings` decide; present → pinned, whatever the account
-  // default becomes. `effectivePermissions` (`permissions.ts`) folds the two.
+  // What the app may do with the account-wide sharing key (#885): read with it
+  // (`dataSharing`) and publish or manage with it (`writeAccess`). Absent →
+  // off (#998). `effectivePermissions` (`permissions.ts`) folds the two.
   dataSharing: z.boolean().optional(),
   dataSharingAt: z.number().optional(),
   writeAccess: z.boolean().optional(),

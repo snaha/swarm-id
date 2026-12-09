@@ -68,8 +68,8 @@ test('the permissions page renders at top level', async ({ page }) => {
   await expect(page.getByText('This account is not on this device.')).toBeVisible()
 })
 
-// #885: the sharing switches. Account-wide on the Apps tab, pinned per app on
-// the Permissions page, asked for by the app with `requestPermissions()`.
+// #885: the sharing switches. Off until turned on for the app (#998), on the
+// Permissions page or its page in Swarm ID, asked for with `requestPermissions()`.
 // Chain-free: no drive is involved, and a local account connects without one.
 const DEMO_URL = 'http://localhost:3500'
 const APP_NAME = 'Swarm ID Demo'
@@ -87,16 +87,12 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await expect(page).toHaveURL(/\/$/)
 
-  // Account-wide: data sharing off hides write access, as on the app's page.
+  // The Apps tab has the session length alone: no account-wide switches.
   await page.getByRole('tab', { name: 'Apps' }).click()
-  const dataSharing = page.getByRole('switch', { name: 'Cross-app data: Read' })
-  await expect(dataSharing).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toBeVisible()
-  await dataSharing.click()
-  await expect(dataSharing).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: /Keep apps connected for/ })).toHaveCount(1)
+  await expect(page.getByRole('switch')).toHaveCount(0)
 
-  // The app connects into that default: no sharing key, and a request offered.
+  // The app connects with every switch off: no sharing key, and a request offered.
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
   await popup.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
@@ -138,72 +134,52 @@ test('the sharing switches gate the key, are asked for, and are pinned per app',
   await expect.poll(() => permissions.isClosed()).toBe(true)
 
   // The live session sees it: the key is back. Write access was not asked,
-  // so it is not granted along, whatever the account default says.
+  // so it is not granted along.
   await expect(page.getByText('Read: on', { exact: true })).toBeVisible({ timeout: 15000 })
   await expect(page.getByText('Write: off', { exact: true })).toBeVisible()
   await page.goto(`${DEMO_URL}/account`)
   await expect(page.getByText('Sharing Key', { exact: true })).toBeVisible()
 
-  // Pinned apart from the account default: badged on the Apps tab, and the
-  // app's own page (Frame 154) offers the default back, applying at once.
-  // Taking it leaves the app following the account again.
+  // A switch turned on is badged on the Apps tab, and the app's own page
+  // (#998) resets every switch at once, leaving the app with both off.
   await page.goto('/')
   await page.getByRole('tab', { name: 'Apps' }).click()
   await expect(page.getByText('Custom permissions')).toBeVisible()
   await page.getByRole('button', { name: APP_NAME }).click()
   await expect(page).toHaveURL(/#apps\/http%3A%2F%2Flocalhost%3A3500$/)
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
-  await expect(page.getByText('Account default: off')).toBeVisible()
+  const read = page.getByRole('switch', { name: 'Cross-app data: Read' })
+  const write = page.getByRole('switch', { name: 'Cross-app data: Write' })
+  const reset = page.getByRole('button', { name: 'Reset permissions' })
+  await expect(read).toHaveAttribute('aria-checked', 'true')
   // Write access was pinned off along with it: the app holds what the popup
-  // showed, not the account default underneath.
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  )
-  await expect(page.getByText('Account default: on')).toBeVisible()
-  // Back to the defaults, write access first: it follows the account's "on".
-  await page.getByRole('button', { name: 'Use account default' }).last().click()
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  )
-  await page.getByRole('button', { name: 'Use account default' }).click()
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  )
+  // showed.
+  await expect(write).toHaveAttribute('aria-checked', 'false')
+  await reset.click()
+  await expect(read).toHaveAttribute('aria-checked', 'false')
+  await expect(write).toHaveCount(0)
+  await expect(reset).toBeDisabled()
   // Turning data sharing on here grants it alone, as the popup does: write
-  // access was hidden, so it is pinned off, not left to that default.
-  await page.getByRole('switch', { name: 'Cross-app data: Read' }).click()
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Write' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  )
-  await page.getByRole('button', { name: 'Use account default' }).first().click()
-  await expect(page.getByRole('switch', { name: 'Cross-app data: Read' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  )
-  await expect(page.getByText('Account default: off')).toHaveCount(0)
-  await expect(page.getByText('Account default: on')).toHaveCount(0)
+  // access was hidden, so it is pinned off, not left to the account's "on".
+  await read.click()
+  await expect(write).toHaveAttribute('aria-checked', 'false')
+  await expect(reset).toBeEnabled()
+  await reset.click()
+  await expect(read).toHaveAttribute('aria-checked', 'false')
   await page.getByRole('button', { name: 'Back to apps' }).click()
   await expect(page.getByText('Custom permissions')).toHaveCount(0)
   await expect(page).toHaveURL(/#apps$/)
 
-  // The app's own session length counts as custom too, until reset.
+  // The app's own session length counts as custom too, until reset. Its
+  // first option follows the account default.
   await page.getByRole('button', { name: APP_NAME }).click()
   const duration = page.getByRole('combobox', { name: 'Keep app connected for' })
-  await expect(duration).toHaveAttribute('data-value', '30')
+  await expect(duration).toHaveAttribute('data-value', 'default')
+  await expect(duration).toHaveText('30 days (default)')
   await chooseOption(duration, '7')
-  await expect(page.getByText('Account default: 30 days')).toBeVisible()
   await page.getByRole('button', { name: 'Back to apps' }).click()
   await expect(page.getByText('Custom permissions')).toBeVisible()
   await page.getByRole('button', { name: APP_NAME }).click()
-  await page.getByRole('button', { name: 'Use account default' }).click()
-  await expect(duration).toHaveAttribute('data-value', '30')
+  await chooseOption(duration, 'default')
   await page.getByRole('button', { name: 'Back to apps' }).click()
   await expect(page.getByText('Custom permissions')).toHaveCount(0)
 
@@ -234,8 +210,6 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await completeCreateFlow(page)
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await page.getByRole('tab', { name: 'Apps' }).click()
-  await page.getByRole('switch', { name: 'Cross-app data: Read' }).click()
 
   await page.goto(DEMO_URL)
   const popup = await openConnectPopup(page)
@@ -243,7 +217,7 @@ test('a switch requested at connect is asked on the connect screen', async ({ pa
   await popup.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
   await popup.getByRole('button', { name: 'Confirm' }).click()
   await expect(popup.getByText(`Almost there! ${APP_NAME} needs the following`)).toBeVisible()
-  // Data sharing is off for the account, so both are asked; write access is
+  // Both switches start off for a new app, so both are asked; write access is
   // there from the start but only enabled once data sharing is on.
   const asked = popup.getByRole('switch', { name: 'Cross-app data: Read' })
   const write = popup.getByRole('switch', { name: 'Cross-app data: Write' })

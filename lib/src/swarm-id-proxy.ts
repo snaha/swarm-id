@@ -2746,8 +2746,8 @@ export class SwarmIdProxy {
 
   /**
    * Whether a write to `batchId` goes to the subsidised gateway, which stamps
-   * the chunks itself: a write that names no drive, while the session has no
-   * usable stamp of its own and a gateway to fall back on.
+   * the chunks itself: a write that names no drive, while the session writes
+   * through the gateway (`isSubsidisedModeActive`).
    */
   private writesSubsidised(batchId: string | undefined): boolean {
     return batchId === undefined && this.isSubsidisedModeActive()
@@ -4305,7 +4305,7 @@ export class SwarmIdProxy {
           const { account } = connection
           const { sharingPublicKey, postageSignerAddress } =
             this.identityKeysFor(account.derivationKey)
-          permissions = effectivePermissions(connection.app, account.settings)
+          permissions = effectivePermissions(connection.app)
           identity = {
             id: account.id.toHex(),
             name: account.name,
@@ -6576,7 +6576,7 @@ export class SwarmIdProxy {
   /** What this session may do with the sharing key right now (#885). */
   private sessionPermissions() {
     const connection = this.findConnectionForParent()
-    return effectivePermissions(connection?.app, connection?.account.settings)
+    return effectivePermissions(connection?.app)
   }
 
   /** The rejection for a sharing-key use the user has not allowed (#885). */

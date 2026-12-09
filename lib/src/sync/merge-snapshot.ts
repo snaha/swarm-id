@@ -39,7 +39,7 @@ import type {
   PostageStamp,
   AccountMetadata,
 } from "../schemas"
-import { GRANT_CLOCKS, SETTINGS_CLOCKS, overlayNewer } from "../permissions"
+import { GRANT_CLOCKS, overlayNewer } from "../permissions"
 
 export function mergeSnapshotWithRemote(
   local: AccountStateSnapshot,
@@ -143,23 +143,13 @@ export function mergeConnectedApps(
   return Array.from(merged.values())
 }
 
-/**
- * The account settings, last writer wins on `at` for the object and, on top,
- * per switch on its own clock (`SETTINGS_CLOCKS`): a session-length change
- * made on a stale copy must not take a data sharing "off" with it (#885). A
- * tie favours `local`.
- */
+/** The account settings, last writer wins on `at`. A tie favours `local`. */
 export function mergeAccountSettings(
   local: { value?: AccountSettings; at: number },
   remote: { value?: AccountSettings; at: number },
 ): { value: AccountSettings | undefined; at: number } {
-  const [winner, loser] =
-    remote.at > local.at ? [remote, local] : [local, remote]
-  if (!winner.value && !loser.value) return { value: undefined, at: winner.at }
-  return {
-    value: overlayNewer(winner.value ?? {}, loser.value ?? {}, SETTINGS_CLOCKS),
-    at: winner.at,
-  }
+  const winner = remote.at > local.at ? remote : local
+  return { value: winner.value, at: winner.at }
 }
 
 export function mergePostageStamps(

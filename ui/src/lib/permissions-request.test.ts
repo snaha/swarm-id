@@ -5,6 +5,7 @@ import { PermissionsSchema, type PostageStamp } from '@snaha/swarm-id/internal'
 import { describe, expect, it } from 'vitest'
 
 import {
+  appStorageInUse,
   askedPatch,
   connectDriveGrant,
   customised,
@@ -16,8 +17,8 @@ import {
   grantToConfirm,
   grantableOnRequest,
   parsePermissionsHash,
-  pinned,
   requestRows,
+  rowsAfterChange,
   switchDescription,
   switchesToAsk,
   unknownDriveLabel,
@@ -207,6 +208,41 @@ describe('an edit', () => {
     )
     expect(grantToConfirm('all', undefined, proposed)).toBe('stale')
   })
+
+  it('"Change drive" swaps the row\'s drive in place, and has nothing to change once the row is gone', () => {
+    const rows = editRows(
+      [new BatchId(A), new BatchId(S)],
+      [drive(A), drive(B), drive(S, 'scratch')],
+      A,
+    )
+    const changed = rowsAfterChange(rows, A, B)
+
+    expect(changed?.map((row) => row.chosen)).toEqual([B, S])
+    expect(hex(grantAfterRowEdit([new BatchId(A), new BatchId(S)], changed!, A, A))).toEqual([B, S])
+    // The grant shrank, or became "all", under the open dialog
+    expect(
+      rowsAfterChange(editRows([new BatchId(S)], [drive(S, 'scratch')], A), A, B),
+    ).toBeUndefined()
+    expect(rowsAfterChange(editRows('all', [drive(A)], A), A, B)).toBeUndefined()
+  })
+})
+
+// #999: the switch shows where the proxy sends the app's writes.
+describe("the app's own storage", () => {
+  it("is in use by the user's choice, and with none made, when the app has no drive to write to", () => {
+    const expired = { ...drive(A), batchTTL: 1, updatedAt: 1 }
+
+    expect(appStorageInUse(true, true, drive(A))).toBe(true)
+    expect(appStorageInUse(true, false, undefined)).toBe(false)
+    expect(appStorageInUse(true, undefined, drive(A))).toBe(false)
+    expect(appStorageInUse(true, undefined, undefined)).toBe(true)
+    expect(appStorageInUse(true, undefined, expired)).toBe(true)
+  })
+
+  it('is never in use where it is not offered', () => {
+    expect(appStorageInUse(false, true, undefined)).toBe(false)
+    expect(appStorageInUse(false, undefined, undefined)).toBe(false)
+  })
 })
 
 // #885: the two sharing switches beside the drives.
@@ -269,26 +305,13 @@ describe('the sharing switches', () => {
     })
   })
 
-  // A pin equal to the account default is a pin: the app no longer follows
-  // the account, so it is shown as custom and offered the default back.
-  it('count any pin, or an own session length, as custom', () => {
-    expect(customised({}, undefined)).toBe(false)
-    expect(customised({ dataSharing: false }, undefined)).toBe(true)
-    expect(customised({ dataSharing: true }, undefined)).toBe(true)
-    expect(customised({ sessionDuration: 7 }, { appSessionDuration: 7 })).toBe(true)
-  })
-
-  // Asked for both at connect, write access declined, data sharing turned off
-  // again on the app's page: the write pin can neither act nor be seen, so the
-  // app is not custom — until data sharing is back on.
-  it('do not count a write access pin while data sharing is off', () => {
-    expect(pinned({ dataSharing: false, writeAccess: false }, undefined)).toEqual(['dataSharing'])
-    expect(pinned({ writeAccess: false }, { dataSharing: false })).toEqual([])
-    expect(customised({ writeAccess: false }, { dataSharing: false })).toBe(false)
-    expect(pinned({ dataSharing: true, writeAccess: false }, { dataSharing: false })).toEqual([
-      'dataSharing',
-      'writeAccess',
-    ])
+  // Off is the default (#998): only a switch on, or an own session length,
+  // is custom. Write access never counts without data sharing.
+  it('count a switch on, or an own session length, as custom', () => {
+    expect(customised({})).toBe(false)
+    expect(customised({ dataSharing: false, writeAccess: true })).toBe(false)
+    expect(customised({ dataSharing: true })).toBe(true)
+    expect(customised({ sessionDuration: 7 })).toBe(true)
   })
 })
 

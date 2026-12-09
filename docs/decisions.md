@@ -203,6 +203,23 @@ pnpm.
 commit of ours. `24.x` is what `.nvmrc` and CI use, and `engineStrict` holds every
 install to it. Moving to a later Node means replacing Corepack in the deploy commands.
 
+## 2026-12-01 The sharing switches are off until turned on for an app
+
+**Context.** Cross-app data Read and Write (#885) had account-wide defaults, on unless the user
+turned them off on the Apps tab, with each app able to pin its own value apart from them. The
+designs have no account-wide switches: the Apps tab holds only how long apps stay connected
+(SwarmID-MVP, APPS, Frame 31), and an app's switches start off
+([#998](https://github.com/snaha/swarm-id/issues/998)).
+
+**Decision.** The account settings keep the session length alone. An app's switches are off
+until turned on for it, on the connect screen, in the permissions popup or on its page; "Reset
+permissions" turns them off again. "Custom permissions" means a switch on or a session length of
+the app's own.
+
+**Why.** Read hands the app the sharing key, which is the same in every app and so identifies the
+user across them. That is consent to give per app, not a default to opt out of. One rule, off
+until asked, is also simpler to explain than defaults with pins on top.
+
 ## 2026-12-01 The user's choice on an app's own storage outranks their stamp
 
 **Context.** An app that passes a `subsidisedGatewayUrl` offers storage of its own. The proxy

@@ -27,12 +27,12 @@
   import DriveKindIcon from '$lib/components/drive-kind-icon.svelte'
   import DriveRemoveDialog from '$lib/components/drive-remove-dialog.svelte'
   import DriveResizeDialog from '$lib/components/drive-resize-dialog.svelte'
+  import DriveStatus from '$lib/components/drive-status.svelte'
   import KeyCard from '$lib/components/key-card.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import { DropdownMenu, DropdownMenuItem } from '$lib/components/ui/dropdown-menu'
   import { Input } from '$lib/components/ui/input'
-  import UtilizationBar from '$lib/components/utilization-bar.svelte'
   import { prefix0x, strip0x } from '$lib/crypto/hex'
   import { DRIVE_KIND_DESCRIPTION, DRIVE_KIND_LABEL } from '$lib/drive-request'
   import { describeDrive } from '$lib/drives'
@@ -184,26 +184,7 @@
             </span>
 
             <div class="flex flex-1 items-center justify-end gap-3">
-              {#if d.status === 'expired'}
-                <Badge>Drive expired</Badge>
-              {:else if d.status === 'expires-soon'}
-                <Badge variant="destructive">Expires soon</Badge>
-              {:else if d.timeLeftLabel}
-                <span class="text-muted-foreground text-sm whitespace-nowrap">
-                  {d.timeLeftLabel}
-                </span>
-              {/if}
-
-              {#if d.status !== 'expired'}
-                {#if d.storageFull}
-                  <Badge variant="destructive">Storage full</Badge>
-                {:else}
-                  <span class="text-sm whitespace-nowrap">{d.sizeLabel}</span>
-                  {#if !d.scratch}
-                    <UtilizationBar percent={d.usedPercent} />
-                  {/if}
-                {/if}
-              {/if}
+              <DriveStatus {drive} />
 
               <Button
                 variant="ghost"
