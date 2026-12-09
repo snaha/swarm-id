@@ -1,0 +1,580 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-t547764l"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Security Trade-offs | Swarm ID</title><link rel="canonical" href="https://swarm.snaha.net/docs/pr-1165/security-trade-offs/"/><link rel="sitemap" href="/docs/pr-1165/sitemap-index.xml"/><link rel="shortcut icon" href="/docs/pr-1165/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.8"/><meta name="generator" content="Starlight v0.41.11"/><meta property="og:title" content="Security Trade-offs"/><meta property="og:type" content="article"/><meta property="og:url" content="https://swarm.snaha.net/docs/pr-1165/security-trade-offs/"/><meta property="og:locale" content="en"/><meta property="og:description" content="What Swarm ID gives up in key security to run in a plain browser, how it got there, and where else the keys could live"/><meta property="og:site_name" content="Swarm ID"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="What Swarm ID gives up in key security to run in a plain browser, how it got there, and where else the keys could live"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/docs/pr-1165/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/docs/pr-1165/_astro/common.D-4GMiKX.css"><style>@layer starlight.components{.card-grid:where(.astro-a4xnx4my){grid-template-columns:100%;gap:1rem;display:grid}.card-grid:where(.astro-a4xnx4my)>*{margin-top:0!important}@media (width>=50rem){.card-grid:where(.astro-a4xnx4my){grid-template-columns:1fr 1fr;gap:1.5rem}.stagger:where(.astro-a4xnx4my){--stagger-height:5rem;padding-bottom:var(--stagger-height)}.stagger:where(.astro-a4xnx4my)>:nth-child(2n){transform:translateY(var(--stagger-height))}}.sl-link-card:where(.astro-2cb7m364){border:1px solid var(--sl-color-gray-5);box-shadow:var(--sl-shadow-sm);border-radius:.5rem;grid-template-columns:1fr auto;gap:.5rem;padding:1rem;display:grid;position:relative}a:where(.astro-2cb7m364){line-height:var(--sl-line-height-headings);text-decoration:none}a:where(.astro-2cb7m364):before{content:"";position:absolute;inset:0}.stack:where(.astro-2cb7m364){flex-direction:column;gap:.5rem}.title:where(.astro-2cb7m364){color:var(--sl-color-white);font-weight:600;font-size:var(--sl-text-lg)}.description:where(.astro-2cb7m364){color:var(--sl-color-gray-3);line-height:1.5}.icon:where(.astro-2cb7m364){color:var(--sl-color-gray-3)}.sl-link-card:where(.astro-2cb7m364):hover{background:var(--sl-color-gray-7,var(--sl-color-gray-6));border-color:var(--sl-color-gray-2)}.sl-link-card:where(.astro-2cb7m364):hover .icon:where(.astro-2cb7m364){color:var(--sl-color-white)}}
+@layer starlight.components{svg:where(.astro-mld3cio2){color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em}}
+@layer starlight.components{starlight-tabs:where(.astro-4v3y6krb){display:block}.tablist-wrapper:where(.astro-4v3y6krb){overflow-x:auto}:where(.astro-4v3y6krb)[role=tablist]{border-bottom:2px solid var(--sl-color-gray-5);padding:0;list-style:none;display:flex}.tab:where(.astro-4v3y6krb){display:flex}.tab:where(.astro-4v3y6krb)>:where(.astro-4v3y6krb)[role=tab]{--sl-tab-color-border:var(--sl-color-gray-5);line-height:var(--sl-line-height-headings);box-shadow:0 2px 0 var(--sl-tab-color-border);color:var(--sl-color-gray-3);outline-offset:var(--sl-outline-offset-inside);overflow-wrap:initial;align-items:center;gap:.5rem;padding:.275rem 1.25rem;text-decoration:none;display:flex}.tab:where(.astro-4v3y6krb) :where(.astro-4v3y6krb)[role=tab][aria-selected=true]{--sl-tab-color-border:var(--sl-color-text-accent);color:var(--sl-color-white);font-weight:600}.tablist-wrapper:where(.astro-4v3y6krb)~[role=tabpanel]{margin-top:1rem}}
+</style><script type="module" src="/docs/pr-1165/_astro/page.cNngjUgL.js"></script></head><body class="astro-t547764l"><a class="sl-skip-link astro-rh72nark" href="#_top">Skip to content</a><div class="page sl-flex astro-rfjt3omh"><header class="header astro-rfjt3omh"><div class="header astro-ladd5pv2"><div class="title-wrapper sl-flex astro-ladd5pv2"><a href="/docs/pr-1165/" class="site-title sl-flex astro-vtlxyh5a"><span class="astro-vtlxyh5a" translate="no">Swarm ID</span></a></div><div class="sl-flex print:hidden astro-ladd5pv2"><site-search class="astro-ladd5pv2 astro-m3iof6zb" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-m3iof6zb"><svg aria-hidden="true" class="astro-m3iof6zb astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-m3iof6zb" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-m3iof6zb" style="display: none;"><kbd class="astro-m3iof6zb">Ctrl</kbd><kbd class="astro-m3iof6zb">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-m3iof6zb"><div class="dialog-frame sl-flex astro-m3iof6zb"><button data-close-modal class="sl-flex md:sl-hidden astro-m3iof6zb">Cancel</button><div class="search-container astro-m3iof6zb"><div id="starlight__search" class="astro-m3iof6zb"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/docs/pr-1165/_astro/Search.astro_astro_type_script_index_0_lang.DhrV-7mO.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-ladd5pv2"><div class="sl-flex social-icons astro-ladd5pv2"><a href="https://github.com/snaha/swarm-id" rel="me" class="sl-flex astro-gghpwco3"><span class="sr-only astro-gghpwco3">GitHub</span><svg aria-hidden="true" class="astro-gghpwco3 astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-opwergai"><span class="sr-only astro-opwergai">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-opwergai astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-opwergai"><option value="dark" class="astro-opwergai">Dark</option><option value="light" class="astro-opwergai">Light</option><option value="auto" selected class="astro-opwergai">Auto</option></select><svg aria-hidden="true" class="icon caret astro-opwergai astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden astro-rfjt3omh" aria-label="Main"><starlight-menu-button class="print:hidden astro-dezyuec2"><button aria-expanded="false" aria-label="Menu" aria-controls="starlight__sidebar" class="sl-flex md:sl-hidden astro-dezyuec2"><svg aria-hidden="true" class="open-menu astro-dezyuec2 astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-dezyuec2 astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg></button></starlight-menu-button><script type="module">var e=class extends HTMLElement{btn=this.querySelector(`button`);constructor(){super(),this.btn.addEventListener(`click`,()=>this.toggleExpanded());let e=this.closest(`nav`);e&&e.addEventListener(`keyup`,e=>this.closeOnEscape(e)),matchMedia(`(min-width: 50em)`).addEventListener(`change`,()=>this.setExpanded(!1))}setExpanded(e){this.setAttribute(`aria-expanded`,String(e)),document.body.toggleAttribute(`data-mobile-menu-expanded`,e),document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}toggleExpanded(){this.setExpanded(this.getAttribute(`aria-expanded`)!==`true`)}closeOnEscape(e){e.code===`Escape`&&(this.setExpanded(!1),this.btn.focus())}};customElements.define(`starlight-menu-button`,e);</script><div id="starlight__sidebar" class="sidebar-pane astro-rfjt3omh"><div class="sidebar-content sl-flex astro-rfjt3omh"><sl-sidebar-state-persist data-hash="0fbkwkf" class="astro-kdzxudka"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-2oorufmu"><li class="astro-2oorufmu"><details open class="astro-2oorufmu"><summary class="astro-2oorufmu"><span class="group-label astro-2oorufmu"><span class="large astro-2oorufmu">Getting Started</span></span><svg aria-hidden="true" class="caret astro-2oorufmu astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-2oorufmu"><li class="astro-2oorufmu"><a href="/docs/pr-1165/" class="astro-2oorufmu"><span class="astro-2oorufmu">Introduction</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/getting-started/" class="astro-2oorufmu"><span class="astro-2oorufmu">Quick Start</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/architecture/" class="astro-2oorufmu"><span class="astro-2oorufmu">Architecture</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/key-derivation/" class="astro-2oorufmu"><span class="astro-2oorufmu">Key Derivation</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/security-trade-offs/" aria-current="page" class="astro-2oorufmu"><span class="astro-2oorufmu">Security Trade-offs</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/storage-layout/" class="astro-2oorufmu"><span class="astro-2oorufmu">Storage Layout</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/subsidised-gateway/" class="astro-2oorufmu"><span class="astro-2oorufmu">Subsidised Gateway</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/drives-and-permissions/" class="astro-2oorufmu"><span class="astro-2oorufmu">Drives &amp; Permissions</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/public-gateway/" class="astro-2oorufmu"><span class="astro-2oorufmu">The Public Gateway</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/self-hosting/" class="astro-2oorufmu"><span class="astro-2oorufmu">Self-Hosting the Identity Site</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/own-bee-node/" class="astro-2oorufmu"><span class="astro-2oorufmu">Using Your Own Bee Node</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/local-development/" class="astro-2oorufmu"><span class="astro-2oorufmu">Local Development</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/troubleshooting/" class="astro-2oorufmu"><span class="astro-2oorufmu">Troubleshooting</span></a></li></ul></details></li><li class="astro-2oorufmu"><details open class="astro-2oorufmu"><summary class="astro-2oorufmu"><span class="group-label astro-2oorufmu"><span class="large astro-2oorufmu">Multi-Device</span></span><svg aria-hidden="true" class="caret astro-2oorufmu astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-2oorufmu"><li class="astro-2oorufmu"><a href="/docs/pr-1165/account-bus/" class="astro-2oorufmu"><span class="astro-2oorufmu">Account Bus</span></a></li><li class="astro-2oorufmu"><a href="/docs/pr-1165/multi-device-postage-batches/" class="astro-2oorufmu"><span class="astro-2oorufmu">Postage Batch Sharing</span></a></li></ul></details></li><li class="astro-2oorufmu"><details open class="astro-2oorufmu"><summary class="astro-2oorufmu"><span class="group-label astro-2oorufmu"><span class="large astro-2oorufmu">API Reference</span></span><svg aria-hidden="true" class="caret astro-2oorufmu astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-2oorufmu"><li class="astro-2oorufmu"><a href="/docs/pr-1165/api/" class="astro-2oorufmu"><span class="astro-2oorufmu">SwarmIdClient API Reference</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-d62kdxja"><div class="social-icons astro-d62kdxja"><a href="https://github.com/snaha/swarm-id" rel="me" class="sl-flex astro-gghpwco3"><span class="sr-only astro-gghpwco3">GitHub</span><svg aria-hidden="true" class="astro-gghpwco3 astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-opwergai"><span class="sr-only astro-opwergai">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-opwergai astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-opwergai"><option value="dark" class="astro-opwergai">Dark</option><option value="light" class="astro-opwergai">Light</option><option value="auto" selected class="astro-opwergai">Auto</option></select><svg aria-hidden="true" class="icon caret astro-opwergai astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></div></nav><div class="main-frame astro-rfjt3omh"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-xwequth7"><aside class="right-sidebar-container print:hidden astro-xwequth7"><div class="right-sidebar astro-xwequth7"><div class="lg:sl-hidden astro-vpkb3m3v"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-byhlaby5"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-byhlaby5"><details id="starlight__mobile-toc" class="astro-byhlaby5"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-byhlaby5"><span class="toggle sl-flex astro-byhlaby5">On this page<svg aria-hidden="true" class="caret astro-byhlaby5 astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-byhlaby5"></span></summary><div class="dropdown astro-byhlaby5"><ul class="isMobile astro-xffwkkxg" style="--depth: 0;"><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#_top" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Overview</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#in-short" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">In short</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#what-it-means-for-you" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">What it means for you</span></a><ul class="isMobile astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-use-swarm-id" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you use Swarm ID</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-build-an-app" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you build an app</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-decide-where-the-product-goes" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you decide where the product goes</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#how-we-got-here" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">How we got here</span></a><ul class="isMobile astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#before-the-poc-the-research-canvas" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">Before the PoC: the research canvas</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#the-requirement-nothing-to-install" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">The requirement: nothing to install</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#november-2025-a-trusted-domain-not-an-extension" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">November 2025: a trusted domain, not an extension</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#the-first-version-keys-derived-nothing-stored" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">The first version: keys derived, nothing stored</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#february-to-march-2026-read-only-on-safari" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">February to March 2026: read-only on Safari</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#april-to-june-2026-one-recovery-phrase" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">April to June 2026: one recovery phrase</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#june-2026-multi-device-and-a-key-that-needs-no-unlock" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">June 2026: multi-device, and a key that needs no unlock</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#august-to-september-2026-safari-gets-to-write" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">August to September 2026: Safari gets to write</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#august-to-october-2026-what-apps-hold" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">August to October 2026: what apps hold</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#late-2026-the-open-questions" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">Late 2026: the open questions</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#where-else-the-keys-could-live" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Where else the keys could live</span></a><ul class="isMobile astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-native-app" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A native app</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-browser-extension" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A browser extension</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-hardware-wallet" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A hardware wallet</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#what-the-browser-model-cannot-give" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">What the browser model cannot give</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#privacy" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Privacy</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#sources" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Sources</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/docs/pr-1165/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.BcSo_yiZ.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-vpkb3m3v"><div class="sl-container astro-vpkb3m3v"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-xffwkkxg" style="--depth: 0;"><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#_top" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Overview</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#in-short" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">In short</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#what-it-means-for-you" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">What it means for you</span></a><ul class="astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-use-swarm-id" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you use Swarm ID</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-build-an-app" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you build an app</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#if-you-decide-where-the-product-goes" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">If you decide where the product goes</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#how-we-got-here" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">How we got here</span></a><ul class="astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#before-the-poc-the-research-canvas" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">Before the PoC: the research canvas</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#the-requirement-nothing-to-install" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">The requirement: nothing to install</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#november-2025-a-trusted-domain-not-an-extension" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">November 2025: a trusted domain, not an extension</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#the-first-version-keys-derived-nothing-stored" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">The first version: keys derived, nothing stored</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#february-to-march-2026-read-only-on-safari" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">February to March 2026: read-only on Safari</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#april-to-june-2026-one-recovery-phrase" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">April to June 2026: one recovery phrase</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#june-2026-multi-device-and-a-key-that-needs-no-unlock" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">June 2026: multi-device, and a key that needs no unlock</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#august-to-september-2026-safari-gets-to-write" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">August to September 2026: Safari gets to write</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#august-to-october-2026-what-apps-hold" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">August to October 2026: what apps hold</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#late-2026-the-open-questions" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">Late 2026: the open questions</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#where-else-the-keys-could-live" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Where else the keys could live</span></a><ul class="astro-xffwkkxg" style="--depth: 1;"><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-native-app" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A native app</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-browser-extension" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A browser extension</span></a></li><li style="--depth: 1;" class="astro-xffwkkxg"><a href="#a-hardware-wallet" style="--depth: 1;" class="astro-xffwkkxg"><span style="--depth: 1;" class="astro-xffwkkxg">A hardware wallet</span></a></li></ul></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#what-the-browser-model-cannot-give" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">What the browser model cannot give</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#privacy" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Privacy</span></a></li><li style="--depth: 0;" class="astro-xffwkkxg"><a href="#sources" style="--depth: 0;" class="astro-xffwkkxg"><span style="--depth: 0;" class="astro-xffwkkxg">Sources</span></a></li></ul></nav></starlight-toc><script type="module" src="/docs/pr-1165/_astro/TableOfContents.astro_astro_type_script_index_0_lang.Csloo1VZ.js"></script></div></div></div></aside><div class="main-pane astro-xwequth7"><main data-pagefind-body class="astro-t547764l" lang="en" dir="ltr"><div class="content-panel astro-xe7cd2ay"><div class="sl-container astro-xe7cd2ay"><h1 id="_top" class="astro-fklatjeo">Security Trade-offs</h1></div></div><div class="content-panel astro-xe7cd2ay"><div class="sl-container astro-xe7cd2ay"><div class="sl-markdown-content"><p>The goal of Swarm ID is to be as easy to use as possible. That is why it is purely
+browser-based: everyone already has a browser, so there is nothing to install and nothing
+to set up before using an app.</p>
+<p>That choice has security implications. A web page holds the keys, and a web page cannot
+protect a key as well as an installed app or a hardware device can. This page says what was
+given up, in what order and why, so that the question “could the keys be safer?” has one
+place to start from. <a href="../architecture/">Architecture</a> describes what is protected; this
+page describes the limits.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="in-short">In short</h2><a class="sl-anchor-link" href="#in-short"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “In short”</span></a></div>
+<ul>
+<li><strong>The account is a recovery phrase.</strong> Whoever has the phrase has the account, for good.
+Passkeys, wallets and passwords only unlock it on one device.</li>
+<li><strong>A web page holds the keys.</strong> The identity site unlocks the phrase and keeps the working
+keys in the browser. That is what makes Swarm ID work everywhere with no install, and it
+is also the ceiling on its security.</li>
+<li><strong>An app on another origin never gets the account.</strong> It gets a secret made for it alone
+and the right to spend the drives it was granted. It cannot reach the phrase, the master
+key, or another app’s secret. An app served from the identity site’s own origin can read
+everything the identity site stores.</li>
+<li><strong>Every later step chose usability and recorded the cost.</strong> Recovery, multi-device sync
+and uploads on Safari each put more key material in the browser. The steps are listed
+<a href="#how-we-got-here">below</a>.</li>
+<li><strong>Two kinds of improvement are possible.</strong> Hardening the web page, which is open work, and
+moving the root key into something that is not a web page, which is a product decision.
+See <a href="#where-else-the-keys-could-live">Where else the keys could live</a>.</li>
+</ul>
+<p>Three terms are used throughout. The <strong>root</strong> is the recovery phrase and the master key made
+from it. The <strong>keyholder</strong> is the software that holds the root. The <strong>identity site</strong> is the
+trusted domain, <code dir="auto">swarm-id.snaha.net</code> or a self-hosted copy.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-it-means-for-you">What it means for you</h2><a class="sl-anchor-link" href="#what-it-means-for-you"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What it means for you”</span></a></div>
+<div class="sl-heading-wrapper level-h3"><h3 id="if-you-use-swarm-id">If you use Swarm ID</h3><a class="sl-anchor-link" href="#if-you-use-swarm-id"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “If you use Swarm ID”</span></a></div>
+<ul>
+<li><strong>Keep the recovery phrase offline, and enter it only on your identity site.</strong> Check the
+address bar first. A site that looks like Swarm ID and asks for the phrase gets the whole
+account, and a stolen phrase cannot be revoked.</li>
+<li><strong>Your passkey, wallet or password protects one device.</strong> Losing it does not lose the
+account, because the phrase restores it. Someone who gets past it on an unlocked device
+gets the phrase.</li>
+<li><strong>Sign out on a computer you share.</strong> Signing out leaves every key on it encrypted.</li>
+<li><strong>Disconnect apps you no longer use.</strong> A connected app can spend the drives you granted it
+until you revoke it or its session ends.</li>
+<li><strong>A drive links what is stored on it.</strong> Anyone can see that two uploads were paid for by
+the same drive. Use separate drives for things that should not be connected.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="if-you-build-an-app">If you build an app</h3><a class="sl-anchor-link" href="#if-you-build-an-app"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “If you build an app”</span></a></div>
+<ul>
+<li><strong>Your page never holds the account.</strong> It holds what it asks for: the output of
+<code dir="auto">deriveAppSecret</code>, and feed and GSOC keys. Those are plain bytes in your page, so any
+script you load can read them. Treat them like a session token, and keep third-party
+scripts off pages that use them.</li>
+<li><strong>The worst case for your users is bounded by your app, if it has an origin of its own.</strong>
+A compromised app page loses that app’s data and can spend the drives the user granted
+it. It cannot reach other apps or the account.</li>
+<li><strong>Keep the app and the identity site on separate origins.</strong> The browser shares
+<code dir="auto">localStorage</code> across one origin, whatever the path. An app at <code dir="auto">example.com/app</code> beside an
+identity site at <code dir="auto">example.com/id</code> can read the identity site’s storage directly: the
+encrypted vault, <code dir="auto">derivationKey</code> and every connected app’s secret. The bound above is then
+gone. This is the case for the demo on GitHub Pages (<code dir="auto">swarm.snaha.net/demo</code> beside
+<code dir="auto">swarm.snaha.net/id</code>), and for a self-hosted identity site served from the app’s own
+origin. Give a self-hosted identity site its own subdomain.</li>
+<li><strong><code dir="auto">iframeOrigin</code> is a decision about trust.</strong> The identity site you name is the one your
+users type their recovery phrase into. Name one you would trust with it, or
+<a href="../self-hosting/">host your own</a> and accept that its security is then yours.</li>
+<li><strong>Ask for the drives you need, not all of them.</strong> The grant is the limit of what a
+compromised session can spend. See <a href="../drives-and-permissions/">Drives &amp; Permissions</a>.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="if-you-decide-where-the-product-goes">If you decide where the product goes</h3><a class="sl-anchor-link" href="#if-you-decide-where-the-product-goes"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “If you decide where the product goes”</span></a></div>
+<ul>
+<li><strong>The no-install requirement and stronger custody pull against each other.</strong> Every option
+that protects the root better than a web page asks the user to install something.</li>
+<li><strong>Hardening has a ceiling.</strong> The open work <a href="#late-2026-the-open-questions">listed below</a>
+reduces what a bug or a compromised app can reach. None of it changes the fact that the
+identity site’s code sees the phrase at unlock.</li>
+<li><strong>A second keyholder is additive.</strong> A native app can hold the root for users who install
+it, while the browser flow stays for everyone else. The account is the same either way,
+because every key derives from the phrase.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="how-we-got-here">How we got here</h2><a class="sl-anchor-link" href="#how-we-got-here"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “How we got here”</span></a></div>
+<table>
+<thead>
+<tr>
+<th>When</th>
+<th>Decision</th>
+<th>Gained</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before the PoC</td>
+<td>Requirement: nothing to install</td>
+<td>Anyone with a browser can use it</td>
+<td>An extension or app cannot be the keyholder</td>
+</tr>
+<tr>
+<td>Nov 2025</td>
+<td>Trusted domain with an iframe</td>
+<td>Works by visiting the app</td>
+<td>One domain to trust; Safari storage limits</td>
+</tr>
+<tr>
+<td>Nov 2025</td>
+<td>Keys derived from a passkey, nothing stored</td>
+<td>Root bound to hardware</td>
+<td>A deleted passkey is a lost account</td>
+</tr>
+<tr>
+<td>Feb to Mar 2026</td>
+<td>Safari sessions read-only</td>
+<td>A partitioned iframe holds nothing</td>
+<td>No uploads on iPhone or iPad</td>
+</tr>
+<tr>
+<td>Apr to Jun 2026</td>
+<td>One recovery phrase; access methods unlock it</td>
+<td>Recovery, portability, one account model</td>
+<td>Root no longer in hardware; the phrase can be phished</td>
+</tr>
+<tr>
+<td>Jun 2026</td>
+<td>A stored <code dir="auto">derivationKey</code></td>
+<td>Background sync and uploads, no prompts</td>
+<td>More keys reachable by script on the identity origin</td>
+</tr>
+<tr>
+<td>Aug to Sep 2026</td>
+<td>Safari iframe receives the account view</td>
+<td>Uploads on Safari, sessions survive reload</td>
+<td>An embedded frame holds signer keys</td>
+</tr>
+<tr>
+<td>Aug to Oct 2026</td>
+<td>App keys in the app page; wallet libraries added</td>
+<td>Apps self-serve keys; wallets on mobile</td>
+<td>App scripts can read app keys; more code near the vault</td>
+</tr>
+</tbody>
+</table>
+<p>The sections below give the reasoning for each row.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="before-the-poc-the-research-canvas">Before the PoC: the research canvas</h3><a class="sl-anchor-link" href="#before-the-poc-the-research-canvas"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Before the PoC: the research canvas”</span></a></div>
+<p>The project started as a research canvas for separating a user’s identity from the Bee
+node’s wallet. Its model had three layers:</p>
+<ul>
+<li>a <strong>self-custodial identity</strong>, “typically managed in an external hardware or software
+wallet”, with the final say over everything</li>
+<li><strong>personas</strong> derived from it, one per context</li>
+<li><strong>session keys</strong>, short-lived and limited, that a persona hands to an app, so the main key
+is never exposed to it</li>
+</ul>
+<p>It also asked for recovery, by multisig or trusted contacts. Much of what is asked for today
+is a return to this model.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="the-requirement-nothing-to-install">The requirement: nothing to install</h3><a class="sl-anchor-link" href="#the-requirement-nothing-to-install"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The requirement: nothing to install”</span></a></div>
+<p>The PoC requirements narrowed the canvas to one use case, uploading and sharing gated
+content through a gateway, and added the line that decided the architecture:</p>
+<blockquote>
+<p>The solution must rely entirely on the JavaScript-based client application – i.e. no
+download/installation of other applications is needed (node, extension, etc).</p>
+</blockquote>
+<p>The user was assumed to have a current browser and perhaps an ordinary wallet, nothing made
+for this project. The gateway was assumed untrusted. Session keys became a nice-to-have.
+One privacy limit was accepted in writing: the PoC did not have to stop a postage batch from
+revealing which uploads belong together.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="november-2025-a-trusted-domain-not-an-extension">November 2025: a trusted domain, not an extension</h3><a class="sl-anchor-link" href="#november-2025-a-trusted-domain-not-an-extension"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “November 2025: a trusted domain, not an extension”</span></a></div>
+<p>The proposal weighed two designs.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Trusted domain with an iframe</th>
+<th>Browser extension</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>To start using it</td>
+<td>Visit the app</td>
+<td>Install an extension first</td>
+</tr>
+<tr>
+<td>Who can block it</td>
+<td>Whoever controls the domain or the route to it</td>
+<td>The extension store and its rules</td>
+</tr>
+<tr>
+<td>Custody</td>
+<td>Keys in the trusted domain’s browser storage</td>
+<td>“Fully self custodial”, a local copy</td>
+</tr>
+<tr>
+<td>Named weakness</td>
+<td>A centralisation point; iframe storage on Safari</td>
+<td>Install friction; a gatekept channel</td>
+</tr>
+</tbody>
+</table>
+<p>The extension was the better keyholder and failed the requirement. The trusted domain was
+“the one that satisfies all the criteria”, so it was built. The proposal recorded two more
+things that still matter:</p>
+<ul>
+<li><strong>Other keyholders were left open.</strong> A keystore inside Swarm Desktop or another desktop
+app, reached over a local API, was named as possible, and the approaches were called “not
+mutually exclusive”.</li>
+<li><strong>Mobile was deferred.</strong> The hypothesis was that a mobile version could be considered once
+the web version was built, used and understood.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="the-first-version-keys-derived-nothing-stored">The first version: keys derived, nothing stored</h3><a class="sl-anchor-link" href="#the-first-version-keys-derived-nothing-stored"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “The first version: keys derived, nothing stored”</span></a></div>
+<p>The first build stored no seed at all. On every sign-in the passkey produced a secret inside
+the device’s secure hardware (the WebAuthn PRF extension), and the master key was computed
+from it. An Ethereum wallet account kept a “secret seed” that a wallet signature unlocked.</p>
+<ul>
+<li><strong>Gained:</strong> a root bound to hardware, and nothing on disk worth stealing.</li>
+<li><strong>Cost:</strong> three problems, all found within four months:
+<ul>
+<li><strong>The wallet scheme was weak.</strong> The secret seed was protected by the wallet’s public
+key, which anyone can read from an on-chain transaction
+(<a href="https://github.com/snaha/swarm-id/issues/85">#85</a>).</li>
+<li><strong>Deleting a passkey deleted the account.</strong> Platforms let a user delete a passkey behind
+one confirmation, and the master key went with it
+(<a href="https://github.com/snaha/swarm-id/issues/191">#191</a>).</li>
+<li><strong>A signature alone could not be the root.</strong> Deriving the master key from a wallet
+signature was considered and rejected: a look-alike site can ask a wallet to sign the
+same message, and that mistake could never be undone
+(<a href="https://github.com/snaha/swarm-id/issues/200">#200</a>).</li>
+</ul>
+</li>
+</ul>
+<p>Two rules were stated in those threads and still hold:</p>
+<ul>
+<li>The master key is never stored unencrypted, and it stays in memory only for the operation
+that needs it.</li>
+<li>A wallet signature is never the only secret an account depends on.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="february-to-march-2026-read-only-on-safari">February to March 2026: read-only on Safari</h3><a class="sl-anchor-link" href="#february-to-march-2026-read-only-on-safari"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “February to March 2026: read-only on Safari”</span></a></div>
+<p>Safari gives an embedded iframe a storage area of its own, so the proxy iframe could not see
+what the connect popup had written. The first workaround handed the iframe only the app’s
+secret and switched off everything that changes state, uploads included
+(<a href="https://github.com/snaha/swarm-id/issues/277">#277</a>).</p>
+<ul>
+<li><strong>Gained:</strong> an iframe that held no credentials worth taking.</li>
+<li><strong>Cost:</strong> a read-only Swarm ID on every iPhone and iPad.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="april-to-june-2026-one-recovery-phrase">April to June 2026: one recovery phrase</h3><a class="sl-anchor-link" href="#april-to-june-2026-one-recovery-phrase"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “April to June 2026: one recovery phrase”</span></a></div>
+<p>Every account became a BIP-39 recovery phrase. A passkey, a wallet or a password encrypts it
+on one device, and none of them is the account
+(<a href="https://github.com/snaha/swarm-id/issues/308">#308</a>,
+<a href="https://github.com/snaha/swarm-id/pull/377">#377</a>).</p>
+<ul>
+<li><strong>Gained:</strong> recovery when a passkey is lost, the same account on every device and every
+identity site, and one account model in place of three.</li>
+<li><strong>Cost:</strong> the root is no longer bound to hardware. A compromised access method or device
+yields the phrase itself, not one session. The phrase can be typed into a look-alike site,
+and a stolen phrase cannot be revoked.</li>
+</ul>
+<p>This is the step that moved furthest from the canvas. It was taken for usability: an account
+that a user can lose by tidying their passkeys is not one they can rely on.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="june-2026-multi-device-and-a-key-that-needs-no-unlock">June 2026: multi-device, and a key that needs no unlock</h3><a class="sl-anchor-link" href="#june-2026-multi-device-and-a-key-that-needs-no-unlock"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “June 2026: multi-device, and a key that needs no unlock”</span></a></div>
+<p>Accounts began to sync through Swarm, and several devices began to share one drive. For that
+to run in the background, a <code dir="auto">derivationKey</code> is computed from the master key once and stored
+on the account, unencrypted while the account is signed in. Signing out replaces it with an
+encrypted copy.</p>
+<ul>
+<li><strong>Gained:</strong> uploads, account sync and later the <a href="../account-bus/">account bus</a>, with no
+prompt.</li>
+<li><strong>Cost:</strong> five keys derive from it: the sharing key, the postage signer, the bus key, the
+sync encryption key, and through that one the backup signer. The sync encryption key
+decrypts every account snapshot on Swarm, with its apps, drives and devices, and the
+backup signer owns the feeds they are written to. Script running on the identity site’s
+origin, the proxy iframe included, can reach all five.</li>
+<li><strong>Also reachable:</strong> each connected app’s secret. It is stored in plain text on the app’s
+record in the identity site’s <code dir="auto">localStorage</code> while the account is signed in, so the same
+script can read every one. Only the master key stays out of reach.</li>
+</ul>
+<p>Every drive bought through the identity site is owned by the one postage signer, so that any
+device can use any drive from the phrase alone. The cost is that code holding the signer for
+one drive can spend the others.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="august-to-september-2026-safari-gets-to-write">August to September 2026: Safari gets to write</h3><a class="sl-anchor-link" href="#august-to-september-2026-safari-gets-to-write"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “August to September 2026: Safari gets to write”</span></a></div>
+<p>The connect popup began handing the Safari iframe the account’s drives and signer keys as
+well as the app’s secret, and the iframe began keeping the session across reloads
+(<a href="https://github.com/snaha/swarm-id/issues/578">#578</a>,
+<a href="https://github.com/snaha/swarm-id/issues/635">#635</a>).</p>
+<ul>
+<li><strong>Gained:</strong> uploads on Safari and iOS, and a reload that is not a logout.</li>
+<li><strong>Cost:</strong> a frame embedded by any app page now holds signer keys. The handover was then
+narrowed to the drives the app was granted, but <code dir="auto">derivationKey</code> stays, because the frame
+cannot write without it. A restored session also starts working before it has checked the
+account’s state on Swarm, so a revoke made while the tab was closed takes effect a moment
+after the app loads, not before.</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="august-to-october-2026-what-apps-hold">August to October 2026: what apps hold</h3><a class="sl-anchor-link" href="#august-to-october-2026-what-apps-hold"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “August to October 2026: what apps hold”</span></a></div>
+<ul>
+<li><strong>Apps got a secret of their own to derive from.</strong> <code dir="auto">deriveAppSecret</code> and the feed and GSOC
+keys are returned to the app page as plain bytes
+(<a href="https://github.com/snaha/swarm-id/issues/520">#520</a>). This keeps the proposal’s split.
+Low-stakes keys may be shared with the app. High-stakes keys, the postage signer and the
+sharing key, are only ever used on its behalf. The cost is that any script in the app’s
+page can read what the app was given.</li>
+<li><strong>Wallet libraries were added to the identity site.</strong> WalletConnect and Coinbase Wallet
+made a wallet usable on browsers with no extension. The cost is a large set of third-party
+code running on the origin that holds the vault
+(<a href="https://github.com/snaha/swarm-id/issues/734">#734</a>).</li>
+<li><strong>Self-hosting became a supported deployment.</strong> It moves the trust from one host to the
+app’s own. It also raised the next question: the app, not the user, picks the identity
+site the user types their phrase into
+(<a href="https://github.com/snaha/swarm-id/issues/849">#849</a>).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="late-2026-the-open-questions">Late 2026: the open questions</h3><a class="sl-anchor-link" href="#late-2026-the-open-questions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Late 2026: the open questions”</span></a></div>
+<p>The open security work answers the costs above, one by one:</p>
+<table>
+<thead>
+<tr>
+<th>Open work</th>
+<th>Answers</th>
+<th>Issue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Keep <code dir="auto">derivationKey</code> out of the proxy iframe; one signer per drive</td>
+<td>Keys reachable from an embedded frame</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/917">#917</a></td>
+</tr>
+<tr>
+<td>Hand apps wrapped secrets, with the raw bytes behind a permission</td>
+<td>App scripts reading app keys</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/889">#889</a></td>
+</tr>
+<tr>
+<td>Recovery phrase entry that resists look-alike sites</td>
+<td>Phishing the phrase</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/1087">#1087</a></td>
+</tr>
+<tr>
+<td>Succession for a lost or stolen phrase</td>
+<td>A phrase that cannot be revoked</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/1079">#1079</a></td>
+</tr>
+<tr>
+<td>An identity site the user chooses</td>
+<td>Typing the phrase into a site the app picked</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/849">#849</a></td>
+</tr>
+<tr>
+<td>Move the wallet libraries to an origin of their own</td>
+<td>Third-party code near the vault</td>
+<td><a href="https://github.com/snaha/swarm-id/issues/1139">#1139</a></td>
+</tr>
+</tbody>
+</table>
+<p>All six tighten the browser model. None of them changes where the keys live, and none
+removes the plain-text app secrets from the identity site’s storage:
+<a href="https://github.com/snaha/swarm-id/issues/1139">#1139</a> removes the likeliest source of
+unwanted script on that origin, and <a href="https://github.com/snaha/swarm-id/issues/917">#917</a>
+keeps <code dir="auto">derivationKey</code> out of the embedded frame.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="where-else-the-keys-could-live">Where else the keys could live</h2><a class="sl-anchor-link" href="#where-else-the-keys-could-live"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Where else the keys could live”</span></a></div>
+<p>The question behind most proposals is not “how do we harden the web page” but “should a web
+page hold the root at all”. There are three places a root key can live and still do the
+work.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Trusted web page (today)</th>
+<th>Browser extension</th>
+<th>Native app, mobile or desktop</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Install</td>
+<td>None</td>
+<td>Per browser</td>
+<td>Per device</td>
+</tr>
+<tr>
+<td>Code that sees the root</td>
+<td>Served on every page load</td>
+<td>A reviewed, signed release</td>
+<td>A reviewed, signed release</td>
+</tr>
+<tr>
+<td>Root at rest</td>
+<td>Encrypted in web storage</td>
+<td>Encrypted in extension storage</td>
+<td>OS keystore, secure hardware</td>
+</tr>
+<tr>
+<td>Phishing the unlock</td>
+<td>A look-alike site can ask</td>
+<td>Hard: no page to imitate</td>
+<td>Hard: no page to imitate</td>
+</tr>
+<tr>
+<td>Reach</td>
+<td>Every browser, mobile included</td>
+<td>Desktop browsers, mostly</td>
+<td>Wherever the app is published</td>
+</tr>
+<tr>
+<td>Gatekeeper</td>
+<td>The domain and its host</td>
+<td>Extension stores</td>
+<td>App stores</td>
+</tr>
+<tr>
+<td>Signs every chunk</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes, if the upload runs in the app</td>
+</tr>
+</tbody>
+</table>
+<p>Neither alternative has been designed or decided. What follows is what each would take.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="a-native-app">A native app</h3><a class="sl-anchor-link" href="#a-native-app"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “A native app”</span></a></div>
+<p>A mobile or desktop app is the strongest keyholder that can still do the work:</p>
+<ul>
+<li>the phrase sits in the operating system’s keystore, behind secure hardware</li>
+<li>the code that touches it is a signed release, not whatever a server sends that day</li>
+<li>there is no web page for an attacker to imitate</li>
+</ul>
+<p>What it costs is the reason it was not built first:</p>
+<ul>
+<li><strong>Install, per device, through a store.</strong> This is the friction the founding requirement
+ruled out, and the gatekeeper the proposal named for extensions.</li>
+<li><strong>A web app still has to reach it.</strong> A page in a browser cannot call a native app
+directly. The routes are a local API on desktop (the Swarm Desktop option in the
+proposal), a deep link or QR pairing on mobile, or a relay between the two. Each is a new
+protocol to secure, and each adds a step to connecting.</li>
+<li><strong>Uploads sign per chunk.</strong> A stamp is signed for every chunk, thousands in one upload.
+Either the upload runs inside the native app, or the app hands a signing key to the
+browser for the session. The second is the canvas’s session key: the root stays in the
+app, and the browser holds something limited and replaceable.</li>
+</ul>
+<p>That last point is why a native app would be a second keyholder and not a replacement. The
+browser flow keeps working for a user with nothing installed. A user who installs the app
+gets a root that never enters a web page. The web flow then holds only what the app hands
+it: one app’s secret, and the signers for the drives that app was granted. Those are the
+same pieces the Safari iframe is handed today.</p>
+<p>Nothing in the account ties it to one keyholder. Every key derives from the recovery phrase,
+so an app that implements <a href="../key-derivation/#porting">Key Derivation</a> holds the same
+account, with the same apps and drives, as the identity site does.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="a-browser-extension">A browser extension</h3><a class="sl-anchor-link" href="#a-browser-extension"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “A browser extension”</span></a></div>
+<p>An extension makes the same trade as a native app, with less reach: stronger custody and
+phishing resistance, an install per browser, a store’s rules, and little presence on mobile.
+It remains what the proposal said it was, a better keyholder that fails the no-install test.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="a-hardware-wallet">A hardware wallet</h3><a class="sl-anchor-link" href="#a-hardware-wallet"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “A hardware wallet”</span></a></div>
+<p>A hardware wallet is not a fourth place for the root. An existing device, a Ledger or a
+Trezor, signs one Ethereum message at a time behind a button press. It does not export a key
+and cannot derive other secrets from one, and those limits decide what it can do here:</p>
+<ul>
+<li><strong>It cannot be the root the account derives from.</strong> Every app secret is computed from the
+master key with an operation (HMAC) the device does not offer. The workaround, signing a
+fixed message and using the signature as the secret, is the scheme rejected in
+<a href="https://github.com/snaha/swarm-id/issues/200">#200</a>: a look-alike site can ask for the
+same signature.</li>
+<li><strong>It cannot sign uploads.</strong> A stamp per chunk would be a button press per chunk.</li>
+<li><strong>It can unlock the vault.</strong> The Ethereum wallet access method takes a signature over a
+fixed message, so a hardware wallet behind a wallet app fits it with no new protocol, as
+long as the device returns the same signature every time. That protects the phrase at rest
+only: once unlocked, it is in the browser’s memory as with any other access method.</li>
+<li><strong>It can be a cold succession key.</strong> A key that signs one rare message, “this account is
+replaced by that one”, is work a hardware wallet does well, and it is the role proposed in
+<a href="https://github.com/snaha/swarm-id/issues/1079">#1079</a>. The device is the easy part. The
+hard part is around it: where a rotation is published, how a reader checks for one before
+trusting a feed’s owner, and how each app’s keys follow the new identity.</li>
+</ul>
+<p>So a hardware wallet adds to whichever keyholder is in use. It does not replace one.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="what-the-browser-model-cannot-give">What the browser model cannot give</h2><a class="sl-anchor-link" href="#what-the-browser-model-cannot-give"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What the browser model cannot give”</span></a></div>
+<p>While the root is held by a web page, no hardening changes these:</p>
+<ul>
+<li><strong>The identity site’s code sees the phrase at unlock.</strong> The browser runs whatever that
+origin serves on that load. Nothing pins it to a reviewed version, so the host, and every
+dependency in the build, is trusted with the account.
+<a href="../self-hosting/">Self-hosting</a> moves that trust; it does not remove it.</li>
+<li><strong>Working keys are in memory.</strong> The keys that sign uploads sit in JavaScript memory for as
+long as an upload runs.</li>
+<li><strong>The identity site is a single point.</strong> If it is down or blocked, no app that names it
+can connect.</li>
+<li><strong>The proxy iframe usually shares a process with the app page.</strong> Chrome and Firefox on
+desktop put a frame in a process of its own only when it is cross-site, and WebKit does
+not at all. Every deployment today is same-site: localhost, the <code dir="auto">snaha.net</code> subdomains,
+and the single origin on GitHub Pages. There, and on Safari everywhere, the separation
+between the two is enforced by the browser engine alone.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="privacy">Privacy</h2><a class="sl-anchor-link" href="#privacy"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Privacy”</span></a></div>
+<ul>
+<li><strong>Apps can tell that two of their users are the same account.</strong> Every connected app is
+given the account’s id, its public key and the postage signer’s address, and the sharing
+public key when data sharing is on. Two apps can join their records on any of these.
+<a href="https://github.com/snaha/swarm-id/pull/922">#922</a> puts the signer’s address behind a
+privacy switch; the account id and public key still go to every app after it.</li>
+<li><strong>Only an app’s secret is unlinkable.</strong> It is computed from the master key and the app’s
+origin, so it says nothing about any other app or about the account.</li>
+<li><strong>A drive is a link.</strong> Every chunk carries the id of the postage batch that paid for it,
+and an app sees the ids of its drives. Two apps on one drive, or two accounts sharing a
+batch, can be correlated by anyone reading the chunks. This is the limit accepted in the
+PoC requirements (<a href="https://github.com/snaha/swarm-id/issues/746">#746</a>).</li>
+<li><strong>The signaling server learns that an account is online, not which.</strong> It sees a room name
+that cannot be linked to the account id, connection timing, and encrypted messages.</li>
+<li><strong>A gateway sees what passes through it.</strong> That is what is uploaded, when, and from which
+address. Content that must stay private has to be uploaded encrypted.</li>
+</ul>
+<div class="sl-heading-wrapper level-h2"><h2 id="sources">Sources</h2><a class="sl-anchor-link" href="#sources"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Sources”</span></a></div>
+<p>The original documents are in the repository’s <code dir="auto">docs/</code> folder: the PoC proposal and the
+PoC#1 requirements, both marked historical. Decisions since June 2026 are in
+<code dir="auto">docs/decisions.md</code>; the earlier ones are in the issues linked above.</p></div><footer class="sl-flex astro-w5g47jfo"><div class="meta sl-flex astro-w5g47jfo"></div><div class="pagination-links print:hidden astro-a3tzzv6k" dir="ltr"><a href="/docs/pr-1165/key-derivation/" rel="prev" class="astro-a3tzzv6k"><svg aria-hidden="true" class="astro-a3tzzv6k astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-a3tzzv6k">Previous<br class="astro-a3tzzv6k"><span class="link-title astro-a3tzzv6k">Key Derivation</span></span></a><a href="/docs/pr-1165/storage-layout/" rel="next" class="astro-a3tzzv6k"><svg aria-hidden="true" class="astro-a3tzzv6k astro-mld3cio2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-a3tzzv6k">Next<br class="astro-a3tzzv6k"><span class="link-title astro-a3tzzv6k">Storage Layout</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>
