@@ -710,6 +710,61 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     expect(app.lastConnectedAt).toBeGreaterThan(0)
   })
 
+  // STR-08 (#1149): only this proxy's own Disconnect is dated now. An end it
+  // adopts keeps the clock it was made on: re-dated, it outranks every sign-in
+  // the account's other devices made since, and ends their sessions too.
+  describe("an end made elsewhere is not re-dated", () => {
+    const identity = () =>
+      messagesOfType("connectionInfoChanged").at(-1)?.identity
+
+    function storedApp(): Record<string, unknown> {
+      const stored = JSON.parse(
+        localStorageFake.getItem(STORAGE_KEY_ACCOUNTS)!,
+      ) as { data: { connectedApps: Record<string, unknown>[] }[] }
+      return stored.data[0].connectedApps.find(
+        (entry) => entry.appUrl === PARENT_ORIGIN,
+      )!
+    }
+
+    async function endElsewhere(change: Partial<ConnectedApp>): Promise<void> {
+      seedConnectedAccount()
+      await dispatch(
+        { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
+        PARENT_ORIGIN,
+        parentWindow,
+      )
+      await vi.waitFor(() => expect(identity()).toBeDefined())
+      const shell = createAccountsStorageManager()
+      const [current] = shell.load() as SignedInAccount[]
+      shell.save([
+        {
+          ...current,
+          connectedApps: current.connectedApps.map((app) =>
+            app.appUrl === PARENT_ORIGIN ? { ...app, ...change } : app,
+          ),
+        },
+      ])
+      await vi.waitFor(() => expect(identity()).toBeUndefined())
+    }
+
+    it("keeps the date of a disconnect another context made", async () => {
+      const madeAt = Date.now() - 60_000
+      await endElsewhere({
+        appSecret: undefined,
+        connectedUntil: undefined,
+        disconnectedAt: madeAt,
+      })
+      expect(storedApp().disconnectedAt).toBe(madeAt)
+    })
+
+    it("writes no disconnect for a lapsed session deadline", async () => {
+      await endElsewhere({ connectedUntil: Date.now() - 1 })
+      expect(storedApp().disconnectedAt).toBeUndefined()
+      expect(storedApp().connectedUntil).toBeUndefined()
+      expect(storedApp().appSecret).toBeUndefined()
+    })
+  })
+
   // `loadAuthData` runs in the identify handler, off the reconcile queue, so a
   // storage event's `refreshStampFromStorage` runs while `initializeStamper`
   // is inside an await. Reading the batch id again afterwards could see it

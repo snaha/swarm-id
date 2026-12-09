@@ -911,7 +911,7 @@ export class SwarmIdProxy {
         // transports and rewrites the entry we are reporting.
         this.publishAccountDelta({ ofEndedConnection: true })
       }
-      this.clearAuthData()
+      this.clearAuthData(false)
       this.sendToParent({
         type: "disconnectResponse",
         requestId: source === "bus" ? "account-delta" : "storage-event",
@@ -3366,7 +3366,7 @@ export class SwarmIdProxy {
       console.info(
         "[Proxy] The restored session was ended while this page was closed",
       )
-      this.clearAuthData()
+      this.clearAuthData(false)
       this.emitConnectionInfoIfChanged()
     } catch (error) {
       // Fail open, as above — an unreachable gateway says nothing. The routine
@@ -4040,9 +4040,15 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Clear authentication data
+   * End this context's session and clear what it kept.
+   *
+   * @param disconnectedHere - the user disconnected through this proxy, so
+   *   the end is dated now. An end adopted from elsewhere already carries its
+   *   own date, and a lapsed deadline is this context's alone: re-dating
+   *   either would outrank every sign-in the account's other devices made
+   *   since, and end their sessions too (#1149).
    */
-  private clearAuthData(): void {
+  private clearAuthData(disconnectedHere: boolean): void {
     if (!this.parentOrigin) {
       return
     }
@@ -4074,7 +4080,9 @@ export class SwarmIdProxy {
               ...app,
               connectedUntil: undefined,
               appSecret: undefined,
-              disconnectedAt: Date.now(),
+              disconnectedAt: disconnectedHere
+                ? Date.now()
+                : app.disconnectedAt,
             }
           }
           return app
@@ -4506,8 +4514,7 @@ export class SwarmIdProxy {
     message: { type: "disconnect"; requestId: string },
     event: MessageEvent,
   ): void {
-    // Clear auth data
-    this.clearAuthData()
+    this.clearAuthData(true)
 
     // Send response
     this.postMessage(event, {
@@ -4767,8 +4774,7 @@ export class SwarmIdProxy {
    * Handle disconnect button click
    */
   private handleDisconnectClick(): void {
-    // Clear auth data
-    this.clearAuthData()
+    this.clearAuthData(true)
 
     // Notify parent about auth status change
     this.sendToParent({
