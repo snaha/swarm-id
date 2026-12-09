@@ -21,6 +21,7 @@ import {
   rosterTopic,
   rosterIdentifier,
 } from "./device-roster"
+import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 const OWNER = new EthAddress("a".repeat(40))
 const ACCOUNT_ID = "b".repeat(40)
@@ -155,9 +156,12 @@ describe("readRoster — windowed-parallel scan", () => {
   })
 })
 
-// The per-read timeout (ROSTER_READ_TIMEOUT_MS) is module-private; the SOC read
-// is bounded by it. Driven here with fake timers + a hanging download.
-const ROSTER_READ_TIMEOUT_MS = 2500
+// The per-read timeout is the shared sync read limit; the SOC read is bounded
+// by it. Driven here with fake timers + a hanging download.
+const ROSTER_READ_TIMEOUT_MS = SYNC_READ_TIMEOUT_MS
+
+/** The slowest miss Solar Punk measured on the public gateway (#1150). */
+const SLOW_GATEWAY_READ_MS = 5700
 
 /**
  * Fake Bee where index `slowOnce` HANGS on its first SOC read (→ a timeout, not
@@ -171,6 +175,8 @@ function fakeBeeWithSlow(opts: {
   alwaysSlow?: number
   serverErrorOnce?: number
   alwaysServerError?: number
+  /** This index answers present, but only after `ms`. */
+  late?: { index: number; ms: number }
 }): { readCount: number; bee: unknown } {
   const topic = rosterTopic(ACCOUNT_ID)
   const identToIndex = new Map<string, number>()
@@ -189,6 +195,18 @@ function fakeBeeWithSlow(opts: {
           const n = (calls.get(index) ?? 0) + 1
           calls.set(index, n)
           if (index === opts.alwaysSlow) return new Promise(() => {}) // never settles
+          if (index === opts.late?.index) {
+            const ms = opts.late.ms
+            return new Promise((resolve) =>
+              setTimeout(
+                () =>
+                  resolve({
+                    payload: { toUint8Array: () => refForIndex(index) },
+                  }),
+                ms,
+              ),
+            )
+          }
           if (index === opts.slowOnce && n === 1) return new Promise(() => {})
           // A 5xx is inconclusive, like a timeout — the scan must not read it as
           // a confirmed-empty slot.
@@ -239,6 +257,23 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       owner: OWNER,
     })
     await vi.advanceTimersByTimeAsync(ROSTER_READ_TIMEOUT_MS) // fire the hang
+    expect((await promise).map((d) => d.deviceId)).toEqual(["dev-0"])
+  })
+
+  // #1150: the public gateway has taken up to 5.7 s to answer. A read that
+  // slow is an answer, not an outage, and must not need the retry.
+  it("reads a slot the gateway answers in 5.7 s on the first try", async () => {
+    const { bee } = fakeBeeWithSlow({
+      present: new Set([0]),
+      late: { index: 0, ms: SLOW_GATEWAY_READ_MS },
+    })
+    const promise = readRoster({
+      bee: bee as never,
+      accountId: ACCOUNT_ID,
+      owner: OWNER,
+    })
+    promise.catch(() => {})
+    await vi.advanceTimersByTimeAsync(SLOW_GATEWAY_READ_MS)
     expect((await promise).map((d) => d.deviceId)).toEqual(["dev-0"])
   })
 
