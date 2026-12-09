@@ -7,6 +7,27 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-07 A batch the contract does not hold is gone
+
+**Context.** `getDrives()` and `getPostageBatch()` read a drive's lifetime from the PostageStamp
+contract, then Bee, then a price estimate. The contract read gave the same "no answer" for an
+RPC failure and for a batch it does not hold, so an expired and reaped batch fell through to
+Bee, then to the estimate, which is the lifetime of a batch bought now with the recorded
+deposit, and to the record's `exists` and `usable` (#1151).
+
+**Decision.** The contract's "no such batch" is final: `exists: false`, `usable: false`,
+`batchTTL: 0`, source `chain`, and Bee is not asked. When the contract read fails and Bee has
+no answer either, the dApp is given the record's own lifetime as of when it was recorded, under a
+new source `stored`; the price estimate remains only for a record that was never measured. A
+batch bought in the last ten minutes is the exception: an RPC node that has not seen the
+purchase yet also says "no such batch", so for it that answer counts as a failed read.
+
+**Why.** The contract is where a batch exists, and Bee only mirrors it. The RPC and the Bee
+node are taken to be on one chain: a local cluster runs with its own chain and batches bought
+on it, and a local cluster beside a mainnet RPC is not a supported setup, so it gets no
+exception here. `stored` is its own source because an aged record is neither exact nor the
+fresh-batch estimate, and an app should be able to tell which it is showing.
+
 ## 2026-12-07 SwarmIdClient groups its Bee operations in bee-js 13's namespaces
 
 **Context.** `SwarmIdClient` exposed every Bee operation as a flat method (`uploadData`,

@@ -431,7 +431,12 @@ export const FileDataSchema = z.object({
 })
 
 /** Where a `batchTTL` came from: exact from the chain or Bee, a guess otherwise */
-export const BatchTTLSourceSchema = z.enum(["chain", "bee", "estimate"])
+export const BatchTTLSourceSchema = z.enum([
+  "chain",
+  "bee",
+  "stored",
+  "estimate",
+])
 export type BatchTTLSource = z.infer<typeof BatchTTLSourceSchema>
 
 export const PostageBatchSchema = z.object({
@@ -454,10 +459,12 @@ export const PostageBatchSchema = z.object({
   exists: z.boolean(),
   /**
    * Remaining lifetime in seconds, as of `batchTTLMeasuredAt`: read from the
-   * PostageStamp contract (`chain`) or the Bee node (`bee`) on every call, or
-   * failing both an estimate from the batch's purchase amount and the current
-   * price (`estimate`), which knows nothing of top-ups, dilutes or price moves
-   * since. `batchTTLSource` says which (#927).
+   * PostageStamp contract (`chain`) or the Bee node (`bee`) on every call.
+   * Failing both, the account's last record of it (`stored`), as of when it
+   * was recorded; or for a drive never measured, an estimate from the batch's
+   * purchase amount and the current price (`estimate`), which knows nothing
+   * of top-ups, dilutes or price moves since. `batchTTLSource` says which
+   * (#927, #1151).
    */
   batchTTL: z.number().optional(),
   batchTTLSource: BatchTTLSourceSchema.optional(),

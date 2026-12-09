@@ -303,30 +303,6 @@ export function calculateContractTTLSeconds(
 }
 
 /**
- * Convenience wrapper: fetches a batch's on-chain state and returns its
- * remaining TTL in seconds. This is the contract-backed counterpart to
- * {@link fetchBatchTTL} (which reads the Bee node), and unlike it works for any
- * batch the contract knows about, regardless of whether the configured Bee node
- * tracks it.
- *
- * @param contractAddress - PostageStamp contract address (defaults to mainnet;
- *          override for a local dev chain).
- * @returns Remaining TTL in seconds (`0` when expired), or `undefined` when the
- *          batch is unknown, the RPC request fails, or the price is zero.
- */
-export async function fetchBatchTTLFromContract(
-  rpcUrl: string,
-  batchId: string,
-  contractAddress: string = POSTAGE_STAMP_CONTRACT_ADDRESS,
-): Promise<number | undefined> {
-  const state = await fetchOnChainBatchState(rpcUrl, batchId, contractAddress)
-  if (state === undefined) {
-    return undefined
-  }
-  return calculateContractTTLSeconds(state)
-}
-
-/**
  * Resolves a batch's remaining TTL (seconds) from the most authoritative source
  * available, in order:
  *   1. The PostageStamp contract, read directly by batchId — ground truth that
@@ -334,9 +310,12 @@ export async function fetchBatchTTLFromContract(
  *   2. The Bee node's `batchTTL` — also live chain state, but only for batches
  *      the node tracks.
  *
- * This is the single canonical "best remaining TTL" lookup; callers layer a
- * price-based approximation ({@link calculateTTLSeconds}) on top when both
- * sources return `undefined`.
+ * A contract that answers "no such batch" is an answer, not a failed read: the
+ * batch is gone, with nothing left, and the Bee node is not
+ * asked (#1151). The RPC and the Bee node are taken to be on one chain.
+ *
+ * This is the single canonical "best remaining TTL" lookup; callers fall back
+ * to what they have on record when it returns `undefined`.
  *
  * @param gnosisRpcUrl - Gnosis Chain JSON-RPC URL (for the contract read)
  * @param beeUrl - Bee node URL (fallback)
@@ -354,20 +333,24 @@ export async function fetchAuthoritativeBatchTTL(
   batchId: string,
   localContractAddress?: string,
 ): Promise<BatchTTLReading | undefined> {
-  const contractAddress = resolvePostageStampContractAddress(
-    gnosisRpcUrl,
-    localContractAddress,
-  )
-  const fromChain = await fetchBatchTTLFromContract(
+  const onChain = await fetchOnChainBatchStateResult(
     gnosisRpcUrl,
     batchId,
-    contractAddress,
+    resolvePostageStampContractAddress(gnosisRpcUrl, localContractAddress),
   )
-  if (fromChain !== undefined) return { batchTTL: fromChain, source: "chain" }
+  if (onChain.status === "not-found") {
+    return { batchTTL: 0, source: "chain", gone: true }
+  }
+  if (onChain.status === "found") {
+    const fromChain = calculateContractTTLSeconds(onChain.state)
+    if (fromChain !== undefined) {
+      return { batchTTL: fromChain, source: "chain", gone: false }
+    }
+  }
   const fromBee = await fetchBatchTTL(beeUrl, batchId)
   return fromBee === undefined
     ? undefined
-    : { batchTTL: fromBee, source: "bee" }
+    : { batchTTL: fromBee, source: "bee", gone: false }
 }
 
 /**
@@ -408,19 +391,6 @@ export function blocksUntilUsable(blockNumber: number, head: number): number {
 export interface BatchTTLReading {
   batchTTL: number
   source: Extract<BatchTTLSource, "chain" | "bee">
+  /** The contract holds no such batch. */
+  gone: boolean
 }
-
-/**
- * Resolves a batch's existence and remaining TTL, treating the on-chain contract
- * as the source of truth. A contract `not-found` is authoritative — a Bee node
- * that happens to track the batch cannot override the chain. The Bee node is
- * consulted only when the contract read itself failed (RPC unreachable), as a
- * best-effort second opinion.
- *
- * Unlike {@link fetchAuthoritativeBatchTTL} (best-effort TTL, falls back to Bee
- * even on contract `not-found`), this is the stricter lookup for existence-aware
- * UI.
- *
- * @param localContractAddress - PostageStamp address for a local dev chain; only
- *          honoured against a local RPC (see {@link resolvePostageStampContractAddress}).
- */

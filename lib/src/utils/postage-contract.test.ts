@@ -11,7 +11,6 @@ import {
   blocksUntilUsable,
   fetchAuthoritativeBatchTTL,
   fetchBlockNumber,
-  fetchBatchTTLFromContract,
   fetchOnChainBatchState,
   fetchOnChainBatchStateResult,
   POSTAGE_STAMP_CONTRACT_ADDRESS,
@@ -289,34 +288,6 @@ describe("fetchOnChainBatchState", () => {
   })
 })
 
-describe("fetchBatchTTLFromContract", () => {
-  let fetchSpy: MockInstance<typeof fetch>
-
-  beforeEach(() => {
-    fetchSpy = vi.spyOn(globalThis, "fetch")
-  })
-
-  afterEach(() => {
-    fetchSpy.mockRestore()
-  })
-
-  it("returns the ground-truth TTL in seconds", async () => {
-    fetchSpy.mockResolvedValue(batchResponse(FULL_RESPONSE))
-
-    const ttl = await fetchBatchTTLFromContract("https://rpc.example", BATCH_ID)
-
-    expect(ttl).toBe(EXPECTED_TTL_SECONDS)
-  })
-
-  it("returns undefined when the batch is unknown", async () => {
-    fetchSpy.mockRejectedValue(new Error("network error"))
-
-    const ttl = await fetchBatchTTLFromContract("https://rpc.example", BATCH_ID)
-
-    expect(ttl).toBeUndefined()
-  })
-})
-
 describe("fetchAuthoritativeBatchTTL", () => {
   let fetchSpy: MockInstance<typeof fetch>
 
@@ -349,7 +320,11 @@ describe("fetchAuthoritativeBatchTTL", () => {
 
     const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
 
-    expect(ttl).toEqual({ batchTTL: EXPECTED_TTL_SECONDS, source: "chain" })
+    expect(ttl).toEqual({
+      batchTTL: EXPECTED_TTL_SECONDS,
+      source: "chain",
+      gone: false,
+    })
   })
 
   it("falls back to the Bee node batchTTL when the contract read fails", async () => {
@@ -361,7 +336,7 @@ describe("fetchAuthoritativeBatchTTL", () => {
 
     const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
 
-    expect(ttl).toEqual({ batchTTL: 86400, source: "bee" })
+    expect(ttl).toEqual({ batchTTL: 86400, source: "bee", gone: false })
   })
 
   it("returns undefined when both sources fail", async () => {
@@ -378,6 +353,28 @@ describe("fetchAuthoritativeBatchTTL", () => {
     const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
 
     expect(ttl).toBeUndefined()
+  })
+
+  const NOT_FOUND_RESPONSE = {
+    0: { result: "0x" + "0".repeat(64 * 6) },
+    1: { result: OUT_PAYMENT_RESULT },
+    2: { result: LAST_PRICE_RESULT },
+  }
+  // The contract's "no such batch" is an answer, not a failed read: the batch
+  // is gone, whatever a Bee node says (#1151).
+  it("reports a batch the contract no longer holds as gone, without asking Bee", async () => {
+    fetchSpy.mockImplementation((url) =>
+      Promise.resolve(
+        url === RPC
+          ? batchResponse(NOT_FOUND_RESPONSE)
+          : beeStampResponse(86400),
+      ),
+    )
+
+    const ttl = await fetchAuthoritativeBatchTTL(RPC, BEE, BATCH_ID)
+
+    expect(ttl).toEqual({ batchTTL: 0, source: "chain", gone: true })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 })
 

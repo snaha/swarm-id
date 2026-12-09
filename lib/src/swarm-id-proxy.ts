@@ -480,7 +480,13 @@ export class SwarmIdProxy {
    */
   private liveLifetimes = new Map<
     string,
-    { batchTTL: number; measuredAt: number; recordMeasuredAt: number }
+    {
+      batchTTL: number
+      measuredAt: number
+      recordMeasuredAt: number
+      /** The contract holds no such batch (#1151). */
+      gone: boolean
+    }
   >()
   /**
    * The chain head last read for the warm-up rule (#924), and when a read
@@ -1208,7 +1214,9 @@ export class SwarmIdProxy {
   /**
    * One authoritative read of a drive's remaining lifetime (#927): the
    * PostageStamp contract, then the Bee node. A reading is kept in
-   * `liveLifetimes`; a failed read keeps whatever was known.
+   * `liveLifetimes`; a failed read keeps whatever was known. So does a
+   * contract that holds no such batch while the batch may be warming up: an
+   * RPC node that has not seen the purchase yet answers that too (#1151).
    */
   private async measureLifetime(
     stamp: PostageStamp,
@@ -1227,10 +1235,12 @@ export class SwarmIdProxy {
         : undefined,
     ])
     if (reading === undefined) return undefined
+    if (reading.gone && this.mayBeWarmingUp(stamp, measuredAt)) return undefined
     this.liveLifetimes.set(batchId, {
       batchTTL: reading.batchTTL,
       measuredAt,
       recordMeasuredAt: stamp.updatedAt ?? stamp.createdAt,
+      gone: reading.gone,
     })
     return { ...reading, measuredAt }
   }
@@ -1246,14 +1256,17 @@ export class SwarmIdProxy {
     batchId: string,
     stored: StampLifetimeFields,
   ): StampLifetimeFields {
-    const live = this.liveLifetimes.get(batchId)
-    if (
-      !live ||
-      live.recordMeasuredAt !== (stored.updatedAt ?? stored.createdAt)
-    ) {
-      return stored
-    }
+    const live = this.liveReading(batchId, stored)
+    if (!live) return stored
     return { ...stored, batchTTL: live.batchTTL, updatedAt: live.measuredAt }
+  }
+
+  /** The chain's reading for the record it was taken over, if any. */
+  private liveReading(batchId: string, stored: StampLifetimeFields) {
+    const live = this.liveLifetimes.get(batchId)
+    return live?.recordMeasuredAt === (stored.updatedAt ?? stored.createdAt)
+      ? live
+      : undefined
   }
 
   /** Why the session refuses to stamp with `drive`, if it does. */
@@ -7293,9 +7306,12 @@ export class SwarmIdProxy {
 
     // Resolve TTL from live chain state: the PostageStamp contract first
     // (ground truth for any batch, even one this Bee node has never seen), then
-    // the Bee node's batchTTL. Fall back to the Swarmscan-price approximation
-    // only when neither authoritative source can answer (e.g. RPC unreachable
-    // and a public gateway that does not track the batch).
+    // the Bee node's batchTTL. When neither answers (RPC unreachable and a
+    // public gateway that does not track the batch), the record's own
+    // lifetime as of when it was recorded, and the Swarmscan-price
+    // approximation only for a
+    // record that was never measured: it is the lifetime of a batch bought
+    // now with the recorded deposit (#1151).
     // The reading is kept, so the refusal and the expiry timer follow what the
     // dApp is told (#927); the caller adopts it once the answer is out. The
     // dApp is also told where the figure came from and when, so it can show
@@ -7304,17 +7320,31 @@ export class SwarmIdProxy {
       | { batchTTL: number; source: BatchTTLSource; measuredAt: number }
       | undefined = await this.measureLifetime(stamp)
     if (lifetime === undefined && !signal?.aborted) {
-      try {
-        const pricePerGBPerMonth = await fetchSwarmPrice()
+      const measuredAt = Date.now()
+      // As of when it was recorded, so the dApp sees how old it is.
+      const stored = this.lifetimeOf(stamp.batchID.toHex(), stamp)
+      if (stored.batchTTL !== undefined) {
         lifetime = {
-          batchTTL: calculateTTLSeconds(stamp.amount, pricePerGBPerMonth),
-          source: "estimate",
-          measuredAt: Date.now(),
+          batchTTL: stored.batchTTL,
+          source: "stored",
+          measuredAt: stored.updatedAt ?? stored.createdAt,
         }
-      } catch (error) {
-        console.warn("[Proxy] Failed to calculate TTL:", error)
+      } else {
+        try {
+          const pricePerGBPerMonth = await fetchSwarmPrice()
+          lifetime = {
+            batchTTL: calculateTTLSeconds(stamp.amount, pricePerGBPerMonth),
+            source: "estimate",
+            measuredAt,
+          }
+        } catch (error) {
+          console.warn("[Proxy] Failed to calculate TTL:", error)
+        }
       }
     }
+    // The contract holds no such batch: gone, whatever the node or the record
+    // says, and still gone when a later read fails.
+    const gone = this.liveReading(stamp.batchID.toHex(), stamp)?.gone === true
 
     return {
       batchID: stamp.batchID.toHex(),
@@ -7322,15 +7352,16 @@ export class SwarmIdProxy {
       // Bee's own answer when it serves `/stamps`; otherwise the stored
       // verdict, held back while the batch is warming up (#924).
       usable:
-        details?.usable ??
-        (stamp.usable && this.blocksUntilUsable(stamp) === 0),
+        !gone &&
+        (details?.usable ??
+          (stamp.usable && this.blocksUntilUsable(stamp) === 0)),
       label: "", // PostageStamp doesn't store label
       depth: stamp.depth,
       amount: stamp.amount.toString(),
       bucketDepth: stamp.bucketDepth,
       blockNumber: stamp.blockNumber,
       immutableFlag: stamp.immutableFlag,
-      exists: details?.exists ?? stamp.exists,
+      exists: !gone && (details?.exists ?? stamp.exists),
       batchTTL: lifetime?.batchTTL,
       batchTTLSource: lifetime?.source,
       batchTTLMeasuredAt: lifetime?.measuredAt,
