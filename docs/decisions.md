@@ -7,6 +7,24 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-09 The sync read limit is 6 s
+
+**Context.** Every roster and state-pointer read gave up after 2.5 s (`SYNC_READ_TIMEOUT_MS`),
+and a read that gives up counts as inconclusive: the roster append is skipped, or a context that
+took a lane cannot read its published state and gives the lane back without writing. Solar Punk
+measured the public gateway's misses at 2.8 to 5.7 s (STR-09, #1150). Re-measured on 2026-12-09:
+60 misses, all clean 404s, 0.45 s median, 0.88 s at p90 and 2.7 s at worst. The gateway now
+speaks HTTP/2, so the six-request queue they also reported is gone.
+
+**Decision.** The limit is 6 s, covering the worst case measured. Their other proposal, capping
+the reads in flight per gateway, is not taken: HTTP/2 removed the queue it worked around.
+
+**Why.** A present chunk and a gateway miss both answer well before the limit, so a longer one
+costs nothing there. Only a read that would hang anyway (a slow or overloaded node) waits longer
+before it gives up, which makes that case slower to conclude (#835). A read refused for timing
+out on a gateway that would have answered costs more: a device that cannot join, or writes
+refused.
+
 ## 2026-12-07 A batch the contract does not hold is gone
 
 **Context.** `getDrives()` and `getPostageBatch()` read a drive's lifetime from the PostageStamp

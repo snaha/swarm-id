@@ -18,5 +18,10 @@
  * peers — so an absent target would otherwise block for tens of seconds. A
  * present chunk in its neighborhood retrieves well under this; a timed-out read
  * is treated as inconclusive (see each caller's sentinel handling).
+ *
+ * Sized for the public gateway's misses, which answer with a 404: 0.45 s
+ * median and 2.7 s at worst in our sample, up to 5.7 s in Solar Punk's (#1150).
+ * A present chunk or a gateway miss answers well before it, so only a read that
+ * would hang anyway waits the full bound.
  */
-export const SYNC_READ_TIMEOUT_MS = 2500
+export const SYNC_READ_TIMEOUT_MS = 6000
