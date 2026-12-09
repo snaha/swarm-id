@@ -1102,7 +1102,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             const batchTTL = batchId in perBatch ? perBatch[batchId] : ttl
             return batchTTL === undefined
               ? undefined
-              : { batchTTL, source: "chain" }
+              : { batchTTL, source: "chain", gone: false }
           })
       afterEach(() => chainSays(3600))
       /** A connection that outlasts every fake-timer test below. */
@@ -1450,6 +1450,113 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         await vi.waitFor(() =>
           expect(lastInfo().uploadUnavailableReason).toBe("stamp-expired"),
         )
+      })
+
+      const describedDrive = async (requestId: string): Promise<Drive> => {
+        await dispatch(
+          { type: "getDrives", requestId },
+          PARENT_ORIGIN,
+          parentWindow,
+        )
+        await vi.waitFor(() =>
+          expect(
+            messagesOfType("getDrivesResponse").some(
+              (response) => response.requestId === requestId,
+            ),
+          ).toBe(true),
+        )
+        return messagesOfType("getDrivesResponse")
+          .find((response) => response.requestId === requestId)
+          .drives.find((drive: Drive) => drive.batchID === BATCH_ID_HEX)
+      }
+
+      const contractHoldsNoSuchBatch = () =>
+        vi.mocked(fetchAuthoritativeBatchTTL).mockImplementation(async () => ({
+          batchTTL: 0,
+          source: "chain",
+          gone: true,
+        }))
+
+      it("describes a batch the contract no longer holds as gone (#1151)", async () => {
+        await connectWithTwoDrives()
+        await vi.waitFor(() =>
+          expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
+        )
+        contractHoldsNoSuchBatch()
+
+        expect(await describedDrive("g-gone")).toMatchObject({
+          exists: false,
+          usable: false,
+          batchTTL: 0,
+          batchTTLSource: "chain",
+        })
+        await vi.waitFor(() =>
+          expect(lastInfo().uploadUnavailableReason).toBe("stamp-expired"),
+        )
+      })
+
+      // A failed read after it falls back to the record, which still says
+      // the batch exists; the gone reading is what is known since.
+      it("keeps a gone batch gone when the next read fails (#1151)", async () => {
+        await connectWithTwoDrives()
+        contractHoldsNoSuchBatch()
+        await describedDrive("g-gone-first")
+        chainSays(undefined)
+
+        expect(await describedDrive("g-gone-then-failed")).toMatchObject({
+          exists: false,
+          usable: false,
+          batchTTL: 0,
+          batchTTLSource: "stored",
+        })
+      })
+
+      // An RPC node that has not seen the purchase yet answers "no such
+      // batch" for it too.
+      it("does not take a just-bought batch the contract does not hold yet for gone (#1151)", async () => {
+        const ONE_DAY_S = 86_400
+        await connectWithTwoDrives([
+          {
+            ...stampOf(BATCH_ID_HEX),
+            batchTTL: ONE_DAY_S,
+            createdAt: Date.now(),
+          },
+          stampOf(SECOND_BATCH_ID_HEX),
+        ])
+        contractHoldsNoSuchBatch()
+
+        expect(await describedDrive("g-just-bought")).toMatchObject({
+          exists: true,
+          batchTTL: ONE_DAY_S,
+          batchTTLSource: "stored",
+        })
+        expect(lastInfo().uploadUnavailableReason).not.toBe("stamp-expired")
+      })
+
+      // The price estimate is the lifetime of a batch bought now with the
+      // recorded deposit; the record's own lifetime is what was last known.
+      it("reports the stored lifetime when neither the chain nor Bee answers (#1151)", async () => {
+        const ONE_DAY_S = 86_400
+        const ONE_HOUR_MS = 3_600_000
+        const recordedAt = Date.now() - ONE_HOUR_MS
+        await connectWithTwoDrives([
+          {
+            ...stampOf(BATCH_ID_HEX),
+            batchTTL: ONE_DAY_S,
+            createdAt: recordedAt,
+          },
+          stampOf(SECOND_BATCH_ID_HEX),
+        ])
+        chainSays(undefined)
+
+        const drive = await describedDrive("g-stored")
+
+        // As of when it was recorded, so an app shows how old it is.
+        expect(drive).toMatchObject({
+          batchTTL: ONE_DAY_S,
+          batchTTLSource: "stored",
+          batchTTLMeasuredAt: recordedAt,
+        })
       })
 
       it("adopts what getPostageBatch() read from the chain (#927)", async () => {
