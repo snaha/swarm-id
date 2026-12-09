@@ -705,6 +705,7 @@ function revoked(app: ConnectedApp, tombstone: boolean): ConnectedApp {
       ? stampClocks(
           {
             drives: undefined,
+            appStorage: undefined,
             dataSharing: undefined,
             writeAccess: undefined,
             sessionDuration: undefined,

@@ -53,6 +53,14 @@ export const DRIVE_REQUEST_PRESETS = {
     label: 'Two drives',
     request: [{ kind: 'regular' }, { kind: 'regular' }],
   },
+  'scratch-two-regular': {
+    label: 'Scratch drive + two drives',
+    request: [
+      { kind: 'scratch' },
+      { kind: 'regular', description: 'Used to store your notes' },
+      { kind: 'regular', description: 'Used to store your photos' },
+    ],
+  },
   all: { label: 'All drives', request: 'all' },
   none: { label: 'No drive', request: [] },
 } satisfies Record<string, { label: string; request: DriveRequest | undefined }>

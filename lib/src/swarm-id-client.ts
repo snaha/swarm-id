@@ -1789,7 +1789,10 @@ export class SwarmIdClient {
       this.iframeOrigin + basePath,
       window.location.origin,
       this.metadata,
-      { permissions: this.permissions },
+      {
+        permissions: this.permissions,
+        appStorage: this.subsidisedGatewayUrl !== undefined,
+      },
     )
 
     const effectivePopupMode = options.popupMode ?? this.popupMode

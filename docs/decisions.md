@@ -203,6 +203,27 @@ pnpm.
 commit of ours. `24.x` is what `.nvmrc` and CI use, and `engineStrict` holds every
 install to it. Moving to a later Node means replacing Corepack in the deploy commands.
 
+## 2026-12-01 The user's choice on an app's own storage outranks their stamp
+
+**Context.** An app that passes a `subsidisedGatewayUrl` offers storage of its own. The proxy
+used it only as a fallback when the session had no usable stamp, so the user could not pick the
+app's storage while holding a drive, and could not refuse it while holding none. The designs
+give that choice a switch, on the connect screen and on the app's page
+([#999](https://github.com/snaha/swarm-id/issues/999)).
+
+**Decision.** The connected-app record keeps the choice, `appStorage`, on its own clock like the
+rest of the grant, and `offersStorage`, whether the app offered storage at its last connect. On,
+writes that name no drive go to the gateway even with a stamp; off, they never fall back to it;
+absent, the fallback rule stands. A custom Bee node still drops the gateway whatever the choice.
+The drive grant is left as it is when the switch moves, so turning it off goes back to the same
+drives. The connect screen writes the choice whichever way it is set, starting it on only for an
+account with no regular drive, and on a reconnect where the user left it.
+
+**Why.** Whoever pays decides where the data lives, and the user has to be able to see and
+change that. Keeping the drives in the grant makes the switch reversible without asking for
+drives again; a fact about the app (`offersStorage`) on the record lets the app's page offer the
+switch without the app being open.
+
 ## 2026-12-01 The identity UI builds on shadcn-svelte and bits-ui, matching the Figma components
 
 **Context.** `ui/` wrote its shadcn-style primitives by hand with no headless library, so its

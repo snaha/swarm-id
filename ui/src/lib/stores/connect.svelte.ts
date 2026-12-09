@@ -31,6 +31,8 @@ export interface ConnectRequest {
    * keeps the account default.
    */
   permissions?: Permissions
+  /** The app offers storage of its own (a subsidised gateway), #1009. */
+  appStorage?: boolean
 }
 
 /**
@@ -133,6 +135,7 @@ export const connectStore = {
       appIcon: params.get('appIcon') ?? undefined,
       partitionChallenge,
       permissions: parsePermissions(params.get('permissions')),
+      appStorage: params.get('appStorage') === '1',
     }
     return true
   },

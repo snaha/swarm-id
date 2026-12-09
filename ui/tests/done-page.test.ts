@@ -41,6 +41,18 @@ function grantOf(page: Page) {
   }, DEMO_URL)
 }
 
+/** The demo's app entry's choice on the app's own storage. */
+function appStorageOf(page: Page) {
+  return page.evaluate((appUrl) => {
+    const doc = JSON.parse(localStorage.getItem('swarm-id-accounts') ?? '{}') as {
+      data?: { connectedApps?: { appUrl: string; appStorage?: boolean }[] }[]
+    }
+    return doc.data
+      ?.flatMap((account) => account.connectedApps ?? [])
+      .find((app) => app.appUrl === appUrl)?.appStorage
+  }, DEMO_URL)
+}
+
 /** Asserts the shared done view's drive pitch (the no-drive branch). */
 async function expectDrivePitch(page: Page) {
   await expect(page.getByText('Your Swarm ID is ready!')).toBeVisible()
@@ -298,6 +310,111 @@ test('a drive request renders a row per drive and grants what was picked', async
   await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
   await page.goto('/')
   expect(await grantOf(page)).toBe('all')
+})
+
+// #1009, "Subsidised storage": an app with storage of its own offers it in place
+// of the regular drive, on by default for an account with no drive to use instead.
+test("the app's own storage stands in for the regular drive", async ({ page }) => {
+  await page.goto(DEMO_URL)
+  await page.evaluate(() => {
+    localStorage.setItem('swarm-id-demo-drive-request', 'regular-scratch')
+    localStorage.setItem('swarm-id-demo-subsidised-gateway', 'true')
+  })
+  await page.reload()
+  const popup = await openConnectPopup(page)
+  await completeCreateFlow(popup)
+
+  // No drive of the user's: the app's storage is on, the regular row is not
+  // shown, and the user is told who pays and offered a drive of their own.
+  const appStorage = popup.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+  await expect(popup.getByText(`${APP_NAME} pays for your storage.`)).toBeVisible()
+  await expect(popup.getByText('Use your own drive')).toHaveCount(0)
+  // The scratch row is not the app's to stand in for.
+  await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
+
+  // Off: the regular row is back, as the alternative.
+  await appStorage.click()
+  await expect(popup.getByText('Use your own drive')).toBeVisible()
+  await expect(popup.getByText(`${APP_NAME} pays for your storage.`)).toHaveCount(0)
+  await appStorage.click()
+
+  await goToApp(popup)
+  await expect(page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()).toBeVisible({
+    timeout: CONNECTED_TIMEOUT_MS,
+  })
+  // On the app's storage, no drive of the user's is granted, and the choice
+  // is recorded.
+  await page.goto('/')
+  expect(await grantOf(page)).toEqual([])
+  expect(await appStorageOf(page)).toBe(true)
+
+  // Turned off, "off" is recorded too, so the proxy does not fall back to
+  // the app's gateway for want of a stamp (#1108).
+  const accountButton = page.getByRole('button', { name: /0x|[0-9a-f]{6}\.\.\./ }).first()
+  const reconnect = async () => {
+    await page.goto(DEMO_URL)
+    await accountButton.click()
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+    const reopened = await openConnectPopup(page)
+    await reopened.getByRole('button', { name: /0x[0-9a-fA-F]{4}/ }).click()
+    await reopened.getByRole('textbox', { name: 'Account password' }).fill(PASSWORD)
+    await reopened.getByRole('button', { name: 'Confirm' }).click()
+    return reopened
+  }
+  let again = await reconnect()
+  const switchAgain = again.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(switchAgain).toHaveAttribute('aria-checked', 'true')
+  await switchAgain.click()
+  await goToApp(again)
+  await expect(accountButton).toBeVisible({ timeout: CONNECTED_TIMEOUT_MS })
+  await page.goto('/')
+  expect(await appStorageOf(page)).toBe(false)
+
+  // A reconnect keeps that choice, though the account still has no drive.
+  again = await reconnect()
+  await expect(
+    again.getByRole('switch', { name: 'Use storage provided by this app' }),
+  ).toHaveAttribute('aria-checked', 'false')
+})
+
+// The switch stands in for every regular row, though the app listed a scratch
+// drive first, and each row keeps its own description when there are several.
+test("the app's storage switch covers several regular rows after a scratch row", async ({
+  page,
+}) => {
+  await page.goto(DEMO_URL)
+  await page.evaluate(() => {
+    localStorage.setItem('swarm-id-demo-drive-request', 'scratch-two-regular')
+    localStorage.setItem('swarm-id-demo-subsidised-gateway', 'true')
+  })
+  await page.reload()
+  const popup = await openConnectPopup(page)
+  await completeCreateFlow(popup)
+
+  const appStorage = popup.getByRole('switch', { name: 'Use storage provided by this app' })
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+  await expect(popup.getByText('Drives', { exact: true })).toBeVisible()
+  await expect(popup.getByText('Used to store your notes')).toHaveCount(0)
+  await expect(popup.getByText('Scratch drive', { exact: true })).toBeVisible()
+
+  // The box's "Set up a drive" sets up a regular drive, not the scratch drive
+  // the app listed first.
+  await popup
+    .getByText(`${APP_NAME} pays for your storage.`)
+    .locator('..')
+    .locator('..')
+    .getByRole('button', { name: 'Set up a drive' })
+    .click()
+  await expect(popup.getByRole('dialog', { name: 'Add drive', exact: true })).toBeVisible()
+  await popup.keyboard.press('Escape')
+  await expect(popup.getByRole('dialog')).toHaveCount(0)
+  await expect(appStorage).toHaveAttribute('aria-checked', 'true')
+
+  await appStorage.click()
+  await expect(popup.getByText('Used to store your notes')).toBeVisible()
+  await expect(popup.getByText('Used to store your photos')).toBeVisible()
+  await expect(popup.getByText('Use your own drive')).toHaveCount(0)
 })
 
 // #879: a row waits on a drive, and the drive is created in another tab of the
