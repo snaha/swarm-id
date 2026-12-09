@@ -34,7 +34,6 @@
     { value: 'dark', label: 'Dark', icon: Moon },
   ] as const
 
-  const PRODUCT_PAGE_URL = 'https://swarm-id.snaha.net'
   const DOCUMENTATION_URL = 'https://swarm.snaha.net/docs'
 
   let dialogOpen = $state(false)
@@ -66,7 +65,7 @@
 
   <DropdownMenuSeparator />
 
-  <DropdownMenuItem href={PRODUCT_PAGE_URL} target="_blank" rel="noopener noreferrer">
+  <DropdownMenuItem href={resolve(routes.PRODUCT)} target="_blank" rel="noopener noreferrer">
     <Globe class="size-4 shrink-0" />
     <span class="flex-1 whitespace-nowrap">Product page</span>
     <ExternalLink class="text-muted-foreground size-3.5 shrink-0" />
