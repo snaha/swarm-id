@@ -680,7 +680,12 @@ describe("SwarmIdProxy auth button", () => {
 
     expect(open).toHaveBeenCalledTimes(2)
     expect(source.postMessage).toHaveBeenCalledWith(
-      { type: "connectResponse", requestId: "r1", success: false },
+      {
+        type: "connectResponse",
+        requestId: "r1",
+        success: false,
+        challenge: expect.any(String),
+      },
       { targetOrigin: "https://app.example.com" },
     )
     expect(internal.isConnecting).toBe(true)

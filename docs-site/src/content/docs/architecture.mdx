@@ -110,7 +110,11 @@ session per app origin in it.
 Where the two are cross-site, or the browser partitions storage regardless (Safari's Intelligent
 Tracking Prevention, strict privacy settings elsewhere), the iframe gets its own store. The connect
 popup hands it the account's synced view (drives and signer keys, never the vault) through
-`window.opener`, and the iframe keeps the session in its own partition, so a reload does not repeat
+`window.opener`. When the browser does not let the iframe open the popup on a click in your page
+(Firefox never does), your page opens it, and the popup hands over to the iframe among your page's
+frames. The iframe must then be a direct child of the page that calls `connect()`, and the page
+must not send `Cross-Origin-Opener-Policy: same-origin` (use `same-origin-allow-popups`), which
+cuts the popup off from its opener. The iframe keeps the session in its own partition, so a reload does not repeat
 the handshake. That iframe is a full writer and a peer on the [account bus](../account-bus/),
 which is how a revoke or a rename made anywhere else still reaches it while it is open.
 [#277](https://github.com/snaha/swarm-id/issues/277) has the background.

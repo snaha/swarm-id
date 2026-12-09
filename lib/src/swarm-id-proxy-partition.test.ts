@@ -639,6 +639,66 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     })
   }
 
+  // Firefox never lets the iframe open the popup on the parent's click (#751).
+  // The answer then carries the challenge, so the parent can open the popup
+  // itself — and the handover that popup sends on that challenge is taken,
+  // although this iframe opened nothing.
+  it("hands the parent its challenge when the popup is blocked, and accepts the handover on it", async () => {
+    vi.mocked(window.open).mockReturnValueOnce(null)
+    await dispatch(
+      { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
+      PARENT_ORIGIN,
+      parentWindow,
+    )
+    await dispatch(
+      { type: "connect", requestId: "r2" },
+      PARENT_ORIGIN,
+      parentWindow,
+    )
+    const challenge = localStorageFake.getItem(STORAGE_CHALLENGE_KEY)
+    expect(messagesOfType("connectResponse")).toEqual([
+      { type: "connectResponse", requestId: "r2", success: false, challenge },
+    ])
+
+    await sendSetSecret(challenge!, {
+      account: serializeSyncedAccount(makeSyncedAccount()),
+    })
+    expect(messagesOfType("authSuccess")).toHaveLength(1)
+  })
+
+  // Without the click's activation the popup is refused anyway, and Firefox
+  // says so in a blocker bar above the window the parent then opens. Not
+  // trying skips the bar; the parent gets the challenge all the same.
+  it("does not try a popup it has no activation for", async () => {
+    Object.defineProperty(navigator, "userActivation", {
+      value: { isActive: false, hasBeenActive: false },
+      configurable: true,
+    })
+    try {
+      await dispatch(
+        { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
+        PARENT_ORIGIN,
+        parentWindow,
+      )
+      await dispatch(
+        { type: "connect", requestId: "r2" },
+        PARENT_ORIGIN,
+        parentWindow,
+      )
+      expect(window.open).not.toHaveBeenCalled()
+      expect(messagesOfType("connectResponse")).toEqual([
+        {
+          type: "connectResponse",
+          requestId: "r2",
+          success: false,
+          challenge: localStorageFake.getItem(STORAGE_CHALLENGE_KEY),
+        },
+      ])
+    } finally {
+      Reflect.deleteProperty(navigator, "userActivation")
+    }
+  })
+
   // The lease cache is a HINT at which lane this device holds, and a lane is
   // one partition of one batch. Keyed per account alone, the two coordinators
   // an account has whenever a dApp carries a per-app stamp override share one

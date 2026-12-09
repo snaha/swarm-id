@@ -7,6 +7,27 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-09 The connect popup hands over to the opener's frames
+
+**Context.** On partitioned storage `connect()` asks the proxy iframe to open the popup, so
+`window.opener` is the iframe and the session can be handed over. The click is on the app's page,
+and Firefox never lets the iframe open a window on it (#909); Solar Punk saw the same in Chrome
+(#1147). The page then opened the popup itself, without a challenge, and the sign-in went to a
+store the partitioned iframe never reads.
+
+**Decision.** A blocked proxy popup answers with its challenge, the page's popup carries it, and
+the popup posts the handover to the opener and to each of the opener's frames, with the identity
+origin as target. The proxy tries no popup it has no user activation for. The challenge armed
+ahead of the click (#914) is left for later.
+
+**Why.** It fixes the dead end with three small changes and no new message. The payload holds
+signer keys, but the target origin limits it to identity-origin frames, and a frame acts only on
+its own challenge and its own parent's origin, the checks the proxy already makes. Knowing the
+challenge gives the app's page nothing: it cannot post as the identity origin. Not trying a popup
+that will be refused keeps Firefox from showing a blocker bar above the window that does open.
+The limits are a proxy iframe nested more than one frame deep and an app page that sends
+`Cross-Origin-Opener-Policy: same-origin`; both are documented.
+
 ## 2026-12-07 SwarmIdClient groups its Bee operations in bee-js 13's namespaces
 
 **Context.** `SwarmIdClient` exposed every Bee operation as a flat method (`uploadData`,
