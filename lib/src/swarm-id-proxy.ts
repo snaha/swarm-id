@@ -4649,6 +4649,11 @@ export class SwarmIdProxy {
       type: "connectResponse",
       requestId: message.requestId,
       success,
+      // Blocked — Firefox refuses an iframe a popup on the parent's click
+      // (#751). The parent opens it instead, with this attempt's challenge,
+      // and `handlePopupMessage` accepts the handover on that challenge
+      // whichever window delivers it.
+      challenge: success ? undefined : this.pendingChallenge,
     })
   }
 
@@ -4681,6 +4686,13 @@ export class SwarmIdProxy {
         appStorage: this.subsidisedGatewayUrl !== undefined,
       },
     )
+
+    // No activation here (the click was on the parent's page): the browser
+    // would refuse the popup anyway, Firefox with a blocker bar above the
+    // window the parent then opens with this challenge. Not trying skips it.
+    if ("userActivation" in navigator && !navigator.userActivation.isActive) {
+      return false
+    }
 
     // Open as popup or full window based on popupMode (per-call override takes precedence)
     const effectivePopupMode = options?.popupMode ?? this.popupMode
