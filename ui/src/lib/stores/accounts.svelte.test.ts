@@ -402,8 +402,7 @@ describe('Account.setAppPermissions — drives', () => {
 
 // The account syncs to its default drive, and a scratch drive overwrites its
 // oldest data, so the default is always a regular drive (#862).
-// #885: the sharing switches, pinned per app on the grant's clock, or set
-// account-wide on the settings clock.
+// #885: the sharing switches, pinned per app on the grant's clock.
 describe('Account sharing switches', () => {
   const APP_URL = 'https://app.example.com'
 

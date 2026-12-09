@@ -16,8 +16,9 @@
   behind (#925). An app that offered storage of its own at its last connect
   gets a switch for it on top, confirmed both ways. It shows where the app's
   writes go, by the proxy's rule: the user's choice, or with none made, on
-  when the app has no drive to write to. While on, the drives are hidden, as
-  the app no longer writes to them.
+  when the app has no drive to write to. While on, a write that names no drive
+  goes to the app's storage, so no drive is primary; the drives stay listed,
+  as a write that names one still lands there.
 
   App permissions (#998): the session length, applied at the app's next
   connect (a running session keeps its deadline), with the account default
@@ -125,6 +126,8 @@
     ),
   )
   let storageSwitchTo = $state<boolean | undefined>(undefined)
+  /** The drive badged primary: none while the app's storage takes those writes. */
+  const shownPrimaryHex = $derived(usesAppStorage ? undefined : primaryHex)
 
   // An edit that takes drives away waits for the user to confirm it (#925).
   // `before` is the grant it was proposed against, so a change that lands
@@ -150,6 +153,11 @@
   )
   /** The row "Change drive" is open for; -1 once the grant no longer holds it. */
   const changingIndex = $derived(rows.findIndex((row) => row.chosen === changing?.from))
+  // A drive that leaves the grant closes its dialog for good, so it does not
+  // reopen if another device gives the drive back.
+  $effect(() => {
+    if (changing && changingIndex === -1) changing = undefined
+  })
 
   function nameOf(hex: string): string {
     const drive = drives.find((candidate) => candidate.batchID.toHex() === hex)
@@ -290,9 +298,7 @@
       </label>
     {/if}
 
-    {#if usesAppStorage}
-      <!-- The drives are hidden: the app no longer writes to them. -->
-    {:else if app.drives === 'all'}
+    {#if app.drives === 'all'}
       <label class="flex w-full items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -311,24 +317,26 @@
         </span>
       </label>
     {:else if listed.length === 0}
-      <Alert role="note">
-        <CircleAlert class="text-muted-foreground" />
-        <AlertTitle>No storage set up</AlertTitle>
-        <AlertDescription>
-          {#if offersStorage}
-            You’re not using storage provided by this app, so it can’t store data. Switch it on
-            above, or open the app to set up your own storage: it may ask you to choose drives.
-          {:else}
-            This app can’t store data yet. Open the app to set up storage: it may ask you to choose
-            drives.
-          {/if}
-        </AlertDescription>
-      </Alert>
+      {#if !usesAppStorage}
+        <Alert role="note">
+          <CircleAlert class="text-muted-foreground" />
+          <AlertTitle>No storage set up</AlertTitle>
+          <AlertDescription>
+            {#if offersStorage}
+              You’re not using storage provided by this app, so it can’t store data. Switch it on
+              above, or open the app to set up your own storage: it may ask you to choose drives.
+            {:else}
+              This app can’t store data yet. Open the app to set up storage: it may ask you to
+              choose drives.
+            {/if}
+          </AlertDescription>
+        </Alert>
+      {/if}
     {:else}
       <ul class="flex w-full flex-col gap-2">
         {#each listed as { row, index } (row.chosen)}
           {@const drive = drives.find((candidate) => candidate.batchID.toHex() === row.chosen)}
-          {@const primary = row.chosen === primaryHex}
+          {@const primary = row.chosen === shownPrimaryHex}
           {@const canChange = choicesFor(index).length > 0}
           <li class="border-border flex w-full items-center gap-2 rounded-md border p-2 pl-4">
             <p class="truncate text-sm">{nameOf(row.chosen)}</p>
@@ -452,7 +460,7 @@
   <AppDrivesDialog
     appName={app.appName}
     takenAway={pending.takenAway}
-    keepsAny={pending.keepsAny}
+    keepsAny={pending.keepsAny || usesAppStorage}
     shrinks={pending.shrinks}
     onConfirm={() => confirm(pending)}
     onCancel={() => (pending = undefined)}
@@ -464,7 +472,7 @@
     appName={app.appName}
     title="Change drive"
     takenAway={changeProposal.takenAway}
-    keepsAny={changeProposal.keepsAny}
+    keepsAny={changeProposal.keepsAny || usesAppStorage}
     shrinks={changeProposal.shrinks}
     onConfirm={() => confirm(changeProposal)}
     onCancel={() => (changing = undefined)}
@@ -484,10 +492,11 @@
 {/if}
 
 {#if storageSwitchTo !== undefined}
+  {@const on = storageSwitchTo}
   <AppStorageDialog
-    on={storageSwitchTo}
+    {on}
     hasDrives={listed.length > 0 || app.drives === 'all'}
-    onConfirm={() => setAppStorage(storageSwitchTo!)}
+    onConfirm={() => setAppStorage(on)}
     onCancel={() => (storageSwitchTo = undefined)}
   />
 {/if}
