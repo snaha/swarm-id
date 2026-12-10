@@ -213,6 +213,13 @@ context that reconnects is a new participant and holds nothing.
      reads it, and the lane is just as safe if it is lost.
 5. **Every context answers**, also for lanes of batches it never writes. A claimant waits
    for everyone present.
+6. **Acknowledging an upload.** Once the entry that stands for an upload is on Swarm, the
+   holder sends `lane-seq` with the entry's number to everyone. A context that receives it
+   keeps the highest number it has heard for that lane, answers `lane-seq-known`, names
+   that number in its own `lane-free` answers, and does not resume the lane below it. The
+   holder reports the upload as stored only when a round trip with the server that it
+   began after writing the entry has completed, and every context then in the room has
+   answered. It sends `lane-seq` again with every tick until then.
 
 ```json
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
@@ -221,6 +228,10 @@ context that reconnects is a new participant and holds nothing.
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12 }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
+{ "type": "lane-seq",   "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
+  "from": "<peer id>", "seq": 12 }
+{ "type": "lane-seq-known", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
+  "from": "<peer id>", "to": "<peer id>", "seq": 12 }
 ```
 
 Messages may be lost, late, repeated or reordered; the rules hold regardless. A message

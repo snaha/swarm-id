@@ -7,6 +7,41 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-10 An upload is acknowledged once the room knows its entry
+
+**Context.** The entry below closed the handover. A lane taken **unanswered** still
+depended on Swarm serving an acknowledged entry within two seconds: a holder whose socket
+has died may acknowledge uploads for `LEASE_STOP_MS`, a claimant takes the lane after
+`LEASE_WAIT_MS` of absence, and nobody could tell it the entry's number. The signaling
+server is already required for any write, and it only relays.
+
+**Decision.** After each publish the holder sends the entry's number to the room
+(`lane-seq`), and every context keeps the highest number it heard per lane and answers
+(`lane-seq-known`). The upload is acknowledged only when a round trip with the server,
+begun after the entry was written, has completed and every context then in the room has
+answered (`BusLane.settle`). No context resumes a lane below what it heard, and it names
+that number in its `lane-free` answers. In the model this is `RoomKnows`
+(`LanePointer.tla`); `PointerNoRoomKnows.cfg` is the fault.
+
+**Why.** A holder cut off from the server gets no round trip and acknowledges nothing, so
+the two-second window is gone, and a context that was in the room knows the number
+however it comes by the lane. The server keeps no state: the contexts in the room are the
+memory. Considered and not done: the server storing each lane's newest entry. It would
+also cover the case below, and it would make the server something whose loss or restart
+loses state, where today a room is only a set of open sockets.
+
+- **Left to Swarm:** a context that joins after the last acknowledgment and finds nobody
+  who knows the number. The entry has then been on Swarm for at least `LEASE_WAIT_MS`
+  (eight seconds, not two) before that context reads. A reload in one browser is not this
+  case: the browser remembers its own last entry. `PointerLongLag.cfg` is this case.
+  Whether eight seconds is enough is still not measured against a real Bee.
+- **The cost** is one round trip with the server and one answer per context for every
+  acknowledged upload, and a context that stays in the room without answering holds every
+  acknowledgment up until the server drops it (four ticks), as it already held up every
+  claim.
+- What a context heard is kept in memory, for as long as the page lives.
+- The late entry of the entry below is unchanged.
+
 ## 2026-12-10 A lane that is handed over is resumed from the entry its holder names
 
 **Context.** A context that takes a lane finds the lane's newest state-pointer entry by

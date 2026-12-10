@@ -143,6 +143,9 @@ confirmation. Three things keep such an upload from doing harm:
    chunks are written; the publish asks again just before it writes the pointer entry; and
    the upload is acknowledged only if the hold stands after the publish too. A lane lost
    and taken again meanwhile is another hold, whose counter knows nothing of the upload.
+4. **The room knows the entry.** Between the publish and the acknowledgment the holder
+   tells every context in the room the entry's number and waits for each to answer
+   (`BusLane.settle`), so that whoever takes the lane next does not resume below it.
 
 A handover never lands mid-upload, because a holder with a write in flight answers
 `lane-held` and keeps the lane.

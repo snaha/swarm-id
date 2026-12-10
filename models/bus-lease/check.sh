@@ -62,6 +62,8 @@ if [ "${FULL:-}" = 1 ]; then expect pass Pointer tlc Pointer LanePointer; fi
 expect fail PointerReachable tlc PointerReachable LanePointer
 expect fail PointerNoFreeSeq tlc PointerNoFreeSeq LanePointer
 expect fail PointerLongLag tlc PointerLongLag LanePointer
+expect fail PointerNoRoomKnows tlc PointerNoRoomKnows LanePointer
+if [ "${FULL:-}" = 1 ]; then expect pass PointerRoomKnows tlc PointerRoomKnows LanePointer; fi
 expect fail PointerSkew tlc PointerSkew LanePointer
 
 # Liveness (BusLeaseLive.tla): a lane somebody keeps asking for is taken.

@@ -106,6 +106,35 @@ export const LaneHeldMessageSchema = z.object({
   to: PeerIdSchema,
 })
 
+const laneEntryFields = {
+  accountId: laneFields.accountId,
+  batchId: laneFields.batchId,
+  partition: laneFields.partition,
+  from: laneFields.from,
+  /** An entry of the lane's state pointer. */
+  seq: z.number().int().positive(),
+}
+
+/**
+ * "Entry `seq` of this lane's state is on Swarm", from the lane's holder to
+ * everyone in the room. The holder acknowledges the upload the entry stands
+ * for only once every context in the room has answered `lane-seq-known`.
+ */
+export const LaneSeqMessageSchema = z.object({
+  type: z.literal("lane-seq"),
+  ...laneEntryFields,
+})
+
+/**
+ * "I know of entry `seq`, and will not resume this lane below it", to the
+ * holder that announced it.
+ */
+export const LaneSeqKnownMessageSchema = z.object({
+  type: z.literal("lane-seq-known"),
+  ...laneEntryFields,
+  to: PeerIdSchema,
+})
+
 /**
  * "This device is live." Published on joining the room and every
  * `PRESENCE_INTERVAL_MS` (`presence.ts`); a receiver stamps its own clock, so
@@ -125,6 +154,8 @@ export const BusMessageSchema = z.discriminatedUnion("type", [
   LaneClaimMessageSchema,
   LaneFreeMessageSchema,
   LaneHeldMessageSchema,
+  LaneSeqMessageSchema,
+  LaneSeqKnownMessageSchema,
   PresenceMessageSchema,
 ])
 

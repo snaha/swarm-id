@@ -32,6 +32,15 @@
  * newest entry the holder published (`seq`), so the next holder knows what it
  * must be able to read before it writes, however long the entry takes to
  * become readable (#1169).
+ *
+ * The same goes for a lane taken unanswered, as far as the room can make it
+ * so: the holder tells everyone of each entry it publishes, and `settle()`
+ * ends once a round trip with the server, made after the entry was written,
+ * shows nobody in the room who has not said it knows the entry. An upload is
+ * acknowledged only then (`batch-write-coordinator.ts`). A holder cut off
+ * from the server acknowledges nothing, and a context that was in the room
+ * does not resume below what it heard. What is left is a context that joins
+ * a room where nobody knows the lane's newest entry: it has only Swarm to ask.
  */
 
 import type { BusMessage, BusMessageInput } from "../bus/messages"
@@ -46,11 +55,11 @@ export const LEASE_STOP_MS = 6000
  * time, and `3 * Wait >= 4 * TStop` when one may run up to a third faster than
  * another: 8000 / 6000 meets that exactly, with no slack.
  *
- * The same margin is all the time an acknowledged pointer entry has to become
- * readable for a context that takes the lane unanswered, and nothing enforces
- * it. A lane that is handed over does not depend on it: the "free" answer
- * names the entry (`models/bus-lease`, `LanePointer.tla`; `docs/decisions.md`,
- * 2026-12-10).
+ * It is also the least time an acknowledged pointer entry has had to become
+ * readable when a context that joined the room after it was acknowledged
+ * takes the lane unanswered, and nothing enforces that it is enough. A
+ * context that was in the room, or is answered, knows the entry by number
+ * (`settle()`; `docs/decisions.md`, 2026-12-10).
  */
 export const LEASE_WAIT_MS = 8000
 
@@ -76,12 +85,28 @@ export interface LaneLiveness {
   confirmedAgoMs(): number
   absentExceptMs(ids: ReadonlySet<string>): number
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void
+  /** Start a round trip with the server now, without waiting for its beat. */
+  requestConfirmation?(): void
 }
 
 export type LaneMessage =
   | { kind: "claim"; from: string; round: string; gentle?: boolean }
   | { kind: "free"; from: string; to: string; round: string; seq?: number }
   | { kind: "held"; from: string; to: string; round: string }
+  /** The holder published entry `seq`; to everyone. */
+  | { kind: "entry"; from: string; seq: number }
+  /** `from` knows of entry `seq`; to the holder that announced it. */
+  | { kind: "known"; from: string; to: string; seq: number }
+
+/** An entry the holder is waiting for the room to know (`settle`). */
+interface Settling {
+  seq: number
+  /** When the wait began, on `performance.now()`. */
+  since: number
+  known: Set<string>
+  resolve(): void
+  reject(error: Error): void
+}
 
 export interface BusLaneOptions {
   liveness: LaneLiveness
@@ -104,6 +129,11 @@ export interface BusLaneOptions {
    * none.
    */
   publishedSeq?(): number | undefined
+  /**
+   * The newest entry a holder of this lane announced while this context was
+   * in the room; 0 for none.
+   */
+  heardSeq?(): number
   onAcquired?(): void
   /** The lane was held and no longer is: handed over, or the connection went
    *  unconfirmed for too long. Not called for `release()`. */
@@ -135,6 +165,7 @@ export class BusLane {
   /** Stood down for a lower id: no new claim before the next confirmation.
    *  Asking again at once knocks the winner's other rivals down in turn. */
   private stoodDown = false
+  private settling = new Set<Settling>()
   private stopListening: () => void
 
   constructor(private readonly opts: BusLaneOptions) {
@@ -143,6 +174,11 @@ export class BusLane {
       // A new connection holds nothing. A late confirmation of the same one
       // ends nothing: this device stayed in the room and freed no claim.
       if (this.mode === "holding") this.holds()
+      // An announcement may have been lost, or sent before a context joined.
+      for (const seq of new Set([...this.settling].map((s) => s.seq))) {
+        this.sendEntry(seq)
+      }
+      this.trySettle()
       if (this.mode === "claiming") {
         // Claimed on a connection that is gone: nothing is sent under its
         // name, which a path that names no sender would take at its word.
@@ -185,12 +221,37 @@ export class BusLane {
   }
 
   /**
-   * The newest state-pointer entry anyone who answered the last claim knows
-   * of; 0 when nobody named one. Whoever takes the lane must not resume below
-   * it.
+   * The newest state-pointer entry this context heard a holder announce, or
+   * anyone who answered the last claim knows of; 0 for none. Whoever takes
+   * the lane must not resume below it.
    */
   get floorSeq(): number {
-    return this.floor
+    return Math.max(this.floor, this.opts.heardSeq?.() ?? 0)
+  }
+
+  /**
+   * Tell the room that entry `seq` is published, and wait until everyone in
+   * it knows: a round trip with the server begun after this call has
+   * completed, and nobody is in the room who has not answered. Rejects when
+   * the lane is not held, or stops being held first. It does not give up by
+   * itself: a context that stays in the room and never answers is waited for
+   * until the server drops it.
+   */
+  settle(seq: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.settling.add({
+        seq,
+        since: performance.now(),
+        known: new Set(),
+        resolve,
+        reject,
+      })
+      if (this.mode === "holding") {
+        this.sendEntry(seq)
+        this.opts.liveness.requestConfirmation?.()
+      }
+      this.trySettle()
+    })
   }
 
   /**
@@ -248,6 +309,7 @@ export class BusLane {
     this.mode = "idle"
     this.acks.clear()
     this.refusals.clear()
+    this.trySettle()
   }
 
   receive(message: LaneMessage): void {
@@ -255,6 +317,16 @@ export class BusLane {
     if (self === undefined || message.from === self) return
     if (message.kind === "claim") {
       this.answerClaim(message.from, message.round, message.gentle === true)
+      return
+    }
+    // Answered by whoever keeps what this context heard (`BusLanes`).
+    if (message.kind === "entry") return
+    if (message.kind === "known") {
+      if (message.to !== this.self) return
+      for (const entry of this.settling) {
+        if (message.seq >= entry.seq) entry.known.add(message.from)
+      }
+      this.trySettle()
       return
     }
     if (
@@ -297,7 +369,10 @@ export class BusLane {
   private sendFree(to: string, round: string): void {
     const from = this.opts.liveness.selfId()
     if (from === undefined) return
-    const seq = this.opts.publishedSeq?.()
+    const seq = Math.max(
+      this.opts.publishedSeq?.() ?? 0,
+      this.opts.heardSeq?.() ?? 0,
+    )
     this.opts.send({
       kind: "free",
       from,
@@ -305,6 +380,33 @@ export class BusLane {
       round,
       ...(seq ? { seq } : {}),
     })
+  }
+
+  private sendEntry(seq: number): void {
+    this.opts.send({ kind: "entry", from: this.self, seq })
+  }
+
+  /** End every wait of `settle()` that can end now. */
+  private trySettle(): void {
+    if (this.settling.size === 0) return
+    // A hold whose connection was replaced ends here.
+    if (this.mode === "holding") this.holds()
+    const { liveness } = this.opts
+    for (const entry of [...this.settling]) {
+      if (this.mode !== "holding") {
+        this.settling.delete(entry)
+        entry.reject(new Error("The lane is no longer held"))
+        continue
+      }
+      // The room as the server showed it after the entry was written: a
+      // confirmation is dated by when its ping was sent.
+      const confirmedSince =
+        liveness.confirmedAgoMs() <= performance.now() - entry.since
+      if (confirmedSince && liveness.absentExceptMs(entry.known) > 0) {
+        this.settling.delete(entry)
+        entry.resolve()
+      }
+    }
   }
 
   /** `Acquire`: everybody but the devices that answered has been gone long
@@ -370,6 +472,7 @@ export class BusLane {
       this.acks.clear()
       this.opts.onLost?.()
     }
+    this.trySettle()
     // After a lapse during the handover this device may be claiming again, and
     // "free" would then be untrue; the claimant asks again.
     if (this.mode === "idle") this.sendFree(claimant, round)
@@ -381,6 +484,7 @@ export class BusLane {
     this.acks.clear()
     this.refusals.clear()
     if (wasWriting) this.opts.onLost?.()
+    this.trySettle()
   }
 }
 
@@ -395,9 +499,14 @@ function laneName(key: LaneKey): string {
  * claimant waits for an answer from everyone present, so a context that never
  * answers keeps every lane from being taken for as long as it stays. A claim
  * of a lane this context has not opened is answered "free" from here.
+ *
+ * It also keeps the newest entry it heard a holder announce on each lane,
+ * opened here or not, and tells the holder so: a holder waits for that from
+ * everyone present too (`BusLane.settle`).
  */
 export class BusLanes {
   private lanes = new Map<string, BusLane>()
+  private heard = new Map<string, number>()
   private stopListening: () => void
 
   constructor(private readonly bus: LaneBus) {
@@ -405,12 +514,42 @@ export class BusLanes {
       if (
         message.type !== "lane-claim" &&
         message.type !== "lane-free" &&
-        message.type !== "lane-held"
+        message.type !== "lane-held" &&
+        message.type !== "lane-seq" &&
+        message.type !== "lane-seq-known"
       )
         return
       // Named by the transport as someone else: not what it says it is.
       if (from !== undefined && from !== message.from) return
-      const lane = this.lanes.get(laneName(message))
+      const name = laneName(message)
+      const lane = this.lanes.get(name)
+      if (message.type === "lane-seq") {
+        const self = bus.selfId()
+        if (self === undefined || self === message.from) return
+        this.heard.set(name, Math.max(this.heard.get(name) ?? 0, message.seq))
+        bus.publish(
+          {
+            type: "lane-seq-known",
+            accountId: message.accountId,
+            batchId: message.batchId,
+            partition: message.partition,
+            from: self,
+            to: message.from,
+            seq: message.seq,
+          },
+          { to: message.from },
+        )
+        return
+      }
+      if (message.type === "lane-seq-known") {
+        lane?.receive({
+          kind: "known",
+          from: message.from,
+          to: message.to,
+          seq: message.seq,
+        })
+        return
+      }
       if (lane) {
         lane.receive(
           message.type === "lane-claim"
@@ -440,6 +579,7 @@ export class BusLanes {
       if (message.type !== "lane-claim") return
       const self = bus.selfId()
       if (self === undefined || self === message.from) return
+      const seq = this.heard.get(name)
       bus.publish(
         {
           type: "lane-free",
@@ -449,6 +589,7 @@ export class BusLanes {
           from: self,
           to: message.from,
           round: message.round,
+          ...(seq ? { seq } : {}),
         },
         { to: message.from },
       )
@@ -477,7 +618,30 @@ export class BusLanes {
     const lane = new BusLane({
       ...hooks,
       liveness: this.bus,
+      heardSeq: () => this.heard.get(name) ?? 0,
       send: (message) => {
+        if (message.kind === "entry") {
+          this.bus.publish({
+            type: "lane-seq",
+            ...key,
+            from: message.from,
+            seq: message.seq,
+          })
+          return
+        }
+        if (message.kind === "known") {
+          this.bus.publish(
+            {
+              type: "lane-seq-known",
+              ...key,
+              from: message.from,
+              to: message.to,
+              seq: message.seq,
+            },
+            { to: message.to },
+          )
+          return
+        }
         if (message.kind === "claim") {
           this.bus.publish({
             type: "lane-claim",

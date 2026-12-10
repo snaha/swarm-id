@@ -338,7 +338,11 @@ export class BatchWriteCoordinator {
    *     hold, with a counter that knows nothing of this upload's stamps.
    *  2. Publish the counter. The publish asks once more just before it writes
    *     the pointer entry, the one write the next holder acts on.
-   *  3. The hold must still stand when the publish is done: the next holder
+   *  3. Everyone in the room must know the entry by number, so that whoever
+   *     takes the lane next waits for it however long Swarm takes to serve
+   *     it (`BusLane.settle`). A context that stays in the room and does not
+   *     answer fails the upload after `LANE_ACQUIRE_TIMEOUT_MS`.
+   *  4. The hold must still stand when all that is done: the next holder
    *     may have read the lane before the entry landed.
    * A throw propagates → the upload is reported failed, never acked (chunks
    * are content-addressed → a retry is safe).
@@ -371,6 +375,21 @@ export class BatchWriteCoordinator {
       return stillHeld()
     })
     await confirmed()
+    const seq = this.state(partition).publishedSeq
+    const lane = this.lanes.get(partition)
+    if (!stillHeld() || seq === undefined || !lane) {
+      throw new PartitionLeaseLostError()
+    }
+    try {
+      await withTimeout(
+        lane.settle(seq),
+        LANE_ACQUIRE_TIMEOUT_MS,
+        "The account's other devices did not confirm the upload",
+      )
+    } catch (error) {
+      if (!stillHeld()) throw new PartitionLeaseLostError()
+      throw error
+    }
     if (!stillHeld()) throw new PartitionLeaseLostError()
   }
 
