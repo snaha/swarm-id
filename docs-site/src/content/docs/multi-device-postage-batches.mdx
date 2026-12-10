@@ -202,6 +202,9 @@ context that reconnects is a new participant and holds nothing.
    context's absence.
 4. **Answering a claim.**
    - Not holding and not claiming the lane: answer `lane-free`.
+   - Every `lane-free` names the newest state-pointer entry its sender has read or
+     written, as `seq`, when it knows of one. A claimant that takes the lane does not
+     resume it from a lower entry: it gives the lane back, and asks again on its next write.
    - Claiming it too: the lower peer id keeps its claim; the higher one drops its own and
      answers `lane-free`.
    - Holding it: stop stamping, then answer `lane-free` (a handover), or keep the lane and
@@ -215,7 +218,7 @@ context that reconnects is a new participant and holds nothing.
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "round": "<16 hex>", "gentle": true }
 { "type": "lane-free",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
+  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12 }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
 ```

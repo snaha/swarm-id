@@ -11,8 +11,14 @@ to 4:3 for every `3 * Wait >= 4 * TStop`, in runs in which each device starts at
 most three claims (four, for two devices); see "Proof by induction". The TLC
 searches under "Running it" still run, as the counterexamples for the broken
 variants. `check.sh` runs every check but `Safe3.cfg`, which TLC cannot finish,
-and `Safe.cfg`, which the induction covers (`FULL=1` adds it); CI runs it when
-anything under `models/` changes.
+and `Safe.cfg`, which the induction covers, and `Pointer.cfg`, which takes half an
+hour (`FULL=1` adds both); CI runs it when anything under `models/` changes.
+
+Two more modules build on `BusLease.tla`, both by TLC search only and at small
+sizes (2026-12-10, [#1169](https://github.com/snaha/swarm-id/issues/1169)):
+`LanePointer.tla` adds the state pointer on Swarm that the next holder resumes
+from, and `BusLeaseLive.tla` a liveness property. See "The state pointer on
+Swarm" and "Liveness".
 
 ## The protocol being modelled
 
@@ -56,14 +62,25 @@ stores nothing.
   rule reads it. With those three as explicit steps the same check took
   77,321,799 states and 19 minutes.
 
-Not modelled: Swarm (finding and publishing the utilization state, so what a
-failed write leaves behind for the next holder), several tabs of one device,
-and more than one partition.
+Not modelled in `BusLease.tla`: Swarm (finding and publishing the utilization
+state, so what a failed write leaves behind for the next holder), which
+`LanePointer.tla` adds.
 
 In the implementation (`lib/src/sync/bus-lease.ts`) a "device" of the model is
 one context: a tab or an iframe, for as long as its connection lasts. Tabs of
 one browser are separate participants, and a context that reconnects is a new
-one. Partitions are independent instances of the protocol.
+one. So several tabs of one device are several devices of the model, and
+`Stall` is what tells them apart from devices: messages reach a tab over
+`BroadcastChannel` while its view of the room is stale. What tabs of one
+browser share beyond that is storage, where the stamper remembers the newest
+pointer entry it read or wrote; `LanePointer.tla` has that per device (`known`)
+and not shared, which only withholds a hint from the model's devices.
+
+Partitions are independent instances of the protocol: no rule of one lane
+reads the state of another, so more lanes add nothing to `Exclusion`. What
+several lanes do add is the question of which lane a context asks for and
+when it asks a holder to move (`claimAny` in `batch-write-coordinator.ts`).
+That is the coordinator's and is not modelled; its tests cover it.
 
 ## Running it
 
@@ -75,8 +92,9 @@ cd models/bus-lease
 java -cp /path/to/tla2tools.jar tlc2.TLC -config Safe.cfg BusLease.tla
 ```
 
-Or every check but `Safe3.cfg` and `Safe.cfg` at once, each against the outcome
-it must have (about 15 minutes; `FULL=1` adds `Safe.cfg`; Apalache from its
+Or every check but `Safe3.cfg`, `Safe.cfg` and `Pointer.cfg` at once, each
+against the outcome it must have (about 20 minutes; `FULL=1` adds the last
+two; Apalache from its
 [releases](https://github.com/apalache-mc/apalache/releases)):
 
 ```bash
@@ -155,6 +173,84 @@ overlap, and what a failed write leaves on Swarm is outside the model.
 
 The proof is of the model, not of `lib/src/sync/bus-lease.ts`.
 
+## The state pointer on Swarm
+
+`LanePointer.tla` extends the lease with what the code keeps on Swarm
+(`lib/src/sync/lane-state.ts`): the numbered pointer entries a holder
+publishes after each upload, and the entry the next holder reads when it takes
+the lane. An entry's `covers` stands for its counter: the uploads whose stamps
+the counter accounts for. The property is `ResumeCoversAcked`: a device that
+may write has a counter that accounts for every acknowledged upload.
+`SettledCoversAcked` says the same of what Swarm would serve a reader, and
+fails before anybody has resumed from the wrong entry.
+
+Two delays are separate in it. An entry is stamped while its device may write
+and reaches Swarm at any later step or never. Once there, it may stay
+unreadable for `Lag` ticks. The first delay cannot make a device resume too
+low: an upload is acknowledged only if its entry is on Swarm while the device
+still holds. The second can, and so can two entries at one number.
+
+| Config                 | What it changes                                         | Result                                                                               |
+| ---------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `Pointer.cfg`          | none: `Lag = Wait - TStop + 1`, every rule on           | both hold: 20,142,670 states, depth 42 (half an hour; `FULL=1`)                      |
+| `PointerReachable.cfg` | checks `NobodyResumesAnothersAck` instead               | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)    |
+| `PointerNoFreeSeq.cfg` | a "free" answer does not name the sender's newest entry | `ResumeCoversAcked` violated in 20 steps: a lane handed over, read before `Lag` ends |
+| `PointerLongLag.cfg`   | `Lag` one tick longer                                   | `ResumeCoversAcked` violated in 19 steps: a lane taken unanswered                    |
+| `PointerSkew.cfg`      | of two entries at one number, either may be served      | `SettledCoversAcked` violated in 23 steps: the old holder's entry lands late         |
+
+All at two devices, `TStop = Wait = 1`, one claim round per device, two
+entries and clocks that keep time. They are searches of those sizes and no
+more; nothing here is proved by induction. What they say about the code:
+
+- **A lane that is handed over** depends on no delay, because the "free" answer
+  names the newest entry its sender knows (`seq` on `lane-free`) and the
+  claimant does not resume below it. Without that, one tick of `Lag` is enough
+  to fail.
+- **A lane taken unanswered**, from a holder that is gone, needs an
+  acknowledged entry to be readable by the time the room has seen its holder
+  absent for `Wait`. Checked at `Wait = TStop`: one tick of `Lag` holds and two
+  fail. In the code the margin is the two seconds between `LEASE_STOP_MS` and
+  `LEASE_WAIT_MS`, and nothing enforces it. Not checked at other sizes, nor
+  with drifting clocks, where the lease itself has no slack at `8000 / 6000`.
+- **An entry that lands late**, from a holder that lost the lane with the
+  request on its way, meets the new holder's entry at one address and one
+  stamp slot. Bee's reserve keeps the later stamp (`StampOrder`), which is the
+  new holder's as long as the two devices' wall clocks do not disagree by more
+  than the time between the stamps. `PointerSkew.cfg` is the run in which they
+  do.
+
+Not modelled: a holder that publishes again while an entry of its own hold is
+still on its way (one device, one clock: the later stamp wins), reads that
+fail or time out (a device that cannot read does not write), and the search
+for the newest entry (`state-pointer-search.ts`).
+
+## Liveness
+
+`BusLease.tla` has safety properties only: a run in which nothing ever happens
+satisfies them. `BusLeaseLive.tla` adds fairness (time passes, heartbeats
+complete on a working socket, a dead socket is noticed, a sent message is
+delivered, a claimant that may take the lane again and again does) and checks
+`LaneTaken`: either the claims stop for good, or somebody holds the lane again
+and again. It assumes no socket stays up, no holder hands over, and nobody
+starts a claim.
+
+| Config         | What it changes                                              | Result                                            |
+| -------------- | ------------------------------------------------------------ | ------------------------------------------------- |
+| `Live.cfg`     | none                                                         | `LaneTaken` holds: 126,770 states (half a minute) |
+| `LiveWeak.cfg` | a claimant takes the lane only if allowed to without a break | `LaneTaken` violated: a lasso of 9 states         |
+
+Both at two devices, `TStop = Wait = 1` and one claim round per device.
+`LiveWeak.cfg` is the reason `BusLane` looks at every confirmation of its
+connection: between two confirmations there is a moment at which it may not
+take the lane, so a claimant that looked only at such moments would wait for
+good.
+
+A claimant that gives up and a holder that keeps its lane both satisfy
+`LaneTaken`, so it says nothing about who gets the lane or how soon. Whether
+a context that gave a lane back (its state could not be read) writes on its
+next attempt is the coordinator's, and a test of
+`batch-write-coordinator.test.ts` covers it.
+
 ## Three devices
 
 `ShortWait3.cfg` (`Wait < TStop`, one claim round per device) is violated in
@@ -179,3 +275,7 @@ of state files; point `-metadir` at a disk with room.
 | `Wait`               | how long a claimant waits after `peer-left`                   |
 | `RMin`, `RMax`       | how far a device's clock may run slow or fast                 |
 | `writing`, `MayAck`  | an upload in flight, and `commit()` acknowledging it          |
+| `flight`, `swarm`    | pointer entries on their way to Swarm, and there              |
+| `Resume`, `known`    | `LaneState.resume()`, and the entry it will not go below      |
+| `said`, `floor`      | `seq` on `lane-free`, and `BusLane.floorSeq`                  |
+| `Lag`                | how long an entry on Swarm can stay unreadable                |

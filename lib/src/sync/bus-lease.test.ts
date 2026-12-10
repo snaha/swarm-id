@@ -50,6 +50,54 @@ function holdAlone(device: Device): void {
   device.sent.length = 0
 }
 
+describe('BusLane — the entry a "free" answer names (#1169)', () => {
+  const makeHolderAt = (seq: number | undefined) => {
+    const liveness = new FakeLiveness("a")
+    const sent: LaneMessage[] = []
+    const lane = new BusLane({
+      liveness,
+      send: (message) => sent.push(message),
+      isBusy: () => false,
+      publishedSeq: () => seq,
+    })
+    lane.claim()
+    sent.length = 0
+    return { lane, sent }
+  }
+
+  it("a holder that hands over names the newest entry it published", async () => {
+    const a = makeHolderAt(7)
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(a.sent).toEqual([
+      { kind: "free", from: "a", to: "b", round: "r", seq: 7 },
+    ])
+  })
+
+  it("names none when it knows of none", async () => {
+    const a = makeHolderAt(undefined)
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(a.sent).toEqual([{ kind: "free", from: "a", to: "b", round: "r" }])
+  })
+
+  it("a claimant keeps the highest entry named for its current claim", () => {
+    const b = makeDevice("b")
+    b.liveness.absentFor = 0
+    b.lane.claim()
+    const round = b.sent[0].round
+    expect(b.lane.floorSeq).toBe(0)
+    b.lane.receive({ kind: "free", from: "a", to: "b", round, seq: 7 })
+    b.lane.receive({ kind: "free", from: "c", to: "b", round })
+    b.lane.receive({ kind: "free", from: "d", to: "b", round: "other", seq: 9 })
+    expect(b.lane.floorSeq).toBe(7)
+
+    b.lane.release()
+    b.lane.claim()
+    expect(b.lane.floorSeq).toBe(0)
+  })
+})
+
 describe("BusLane — a device on its own", () => {
   it("takes the lane once everyone has been absent long enough", () => {
     const a = makeDevice("a")

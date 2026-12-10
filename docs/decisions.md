@@ -7,6 +7,43 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-10 A lane that is handed over is resumed from the entry its holder names
+
+**Context.** A context that takes a lane finds the lane's newest state-pointer entry by
+reading Swarm. An acknowledged entry is on Swarm, pushed there before the upload was
+acknowledged, but a node that is asked for it a moment later can still answer "not found".
+A holder hands its lane over as soon as it has been idle for `PEER_YIELD_MIN_IDLE_MS`, so
+the next holder reads within seconds of the last acknowledged upload. A read that missed
+the entry resumed from the counter before it and stamped over that upload's slots. The
+bus-lease model left Swarm out and could not see this (#1169).
+
+**Decision.** A `lane-free` answer names the newest entry its sender has read or written
+(`seq`). The claimant that takes the lane does not resume below the highest entry named for
+its claim: it gives the lane back, the write fails as "could not be read", and the next
+write asks again. `models/bus-lease/LanePointer.tla` models the pointer, and its
+`PointerNoFreeSeq.cfg` is this fault.
+
+**Why.** The handover is the common way a lane changes hands, and the one case where
+somebody who knows the newest entry is there to say so. It costs a number in a message that
+is sent anyway and no read: `resume()` already refused to go below an entry its own browser
+remembers. Three things are left as they were:
+
+- A lane taken **unanswered**, from a holder that is gone, still depends on the entry being
+  readable within the margin between `LEASE_STOP_MS` and `LEASE_WAIT_MS`: two seconds, less
+  when the clocks of the two devices drift apart (`PointerLongLag.cfg`). Nobody is
+  there to name the entry. A longer wait would close it, and every page pays that wait
+  before its first write, so the margin stays an assumption about Swarm until it is measured.
+- An **entry that lands late** (2026-11-18, "An upload is acknowledged under the hold it
+  began with") meets the new holder's entry at one address and one stamp slot. Bee's reserve
+  keeps the later stamp, so the new holder's entry wins as long as the two devices' wall
+  clocks do not disagree by more than the time between the two stamps, which is at least the
+  same two seconds. With clocks further apart either entry may be served
+  (`PointerSkew.cfg`). Publishing what was read once more before the first own entry, so
+  that the late entry meets a copy of what it was built on, costs every takeover one more
+  publish. It is not built, and not shown to be enough: a search of it was stopped unfinished
+  at 48 million states with no violation, and it is not in the model.
+- The model's passing search is bounded and small (`Pointer.cfg`); it is not a proof.
+
 ## 2026-12-07 A batch the contract does not hold is gone
 
 **Context.** `getDrives()` and `getPostageBatch()` read a drive's lifetime from the PostageStamp
