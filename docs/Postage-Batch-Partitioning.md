@@ -192,6 +192,17 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   has read or written (`seq`), and the claimant does not resume the lane below it: an
   entry can be on Swarm before the claimant's node can read it, and a read that came too
   early would otherwise resume from the counter before it (#1169).
+- **Acknowledging.** After each publish the holder tells the room the entry's number
+  (`lane-seq`), and every context answers that it knows it (`lane-seq-known`) and keeps
+  the highest number it heard for each lane. The upload is acknowledged only once a round
+  trip with the server, begun after the entry was written, has completed and nobody is in
+  the room who has not answered. A holder cut off from the server therefore acknowledges
+  nothing, and a context that was in the room does not resume a lane below what it heard,
+  whether it is answered or takes the lane unanswered. A context that stays in the room
+  and never answers holds the acknowledgment up until the server drops it, and the upload
+  fails after `LANE_ACQUIRE_TIMEOUT_MS`. What this leaves to Swarm is a context that joins
+  a room where nobody knows the lane's newest entry: it has at least `LEASE_WAIT_MS`
+  between the entry reaching Swarm and its own read (#1169).
 - **Which lane.** A context first asks for every lane **gently**: one nobody holds is
   taken, and a holder keeps its lane and answers "held". Only when every lane has
   answered "held" does the context insist, on its device's home lane first

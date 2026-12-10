@@ -42,6 +42,7 @@ vi.mock("./lane-state", () => ({
       if (laneState.publishError) throw laneState.publishError
       await laneState.duringPublish?.(stillHeld)
       laneState.published.push(this.opts.partition)
+      laneState.publishedSeq = (laneState.publishedSeq ?? 0) + 1
     }
   },
 }))
@@ -310,6 +311,36 @@ describe("BatchWriteCoordinator — two contexts", () => {
       currentPartition: undefined,
       isReadOnly: false,
     })
+  })
+
+  it("acknowledges an upload only once every context in the room knows its entry (#1169)", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "first")
+    // A context that is in the room and answers nothing.
+    const silent = join("silent")
+    let acknowledged = false
+    const write = a.coordinator
+      .withWrite(async () => "x")
+      .then(() => (acknowledged = true))
+    await advance(1000)
+    expect(laneState.published).toHaveLength(2)
+    expect(acknowledged).toBe(false)
+
+    a.liveness.present.delete("silent")
+    silent.liveness.present.clear()
+    a.liveness.confirm()
+    await write
+    expect(acknowledged).toBe(true)
+  })
+
+  it("fails an upload whose entry the room never confirms", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "first")
+    join("silent")
+    const write = a.coordinator.withWrite(async () => "x")
+    const failed = expect(write).rejects.toThrow(/did not confirm/)
+    await advance(60_000)
+    await failed
   })
 
   it("resumes a lane handed over from the entry its holder named, and no lower (#1169)", async () => {

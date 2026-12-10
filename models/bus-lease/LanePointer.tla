@@ -16,6 +16,12 @@
 (*     wrote before (`known`).                                             *)
 (*   - A "free" answer names the newest entry its sender knows (`FreeSeq`) *)
 (*     and the claimant does not resume below it.                          *)
+(*   - A holder tells the room of each entry it has on Swarm (`Hear`). Its  *)
+(*     upload is acknowledged only once a round trip with the server, made *)
+(*     after the entry got there (`Fresh`), shows nobody in its view of    *)
+(*     the room who has not heard of the entry (`Settle`), and a device    *)
+(*     does not resume below what it heard (`RoomKnows`). A device keeps   *)
+(*     what it heard for as long as it lives, across connections.          *)
 (*   - Two entries with one number are one address and one stamp slot.     *)
 (*     Bee keeps the later stamp (`StampOrder`), which is the later entry  *)
 (*     only if the wall clocks of the two devices agree; without it,       *)
@@ -41,12 +47,14 @@ CONSTANTS
   MaxEntries,  \* entries stamped in a run (bounds the model)
   Lag,         \* ticks an entry on Swarm may stay unreadable
   FreeSeq,     \* TRUE: a claimant does not resume below what "free" named
+  RoomKnows,   \* TRUE: no acknowledgment before the room has heard the entry
   StampOrder   \* TRUE: of two entries at one number, the later stamp wins
 
 ASSUME /\ MaxSeq \in Nat
        /\ MaxEntries \in Nat
        /\ Lag \in Nat
        /\ FreeSeq \in BOOLEAN
+       /\ RoomKnows \in BOOLEAN
        /\ StampOrder \in BOOLEAN
        /\ MatchRound
 
@@ -61,10 +69,13 @@ VARIABLES
   landed,  \* per device: that entry is on Swarm
   said,    \* per <<from, to, round>>: the entry a "free" answer named
   floor,   \* per device: the highest entry named for its current claim
+  heard,   \* per device: the highest entry it heard a holder announce
+  fresh,   \* per device: a round trip with the server since its entry landed
+  settled, \* per device: the room knew its entry when it last looked
   acked    \* acknowledged uploads, by the `t` of their entries
 
 pvars == <<flight, swarm, stamps, bound, ctr, known, ptr, landed, said, floor,
-           acked>>
+           heard, fresh, settled, acked>>
 
 Keys == Devices \X Devices \X (0..MaxRound)
 
@@ -81,6 +92,9 @@ PInit ==
   /\ landed = [d \in Devices |-> FALSE]
   /\ said = [k \in Keys |-> 0]
   /\ floor = [d \in Devices |-> 0]
+  /\ heard = [d \in Devices |-> 0]
+  /\ fresh = [d \in Devices |-> FALSE]
+  /\ settled = [d \in Devices |-> FALSE]
   /\ acked = {}
 
 -----------------------------------------------------------------------------
@@ -108,16 +122,21 @@ Book ==
   /\ said' = [k \in Keys |->
        IF [type |-> "free", from |-> k[1], to |-> k[2], r |-> k[3]]
             \in msgs' \ msgs
-       THEN known[k[1]] ELSE said[k]]
+       THEN Highest({known[k[1]]} \cup
+                    (IF RoomKnows THEN {heard[k[1]]} ELSE {}))
+       ELSE said[k]]
   /\ floor' = [d \in Devices |->
        IF round'[d] # round[d] THEN 0
        ELSE Highest({floor[d]} \cup
                     {said[<<p, d, round[d]>>] : p \in acks'[d] \ acks[d]})]
   /\ acked' = acked \cup
-       {ptr[d] : d \in {e \in Devices : Ended(e) /\ MayAck(e) /\ landed[e]}}
+       {ptr[d] : d \in {e \in Devices :
+          Ended(e) /\ MayAck(e) /\ landed[e] /\ (RoomKnows => settled[e])}}
   /\ ptr' = [d \in Devices |-> IF Ended(d) THEN 0 ELSE ptr[d]]
   /\ landed' = [d \in Devices |-> landed[d] /\ ~Ended(d)]
-  /\ UNCHANGED <<flight, stamps, ctr, known>>
+  /\ fresh' = [d \in Devices |-> fresh[d] /\ ~Ended(d)]
+  /\ settled' = [d \in Devices |-> settled[d] /\ ~Ended(d)]
+  /\ UNCHANGED <<flight, stamps, ctr, known, heard>>
 
 (* Time passes for the entries on Swarm too, no faster than the slowest
    clock. *)
@@ -173,10 +192,12 @@ Resume(d) ==
   /\ \E e \in Reads :
        /\ e.seq >= known[d]
        /\ FreeSeq => e.seq >= floor[d]
+       /\ RoomKnows => e.seq >= heard[d]
        /\ bound' = [bound EXCEPT ![d] = TRUE]
        /\ ctr' = [ctr EXCEPT ![d] = e]
        /\ known' = [known EXCEPT ![d] = e.seq]
-  /\ UNCHANGED <<vars, flight, swarm, stamps, ptr, landed, said, floor, acked>>
+  /\ UNCHANGED <<vars, flight, swarm, stamps, ptr, landed, said, floor, heard,
+                 fresh, settled, acked>>
 
 (* The write in flight stamps its entry (`publish()`), one at a time. *)
 PtrStamp(d) ==
@@ -192,7 +213,8 @@ PtrStamp(d) ==
          covers |-> ctr[d].covers \cup {stamps + 1}]}
   /\ ptr' = [ptr EXCEPT ![d] = stamps + 1]
   /\ stamps' = stamps + 1
-  /\ UNCHANGED <<vars, swarm, bound, ctr, known, landed, said, floor, acked>>
+  /\ UNCHANGED <<vars, swarm, bound, ctr, known, landed, said, floor, heard,
+                 fresh, settled, acked>>
 
 (* An entry reaches Swarm, however long after it was stamped. Its device
    learns of it only if it is still in the hold it stamped it in. *)
@@ -206,13 +228,50 @@ Land(f) ==
           /\ known' = [known EXCEPT ![f.d] = f.seq]
      ELSE UNCHANGED <<ctr, known>>
   /\ landed' = [d \in Devices |-> landed[d] \/ ptr[d] = f.t]
-  /\ UNCHANGED <<vars, stamps, bound, ptr, said, floor, acked>>
+  /\ UNCHANGED <<vars, stamps, bound, ptr, said, floor, heard, fresh, settled,
+                 acked>>
+
+(* The number of the entry a device's write in flight has on Swarm. *)
+Waiting(d) == ptr[d] # 0 /\ landed[d]
+SeqOf(d) == (CHOOSE e \in swarm : e.t = ptr[d]).seq
+
+(* A device hears of the entry a holder has on Swarm, on whatever path
+   messages take, and remembers it. Its answer to the holder is not a step:
+   the holder acting on an answer it does not have is not a step it takes. *)
+Hear(d, p) ==
+  /\ Waiting(d)
+  /\ heard[p] < SeqOf(d)
+  /\ heard' = [heard EXCEPT ![p] = SeqOf(d)]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, fresh, settled, acked>>
+
+(* A round trip with the server that began after the entry was on Swarm. *)
+Fresh(d) ==
+  /\ Waiting(d)
+  /\ online[d] /\ link[d] = "up" /\ d \in room
+  /\ ~fresh[d]
+  /\ fresh' = [fresh EXCEPT ![d] = TRUE]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, heard, settled, acked>>
+
+(* The holder finds nobody in its view of the room who has not heard. *)
+Settle(d) ==
+  /\ Waiting(d)
+  /\ mode[d] = "holding"
+  /\ fresh[d]
+  /\ ~settled[d]
+  /\ \A p \in view[d] \ {d} : heard[p] >= SeqOf(d)
+  /\ settled' = [settled EXCEPT ![d] = TRUE]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, heard, fresh, acked>>
 
 PNext ==
   \/ LeaseTick
   \/ LeaseOther
   \/ \E d \in Devices : Resume(d) \/ PtrStamp(d)
   \/ \E f \in flight : Land(f)
+  \/ /\ RoomKnows
+     /\ \E d \in Devices : Fresh(d) \/ Settle(d) \/ \E p \in Others(d) : Hear(d, p)
 
 PSpec == Init /\ PInit /\ [][PNext]_<<vars, pvars>>
 

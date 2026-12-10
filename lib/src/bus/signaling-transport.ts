@@ -190,6 +190,10 @@ export class SignalingTransport implements BusTransport {
     return () => this.confirmedHandlers.delete(handler)
   }
 
+  requestConfirmation(): void {
+    if (this.selfPeerId !== undefined) this.ping()
+  }
+
   /** This context's name in the room for the current connection; a new one
    *  after every reconnect. */
   selfId(): string | undefined {
