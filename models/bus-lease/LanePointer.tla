@@ -1,0 +1,246 @@
+---------------------------- MODULE LanePointer ----------------------------
+(***************************************************************************)
+(* The lane's state pointer on Swarm, on top of the lease of BusLease: the *)
+(* numbered entries a holder publishes after each upload, and the entry    *)
+(* the next holder resumes from (lane-state.ts, partition-state.ts).       *)
+(* Issue #1169.                                                            *)
+(*                                                                         *)
+(* What is modelled                                                        *)
+(*   - An entry is stamped while its device may write, reaches Swarm at    *)
+(*     any later step or never (`Land`), and may stay unreadable for `Lag` *)
+(*     ticks after that.                                                   *)
+(*   - An upload is acknowledged only if its entry is on Swarm when the    *)
+(*     write ends, and BusLease's `MayAck` holds.                          *)
+(*   - A device that takes the lane reads the newest entry it can see      *)
+(*     (`Resume`) before it writes, and not one below what it read or      *)
+(*     wrote before (`known`).                                             *)
+(*   - A "free" answer names the newest entry its sender knows (`FreeSeq`) *)
+(*     and the claimant does not resume below it.                          *)
+(*   - Two entries with one number are one address and one stamp slot.     *)
+(*     Bee keeps the later stamp (`StampOrder`), which is the later entry  *)
+(*     only if the wall clocks of the two devices agree; without it,       *)
+(*     either may be served.                                               *)
+(*                                                                         *)
+(* What is not modelled                                                    *)
+(*   - A holder that publishes again while an entry of its own hold is     *)
+(*     still on its way: both carry one device's stamps, and the later     *)
+(*     one wins on Bee.                                                    *)
+(*   - Reads that fail or time out: a device that cannot read does not     *)
+(*     write, which is `Resume` not happening.                             *)
+(*   - The search for the newest entry (state-pointer-search.ts): a read   *)
+(*     here sees every entry old enough.                                   *)
+(*                                                                         *)
+(* An entry's `covers` stands for its counter: the uploads whose stamps    *)
+(* the counter accounts for. Resuming from a counter that lacks an         *)
+(* acknowledged upload stamps over that upload's slots.                    *)
+(***************************************************************************)
+EXTENDS BusLease
+
+CONSTANTS
+  MaxSeq,      \* highest entry number (bounds the model)
+  MaxEntries,  \* entries stamped in a run (bounds the model)
+  Lag,         \* ticks an entry on Swarm may stay unreadable
+  FreeSeq,     \* TRUE: a claimant does not resume below what "free" named
+  StampOrder   \* TRUE: of two entries at one number, the later stamp wins
+
+ASSUME /\ MaxSeq \in Nat
+       /\ MaxEntries \in Nat
+       /\ Lag \in Nat
+       /\ FreeSeq \in BOOLEAN
+       /\ StampOrder \in BOOLEAN
+       /\ MatchRound
+
+VARIABLES
+  flight,  \* entries stamped and not yet on Swarm
+  swarm,   \* entries on Swarm, each with the ticks since it got there
+  stamps,  \* entries stamped so far; an entry's `t` is its place in that order
+  bound,   \* per device: it has read the lane's state in this hold
+  ctr,     \* per device: the entry its counter stands at, [seq, covers]
+  known,   \* per device: the newest entry it has read or written
+  ptr,     \* per device: the entry its write in flight waits for, or 0
+  landed,  \* per device: that entry is on Swarm
+  said,    \* per <<from, to, round>>: the entry a "free" answer named
+  floor,   \* per device: the highest entry named for its current claim
+  acked    \* acknowledged uploads, by the `t` of their entries
+
+pvars == <<flight, swarm, stamps, bound, ctr, known, ptr, landed, said, floor,
+           acked>>
+
+Keys == Devices \X Devices \X (0..MaxRound)
+
+Highest(S) == CHOOSE x \in S : \A y \in S : y <= x
+
+PInit ==
+  /\ flight = {}
+  /\ swarm = {}
+  /\ stamps = 0
+  /\ bound = [d \in Devices |-> FALSE]
+  /\ ctr = [d \in Devices |-> [seq |-> 0, covers |-> {}]]
+  /\ known = [d \in Devices |-> 0]
+  /\ ptr = [d \in Devices |-> 0]
+  /\ landed = [d \in Devices |-> FALSE]
+  /\ said = [k \in Keys |-> 0]
+  /\ floor = [d \in Devices |-> 0]
+  /\ acked = {}
+
+-----------------------------------------------------------------------------
+(* The lease's own steps, and what they mean for the pointer *)
+
+Ended(d) == writing[d] # 0 /\ writing'[d] = 0
+
+(* Handed over to a claimant, as opposed to stood down or disconnected. A
+   handover that sends nothing new from a device with no answers of its own
+   is the same step as a stand-down, and is left alone. *)
+HandedOver(d) ==
+  /\ mode[d] = "holding" /\ mode'[d] = "idle"
+  /\ online'[d]
+  /\ msgs' # msgs \/ acks'[d] # {}
+
+Book ==
+  \* A hold that ends takes the binding with it.
+  /\ bound' = [d \in Devices |-> bound[d] /\ mode'[d] = "holding"]
+  /\ \A d \in Devices :
+       \* A write starts on a lane whose state was read...
+       /\ (writing[d] = 0 /\ writing'[d] # 0) => bound[d]
+       \* ...and a holder with a write in flight does not hand over.
+       /\ HandedOver(d) => writing[d] = 0
+  \* A "free" answer names the newest entry its sender knows.
+  /\ said' = [k \in Keys |->
+       IF [type |-> "free", from |-> k[1], to |-> k[2], r |-> k[3]]
+            \in msgs' \ msgs
+       THEN known[k[1]] ELSE said[k]]
+  /\ floor' = [d \in Devices |->
+       IF round'[d] # round[d] THEN 0
+       ELSE Highest({floor[d]} \cup
+                    {said[<<p, d, round[d]>>] : p \in acks'[d] \ acks[d]})]
+  /\ acked' = acked \cup
+       {ptr[d] : d \in {e \in Devices : Ended(e) /\ MayAck(e) /\ landed[e]}}
+  /\ ptr' = [d \in Devices |-> IF Ended(d) THEN 0 ELSE ptr[d]]
+  /\ landed' = [d \in Devices |-> landed[d] /\ ~Ended(d)]
+  /\ UNCHANGED <<flight, stamps, ctr, known>>
+
+(* Time passes for the entries on Swarm too, no faster than the slowest
+   clock. *)
+LeaseTick ==
+  /\ Tick
+  /\ UNCHANGED <<changed, writing>>
+  /\ overlap' = [d \in Devices |->
+       /\ writing'[d] # 0
+       /\ \/ writing[d] # 0 /\ overlap[d]
+          \/ \E e \in Others(d) : HoldsAfter(e)]
+  /\ swarm' = {[e EXCEPT !.age = Min(e.age + RMin, Lag)] : e \in swarm}
+  /\ Book
+
+NoTimerUp ==
+  \A d \in Devices :
+    /\ since'[d] <= since[d]
+    /\ age'[d] <= age[d]
+    /\ \A p \in Devices : absent'[d][p] <= absent[d][p]
+
+(* Every step of the lease but the passing of time. *)
+LeaseOther ==
+  /\ Next
+  /\ NoTimerUp
+  /\ UNCHANGED swarm
+  /\ Book
+
+-----------------------------------------------------------------------------
+(* The pointer's own steps *)
+
+Mature(e) == e.age >= Lag
+
+(* An entry Bee no longer serves: a later stamp at its address has spread.
+   One device's own entries are stamped by one clock. *)
+Shadowed(e) ==
+  \E g \in swarm :
+    /\ g.seq = e.seq /\ g.t > e.t /\ Mature(g)
+    /\ StampOrder \/ g.d = e.d
+
+Served == {e \in swarm : ~Shadowed(e)}
+
+(* What a read may find: an entry no older entry-number than any it must
+   see, or nothing when there is none it must see. *)
+Reads ==
+  {[seq |-> e.seq, covers |-> e.covers] :
+     e \in {c \in Served : \A g \in Served : Mature(g) => g.seq <= c.seq}}
+  \cup (IF \A g \in Served : ~Mature(g)
+        THEN {[seq |-> 0, covers |-> {}]} ELSE {})
+
+(* A device that has taken the lane reads its state (`resume()`). *)
+Resume(d) ==
+  /\ Holds(d)
+  /\ ~bound[d]
+  /\ \E e \in Reads :
+       /\ e.seq >= known[d]
+       /\ FreeSeq => e.seq >= floor[d]
+       /\ bound' = [bound EXCEPT ![d] = TRUE]
+       /\ ctr' = [ctr EXCEPT ![d] = e]
+       /\ known' = [known EXCEPT ![d] = e.seq]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, ptr, landed, said, floor, acked>>
+
+(* The write in flight stamps its entry (`publish()`), one at a time. *)
+PtrStamp(d) ==
+  /\ Holds(d)
+  /\ bound[d]
+  /\ writing[d] = round[d]
+  /\ ptr[d] = 0
+  /\ ctr[d].seq < MaxSeq
+  /\ stamps < MaxEntries
+  /\ \A f \in flight : ~(f.d = d /\ f.r = round[d])
+  /\ flight' = flight \cup
+       {[seq |-> ctr[d].seq + 1, t |-> stamps + 1, d |-> d, r |-> round[d],
+         covers |-> ctr[d].covers \cup {stamps + 1}]}
+  /\ ptr' = [ptr EXCEPT ![d] = stamps + 1]
+  /\ stamps' = stamps + 1
+  /\ UNCHANGED <<vars, swarm, bound, ctr, known, landed, said, floor, acked>>
+
+(* An entry reaches Swarm, however long after it was stamped. Its device
+   learns of it only if it is still in the hold it stamped it in. *)
+Land(f) ==
+  /\ f \in flight
+  /\ flight' = flight \ {f}
+  /\ swarm' = swarm \cup
+       {[seq |-> f.seq, t |-> f.t, d |-> f.d, covers |-> f.covers, age |-> 0]}
+  /\ IF bound[f.d] /\ round[f.d] = f.r
+     THEN /\ ctr' = [ctr EXCEPT ![f.d] = [seq |-> f.seq, covers |-> f.covers]]
+          /\ known' = [known EXCEPT ![f.d] = f.seq]
+     ELSE UNCHANGED <<ctr, known>>
+  /\ landed' = [d \in Devices |-> landed[d] \/ ptr[d] = f.t]
+  /\ UNCHANGED <<vars, stamps, bound, ptr, said, floor, acked>>
+
+PNext ==
+  \/ LeaseTick
+  \/ LeaseOther
+  \/ \E d \in Devices : Resume(d) \/ PtrStamp(d)
+  \/ \E f \in flight : Land(f)
+
+PSpec == Init /\ PInit /\ [][PNext]_<<vars, pvars>>
+
+-----------------------------------------------------------------------------
+
+(* Every step here is a step of the lease, or leaves the lease alone: what
+   BusLease proves holds here too. *)
+LeaseRefined == [][Next]_vars
+
+(* Safety: a device that may write has a counter that accounts for every
+   acknowledged upload. *)
+ResumeCoversAcked ==
+  \A d \in Devices : (bound[d] /\ Holds(d)) => acked \subseteq ctr[d].covers
+
+(* Safety, as Swarm sees it: once every entry there has spread, whatever a
+   read of the newest number can be served accounts for every acknowledged
+   upload. This fails as soon as the wrong entry is on Swarm, before any
+   device has resumed from it. *)
+SettledCoversAcked ==
+  (\A e \in swarm : Mature(e)) =>
+    \A e \in Served :
+      (\A g \in Served : g.seq <= e.seq) => acked \subseteq e.covers
+
+(* Not a requirement. Checking it as an invariant must FAIL, which shows
+   that a device resumes a lane another device's upload was acknowledged
+   on, and ResumeCoversAcked is not vacuously true. *)
+NobodyResumesAnothersAck ==
+  \A d \in Devices : bound[d] =>
+    \A e \in swarm : e.t \in acked => e.d = d
+
+=============================================================================

@@ -90,6 +90,9 @@ export const LaneFreeMessageSchema = z.object({
   type: z.literal("lane-free"),
   ...laneFields,
   to: PeerIdSchema,
+  /** The newest entry of the lane's state pointer the sender has read or
+   *  written: the claimant does not resume the lane below it. */
+  seq: z.number().int().positive().optional(),
 })
 
 /**

@@ -188,7 +188,10 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   stamping, then answers "free". A holder with an upload in flight, or one that wrote
   within `PEER_YIELD_MIN_IDLE_MS` (3 s), keeps the lane and answers "held"
   (`lane-held`); the claim is sent again with every tick. Nothing is published at a handover: every acknowledged upload already
-  published the counter (§8).
+  published the counter (§8). The "free" answer names the newest pointer entry its sender
+  has read or written (`seq`), and the claimant does not resume the lane below it: an
+  entry can be on Swarm before the claimant's node can read it, and a read that came too
+  early would otherwise resume from the counter before it (#1169).
 - **Which lane.** A context first asks for every lane **gently**: one nobody holds is
   taken, and a holder keeps its lane and answers "held". Only when every lane has
   answered "held" does the context insist, on its device's home lane first
