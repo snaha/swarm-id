@@ -383,6 +383,9 @@ export async function readStatePointer(opts: {
   batchId: BatchId
   partition: number
   known?: StatePointer
+  /** `known` was named just now by a context that read or wrote it: it is
+   *  not read again. */
+  knownIsCurrent?: boolean
 }): Promise<StatePointerLookup> {
   const entries = statePointerEntries(opts.batchId, opts.partition, opts.owner)
   const references = new Map<number, string>()
@@ -423,12 +426,14 @@ export async function readStatePointer(opts: {
   // change moves every entry, a local chain is reset). Not there: search
   // from nothing. Not settled: nothing found from it can be relied on.
   const [remembered, fromKnown] = await Promise.all([
-    opts.known ? readEntry(opts.known.seq) : true,
+    opts.known && !opts.knownIsCurrent ? readEntry(opts.known.seq) : true,
     findLatestSeq({ known: opts.known?.seq ?? 0, read }),
   ])
   const { seq, inconclusive } =
     remembered === false ? await findLatestSeq({ known: 0, read }) : fromKnown
-  const referenceHex = references.get(seq)
+  const referenceHex =
+    references.get(seq) ??
+    (seq === opts.known?.seq ? opts.known.referenceHex : undefined)
   return {
     pointer: referenceHex === undefined ? undefined : { seq, referenceHex },
     inconclusive: inconclusive || remembered === undefined,

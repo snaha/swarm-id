@@ -11,6 +11,8 @@ const laneState = vi.hoisted(() => ({
   resumed: [] as number[],
   /** The `floor` each `resume` was called with. */
   floors: [] as number[],
+  /** The reference each `resume` was called with. */
+  floorReferences: [] as (string | undefined)[],
   /** What each context's lane state says it published. */
   publishedSeq: undefined as number | undefined,
   published: [] as number[],
@@ -29,9 +31,17 @@ vi.mock("./lane-state", () => ({
     get publishedSeq(): number | undefined {
       return laneState.publishedSeq
     }
-    async resume(floor: number): Promise<Uint32Array | undefined> {
+    get publishedPointer() {
+      const seq = laneState.publishedSeq
+      return seq === undefined ? undefined : { seq, referenceHex: `ref${seq}` }
+    }
+    async resume(
+      floor: number,
+      referenceHex?: string,
+    ): Promise<Uint32Array | undefined> {
       laneState.resumed.push(this.opts.partition)
       laneState.floors.push(floor)
+      laneState.floorReferences.push(referenceHex)
       await laneState.duringResume?.()
       return laneState.resume()
     }
@@ -143,6 +153,7 @@ beforeEach(() => {
   laneState.resume = () => new Uint32Array(8)
   laneState.resumed = []
   laneState.floors = []
+  laneState.floorReferences = []
   laneState.publishedSeq = undefined
   laneState.published = []
   laneState.publishError = undefined
@@ -357,6 +368,7 @@ describe("BatchWriteCoordinator — two contexts", () => {
 
     expect(c.coordinator.currentPartition).toBe(HOME)
     expect(laneState.floors).toEqual([0, 0, 7])
+    expect(laneState.floorReferences).toEqual([undefined, undefined, "ref7"])
   })
 
   it("asks the next lane's holder when the home lane's holder is writing", async () => {

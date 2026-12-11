@@ -89,6 +89,11 @@ export class LaneState {
     return this.published?.seq || undefined
   }
 
+  /** That entry with the state it points at, for the same telling. */
+  get publishedPointer(): StatePointer | undefined {
+    return this.known
+  }
+
   /**
    * Read the lane's published counter, for a context that has just taken the
    * lane. Returns the counter to stamp from, or `undefined` when the lane may
@@ -97,9 +102,14 @@ export class LaneState {
    *
    * `floor` is the newest entry whoever let the lane go said it published. An
    * entry can be on Swarm before this context's node can read it, and that
-   * one is acknowledged: the lane is not resumed until it is found.
+   * one is acknowledged: the lane is not resumed until it is found. Told its
+   * `referenceHex` as well, this context reads the state from there and does
+   * not need the entry itself; it still looks for entries after it.
    */
-  async resume(floor = 0): Promise<Uint32Array | undefined> {
+  async resume(
+    floor = 0,
+    referenceHex?: string,
+  ): Promise<Uint32Array | undefined> {
     const { bee, batchId, partition, swarmEncryptionKey, stamper } = this.opts
     const cached = stamper instanceof UtilizationAwareStamper
     const trusted = this.known
@@ -109,13 +119,18 @@ export class LaneState {
     const remembered =
       trusted ??
       (cached ? await stamper.getSyncedPointer(partition) : undefined)
+    const named =
+      referenceHex !== undefined && floor > (remembered?.seq ?? 0)
+        ? { seq: floor, referenceHex }
+        : undefined
     const lookup = await readStatePointer({
       bee,
       owner: this.owner,
       swarmEncryptionKey,
       batchId,
       partition,
-      known: remembered,
+      known: named ?? remembered,
+      knownIsCurrent: named !== undefined,
     })
     const state = await readPartitionState(
       {

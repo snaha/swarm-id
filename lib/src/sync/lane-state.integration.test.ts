@@ -732,6 +732,22 @@ describe("LaneState — a holder's resume and publish", () => {
       expect(await next.resume(1)).toEqual(counter)
     })
 
+    it("is resumed from its reference while its pointer entry cannot be read", async () => {
+      const holder = makeLaneState()
+      const counter = (await holder.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      counter[100] = 5
+      await holder.publish(counter)
+      const named = holder.publishedPointer
+      expect(named?.seq).toBe(1)
+
+      const next = makeLaneState()
+      vi.spyOn(downloadData, "downloadEncryptedSOC").mockRejectedValue(
+        notFound(),
+      )
+      expect(await next.resume(1, named?.referenceHex)).toEqual(counter)
+      expect(next.publishedSeq).toBe(1)
+    })
+
     it("knows of no entry on a lane nothing was published on", async () => {
       const state = makeLaneState()
       expect(state.publishedSeq).toBeUndefined()

@@ -375,14 +375,14 @@ export class BatchWriteCoordinator {
       return stillHeld()
     })
     await confirmed()
-    const seq = this.state(partition).publishedSeq
+    const published = this.state(partition).publishedPointer
     const lane = this.lanes.get(partition)
-    if (!stillHeld() || seq === undefined || !lane) {
+    if (!stillHeld() || published === undefined || !lane) {
       throw new PartitionLeaseLostError()
     }
     try {
       await withTimeout(
-        lane.settle(seq),
+        lane.settle(published.seq, published.referenceHex),
         LANE_ACQUIRE_TIMEOUT_MS,
         "The account's other devices did not confirm the upload",
       )
@@ -447,7 +447,7 @@ export class BatchWriteCoordinator {
             (gentle ||
               this.activeUploadCount > 0 ||
               Date.now() - this.lastActivityAt < PEER_YIELD_MIN_IDLE_MS)),
-        publishedSeq: () => this.states.get(partition)?.publishedSeq,
+        published: () => this.states.get(partition)?.publishedPointer,
         onAcquired: () => this.wakeClaim?.(),
         onLost: () => {
           if (this.held === partition) {
@@ -676,7 +676,7 @@ export class BatchWriteCoordinator {
       this.resuming = partition
       try {
         localCounter = await withTimeout(
-          this.state(partition).resume(lane.floorSeq),
+          this.state(partition).resume(lane.floor.seq, lane.floor.referenceHex),
           LANE_RESUME_TIMEOUT_MS,
           `Partition ${partition}'s published state could not be read in time`,
         )

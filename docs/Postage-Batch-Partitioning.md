@@ -191,9 +191,11 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   published the counter (§8). The "free" answer names the newest pointer entry its sender
   has read or written (`seq`), and the claimant does not resume the lane below it: an
   entry can be on Swarm before the claimant's node can read it, and a read that came too
-  early would otherwise resume from the counter before it (#1169).
-- **Acknowledging.** After each publish the holder tells the room the entry's number
-  (`lane-seq`), and every context answers that it knows it (`lane-seq-known`) and keeps
+  early would otherwise resume from the counter before it (#1169). The answer carries the
+  state that entry points at as well (`referenceHex`), and the claimant reads the state
+  from there: it does not need to find the entry itself, only to look for entries after it.
+- **Acknowledging.** After each publish the holder tells the room the entry's number and
+  the state it points at (`lane-seq`), and every context answers that it knows it (`lane-seq-known`) and keeps
   the highest number it heard for each lane. The upload is acknowledged only once a round
   trip with the server, begun after the entry was written, has completed and nobody is in
   the room who has not answered. A holder cut off from the server therefore acknowledges
