@@ -166,7 +166,7 @@ and stores nothing: a room is a set of open sockets, and it disappears with the 
 </tr>
 <tr>
 <td><code dir="auto">lane-seq</code>, <code dir="auto">lane-seq-known</code></td>
-<td>The holder of a lane names the state entry it has just published and where its state is, and everyone answers that they know it. The holder reports the upload as stored only after that, and nobody resumes the lane below an entry they heard of.</td>
+<td>The holder of a lane names the state entry it has just published and where its state is, and everyone answers that they know it. The holder reports the upload as stored only after that, and nobody resumes the lane below an entry they heard of. A context that joins sends <code dir="auto">lane-seq</code> for the newest entry it knows, and a holder told of a newer one than it knows takes the lane again from there.</td>
 </tr>
 <tr>
 <td><code dir="auto">presence</code></td>
