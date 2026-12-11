@@ -37,7 +37,7 @@ lower counter.
 ## 2026-12-11 Why a Bee node misses a pointer entry that is there
 
 **Context.** Follow-up to the two entries around this one, measured on a Bee 2.8.3 light
-node. A lane was written every eight seconds and read by a context that had never seen it
+node. A lane was written every five seconds and read by a context that had never seen it
 after each write. The reader found entries 1 to 5, then went on finding 5 in under 100 ms
 while entries 6 to 10 were written. Left alone, it was refused after 20 seconds
 (unsettled reads) and found entry 10 after 47.

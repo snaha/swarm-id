@@ -51,11 +51,17 @@
 EXTENDS BusLease
 
 CONSTANTS
+  \* @type: Int;
   MaxSeq,      \* highest entry number (bounds the model)
+  \* @type: Int;
   MaxEntries,  \* entries stamped in a run (bounds the model)
+  \* @type: Int;
   Lag,         \* ticks an entry on Swarm may stay unreadable
+  \* @type: Bool;
   FreeSeq,     \* TRUE: a claimant does not resume below what "free" named
+  \* @type: Bool;
   RoomKnows,   \* TRUE: no acknowledgment before the room has heard the entry
+  \* @type: Bool;
   StampOrder   \* TRUE: of two entries at one number, the later stamp wins
 
 ASSUME /\ MaxSeq \in Nat
@@ -67,20 +73,34 @@ ASSUME /\ MaxSeq \in Nat
        /\ MatchRound
 
 VARIABLES
+  \* @type: Set({seq: Int, t: Int, d: Int, r: Int, covers: Set(Int)});
   flight,  \* entries stamped and not yet on Swarm
+  \* @type: Set({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int});
   swarm,   \* entries on Swarm, each with the ticks since it got there
+  \* @type: Int;
   stamps,  \* entries stamped so far; an entry's `t` is its place in that order
+  \* @type: Int -> Bool;
   bound,   \* per device: it has read the lane's state in this hold
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
   ctr,     \* per device: the entry its counter stands at, [seq, covers]
+  \* @type: Int -> Int;
   known,   \* per device: the newest entry it has read or written
+  \* @type: Int -> Int;
   ptr,     \* per device: the entry its write in flight waits for, or 0
+  \* @type: Int -> Bool;
   landed,  \* per device: that entry is on Swarm
+  \* @type: <<Int, Int, Int>> -> {seq: Int, covers: Set(Int)};
   said,    \* per <<from, to, round>>: the entry a "free" answer named
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
   floor,   \* per device: the highest entry named for its current claim
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
   heard,   \* per device: the highest entry it heard a holder announce
            \* (those three as [seq, covers]: the number and the state)
+  \* @type: Int -> Bool;
   fresh,   \* per device: a round trip with the server since its entry landed
+  \* @type: Int -> Bool;
   settled, \* per device: the room knew its entry when it last looked
+  \* @type: Set(Int);
   acked    \* acknowledged uploads, by the `t` of their entries
 
 pvars == <<flight, swarm, stamps, bound, ctr, known, ptr, landed, said, floor,
@@ -90,7 +110,9 @@ Keys == Devices \X Devices \X (0..MaxRound)
 
 (* No entry, and the newer of two by number. Of two with one number the
    first is kept (`newest` in bus-lease.ts). *)
+\* @type: {seq: Int, covers: Set(Int)};
 None == [seq |-> 0, covers |-> {}]
+\* @type: ({seq: Int, covers: Set(Int)}, {seq: Int, covers: Set(Int)}) => {seq: Int, covers: Set(Int)};
 Newer(a, b) == IF b.seq > a.seq THEN b ELSE a
 
 PInit ==
@@ -181,10 +203,12 @@ LeaseOther ==
 -----------------------------------------------------------------------------
 (* The pointer's own steps *)
 
+\* @type: ({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int}) => Bool;
 Mature(e) == e.age >= Lag
 
 (* An entry Bee no longer serves: a later stamp at its address has spread.
    One device's own entries are stamped by one clock. *)
+\* @type: ({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int}) => Bool;
 Shadowed(e) ==
   \E g \in swarm :
     /\ g.seq = e.seq /\ g.t > e.t /\ Mature(g)
@@ -252,6 +276,7 @@ PtrStamp(d) ==
 
 (* An entry reaches Swarm, however long after it was stamped. Its device
    learns of it only if it is still in the hold it stamped it in. *)
+\* @type: ({seq: Int, t: Int, d: Int, r: Int, covers: Set(Int)}) => Bool;
 Land(f) ==
   /\ f \in flight
   /\ flight' = flight \ {f}
@@ -267,8 +292,8 @@ Land(f) ==
 
 (* The entry a device's write in flight has on Swarm, and its number. *)
 Waiting(d) == ptr[d] # 0 /\ landed[d]
-EntryOf(d) == LET e == CHOOSE e \in swarm : e.t = ptr[d]
-              IN [seq |-> e.seq, covers |-> e.covers]
+EntryOf(d) == LET mine == CHOOSE e \in swarm : e.t = ptr[d]
+              IN [seq |-> mine.seq, covers |-> mine.covers]
 SeqOf(d) == EntryOf(d).seq
 
 (* A device hears of the entry a holder has on Swarm, on whatever path
