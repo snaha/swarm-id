@@ -356,6 +356,25 @@ decided on the room's membership and the server round trip.
 - **The server is trusted for membership.** Messages are end-to-end encrypted, but a
   server that hid a present context from another, or kept answering for a dead one, could
   make two contexts hold one lane or keep a lane taken.
+- **A lane taken with nobody to ask is read from Swarm.** A context that claims a lane in
+  a room where nobody knows the lane's newest entry searches Swarm for it, and resumes
+  from what its node serves. Bee serves a new entry on the first read, except at an
+  address that was asked for several times while it was empty: that one answers "not
+  there" for about half a minute after the entry is uploaded (measured on Bee 2.8.3,
+  [`decisions.md`](./decisions.md), 2026-12-11). The pointer search asks ahead of the
+  newest entry on every resume, so this happens. A context alone in the room within that
+  half minute can resume one entry short, and its uploads then reuse the slots of the
+  upload that entry stood for.
+- **A context that knows the entry and joins later stops the holder; it cannot undo.**
+  It tells the room once, on its first confirmation, and the holder gives the lane up and
+  takes it again from that entry (#1172). Uploads the holder stamped from the lower entry
+  before then have reused those slots. A holder that misses the one announcement learns
+  of the entry when it next claims the lane.
+- **A reloaded page announces nothing.** What it knows of its lanes is in the stamper's
+  store, and reaches the room only once it has taken a lane again.
+- **Through a gateway that hides Bee's error body** the search cannot tell "not there"
+  from a failure (`isChunkAbsent`), and the context does not write: the upload fails with
+  "published state could not be read" for as long as the gateway answers that way.
 - **`readFailed` degradation.** When the resume point exists but can't be read (transient
   network error, or a published chunk evicted from the reserve), acquire degrades to
   read-only and retries rather than resuming from zero — never re-issuing used slots.
