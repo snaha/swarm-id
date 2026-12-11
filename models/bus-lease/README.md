@@ -241,6 +241,18 @@ more; nothing here is proved by induction. What they say about the code:
   than the time between the stamps. `PointerSkew.cfg` is the run in which they
   do.
 
+One part is proved by induction (`ApaPointer.tla`, Apalache): every entry a
+device names, hears of or resumes from is on Swarm, and so is the entry of
+every acknowledged upload (`PInv`). It holds in the initial state and is kept
+by every step from any state that satisfies it, for two devices, any `TStop`,
+`Wait` and `Lag`, any setting of the rule switches and no assumption about
+the lease's own state; the states it starts from hold up to two entries in
+flight, two on Swarm and two distinct pointers. That is the bookkeeping the
+reference relies on: a state a device is told to read was published.
+`ResumeCoversAcked` is not proved this way. It depends on how long an entry
+has been on Swarm against the lease's timers, and an invariant that says so
+is not written.
+
 Not modelled: a holder that publishes again while an entry of its own hold is
 still on its way (one device, one clock: the later stamp wins), reads that
 fail or time out (a device that cannot read does not write), the search
