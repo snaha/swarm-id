@@ -223,6 +223,12 @@ more; nothing here is proved by induction. What they say about the code:
   without reading the entry (`Named`). For safety this adds one thing a read
   could not do: resuming from a named entry that Bee no longer serves,
   because a later stamp took its address.
+- **A holder that hands over is believed that nothing follows its entry**
+  (`sure`, `exact`; `exact` on `lane-free` in the code): the entry is the one
+  its counter stands at, no entry of that hold is still on its way, and it
+  heard of none newer. The claimant then resumes from it without a read
+  (`Skips`), whatever Swarm would serve. An answer from a device that does
+  not hold the lane never says so.
 - **A device says what it knows** (`Tell`; in the code once on each
   connection), and a holder that hears of an entry above the one its counter
   stands at neither stamps nor acknowledges (`Stale`; in the code it stops
