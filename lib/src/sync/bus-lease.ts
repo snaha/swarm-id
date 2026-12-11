@@ -29,9 +29,9 @@
  * reads Swarm. The holder publishes the lane's counter after each upload
  * (`lane-state.ts`), so a handover has nothing left to write: `BusLanes.open`
  * passes no `beforeHandover`. What a handover does carry is the number of the
- * newest entry the holder published (`seq`), so the next holder knows what it
- * must be able to read before it writes, however long the entry takes to
- * become readable (#1169).
+ * newest entry the holder published (`seq`) and the state it points at
+ * (`referenceHex`), so the next holder knows what it resumes from and where
+ * to read it, however long the entry itself takes to become readable (#1169).
  *
  * The same goes for a lane taken unanswered, as far as the room can make it
  * so: the holder tells everyone of each entry it publishes, and `settle()`
@@ -91,16 +91,37 @@ export interface LaneLiveness {
 
 export type LaneMessage =
   | { kind: "claim"; from: string; round: string; gentle?: boolean }
-  | { kind: "free"; from: string; to: string; round: string; seq?: number }
+  | {
+      kind: "free"
+      from: string
+      to: string
+      round: string
+      seq?: number
+      referenceHex?: string
+    }
   | { kind: "held"; from: string; to: string; round: string }
-  /** The holder published entry `seq`; to everyone. */
-  | { kind: "entry"; from: string; seq: number }
+  /** The holder published entry `seq`, pointing at `referenceHex`; to everyone. */
+  | { kind: "entry"; from: string; seq: number; referenceHex: string }
   /** `from` knows of entry `seq`; to the holder that announced it. */
   | { kind: "known"; from: string; to: string; seq: number }
+
+/** An entry of a lane's state pointer, with the state it points at when
+ *  whoever named it said so. `seq: 0` stands for none. */
+export interface LanePointer {
+  seq: number
+  referenceHex?: string
+}
+
+const newest = (...pointers: (LanePointer | undefined)[]): LanePointer =>
+  pointers.reduce<LanePointer>(
+    (best, pointer) => (pointer && pointer.seq > best.seq ? pointer : best),
+    { seq: 0 },
+  )
 
 /** An entry the holder is waiting for the room to know (`settle`). */
 interface Settling {
   seq: number
+  referenceHex: string
   /** When the wait began, on `performance.now()`. */
   since: number
   known: Set<string>
@@ -128,12 +149,12 @@ export interface BusLaneOptions {
    * written, sent along with every "free" answer. Undefined when it knows of
    * none.
    */
-  publishedSeq?(): number | undefined
+  published?(): LanePointer | undefined
   /**
    * The newest entry a holder of this lane announced while this context was
-   * in the room; 0 for none.
+   * in the room.
    */
-  heardSeq?(): number
+  heard?(): LanePointer | undefined
   onAcquired?(): void
   /** The lane was held and no longer is: handed over, or the connection went
    *  unconfirmed for too long. Not called for `release()`. */
@@ -160,8 +181,8 @@ export class BusLane {
   private acks = new Set<string>()
   /** Who answered the current claim "held". */
   private refusals = new Set<string>()
-  /** The highest `seq` a "free" answer to the current claim carried. */
-  private floor = 0
+  /** The newest entry a "free" answer to the current claim named. */
+  private named: LanePointer = { seq: 0 }
   /** Stood down for a lower id: no new claim before the next confirmation.
    *  Asking again at once knocks the winner's other rivals down in turn. */
   private stoodDown = false
@@ -175,8 +196,10 @@ export class BusLane {
       // ends nothing: this device stayed in the room and freed no claim.
       if (this.mode === "holding") this.holds()
       // An announcement may have been lost, or sent before a context joined.
-      for (const seq of new Set([...this.settling].map((s) => s.seq))) {
-        this.sendEntry(seq)
+      for (const [seq, referenceHex] of new Map(
+        [...this.settling].map((s) => [s.seq, s.referenceHex]),
+      )) {
+        this.sendEntry(seq, referenceHex)
       }
       this.trySettle()
       if (this.mode === "claiming") {
@@ -226,7 +249,12 @@ export class BusLane {
    * the lane must not resume below it.
    */
   get floorSeq(): number {
-    return Math.max(this.floor, this.opts.heardSeq?.() ?? 0)
+    return this.floor.seq
+  }
+
+  /** That entry, with the state it points at when whoever named it said. */
+  get floor(): LanePointer {
+    return newest(this.named, this.opts.heard?.())
   }
 
   /**
@@ -237,17 +265,18 @@ export class BusLane {
    * itself: a context that stays in the room and never answers is waited for
    * until the server drops it.
    */
-  settle(seq: number): Promise<void> {
+  settle(seq: number, referenceHex: string): Promise<void> {
     return new Promise((resolve, reject) => {
       this.settling.add({
         seq,
+        referenceHex,
         since: performance.now(),
         known: new Set(),
         resolve,
         reject,
       })
       if (this.mode === "holding") {
-        this.sendEntry(seq)
+        this.sendEntry(seq, referenceHex)
         this.opts.liveness.requestConfirmation?.()
       }
       this.trySettle()
@@ -275,7 +304,7 @@ export class BusLane {
     this.mode = "claiming"
     this.round = (this.opts.newRound ?? randomRound)()
     this.acks.clear()
-    this.floor = 0
+    this.named = { seq: 0 }
     this.sendClaim()
     this.tryAcquire()
     return true
@@ -344,7 +373,10 @@ export class BusLane {
     // `HandleFree`
     this.refusals.delete(message.from)
     this.acks.add(message.from)
-    this.floor = Math.max(this.floor, message.seq ?? 0)
+    this.named = newest(this.named, {
+      seq: message.seq ?? 0,
+      referenceHex: message.referenceHex,
+    })
     this.tryAcquire()
   }
 
@@ -369,9 +401,9 @@ export class BusLane {
   private sendFree(to: string, round: string): void {
     const from = this.opts.liveness.selfId()
     if (from === undefined) return
-    const seq = Math.max(
-      this.opts.publishedSeq?.() ?? 0,
-      this.opts.heardSeq?.() ?? 0,
+    const { seq, referenceHex } = newest(
+      this.opts.published?.(),
+      this.opts.heard?.(),
     )
     this.opts.send({
       kind: "free",
@@ -379,11 +411,12 @@ export class BusLane {
       to,
       round,
       ...(seq ? { seq } : {}),
+      ...(seq && referenceHex ? { referenceHex } : {}),
     })
   }
 
-  private sendEntry(seq: number): void {
-    this.opts.send({ kind: "entry", from: this.self, seq })
+  private sendEntry(seq: number, referenceHex: string): void {
+    this.opts.send({ kind: "entry", from: this.self, seq, referenceHex })
   }
 
   /** End every wait of `settle()` that can end now. */
@@ -506,7 +539,7 @@ function laneName(key: LaneKey): string {
  */
 export class BusLanes {
   private lanes = new Map<string, BusLane>()
-  private heard = new Map<string, number>()
+  private heard = new Map<string, LanePointer>()
   private stopListening: () => void
 
   constructor(private readonly bus: LaneBus) {
@@ -526,7 +559,13 @@ export class BusLanes {
       if (message.type === "lane-seq") {
         const self = bus.selfId()
         if (self === undefined || self === message.from) return
-        this.heard.set(name, Math.max(this.heard.get(name) ?? 0, message.seq))
+        this.heard.set(
+          name,
+          newest(this.heard.get(name), {
+            seq: message.seq,
+            referenceHex: message.referenceHex,
+          }),
+        )
         bus.publish(
           {
             type: "lane-seq-known",
@@ -566,6 +605,7 @@ export class BusLanes {
                   to: message.to,
                   round: message.round,
                   seq: message.seq,
+                  referenceHex: message.referenceHex,
                 }
               : {
                   kind: "held",
@@ -579,7 +619,7 @@ export class BusLanes {
       if (message.type !== "lane-claim") return
       const self = bus.selfId()
       if (self === undefined || self === message.from) return
-      const seq = this.heard.get(name)
+      const { seq, referenceHex } = this.heard.get(name) ?? { seq: 0 }
       bus.publish(
         {
           type: "lane-free",
@@ -590,6 +630,7 @@ export class BusLanes {
           to: message.from,
           round: message.round,
           ...(seq ? { seq } : {}),
+          ...(seq && referenceHex ? { referenceHex } : {}),
         },
         { to: message.from },
       )
@@ -610,7 +651,7 @@ export class BusLanes {
     key: LaneKey,
     hooks: Pick<
       BusLaneOptions,
-      "isBusy" | "publishedSeq" | "onAcquired" | "onLost"
+      "isBusy" | "published" | "onAcquired" | "onLost"
     >,
   ): BusLane {
     const name = laneName(key)
@@ -618,7 +659,7 @@ export class BusLanes {
     const lane = new BusLane({
       ...hooks,
       liveness: this.bus,
-      heardSeq: () => this.heard.get(name) ?? 0,
+      heard: () => this.heard.get(name),
       send: (message) => {
         if (message.kind === "entry") {
           this.bus.publish({
@@ -626,6 +667,7 @@ export class BusLanes {
             ...key,
             from: message.from,
             seq: message.seq,
+            referenceHex: message.referenceHex,
           })
           return
         }
@@ -663,6 +705,9 @@ export class BusLanes {
             round: message.round,
             ...(message.kind === "free" && message.seq
               ? { seq: message.seq }
+              : {}),
+            ...(message.kind === "free" && message.referenceHex
+              ? { referenceHex: message.referenceHex }
               : {}),
           },
           { to: message.to },

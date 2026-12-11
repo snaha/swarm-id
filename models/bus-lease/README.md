@@ -232,8 +232,10 @@ more; nothing here is proved by induction. What they say about the code:
 
 Not modelled: a holder that publishes again while an entry of its own hold is
 still on its way (one device, one clock: the later stamp wins), reads that
-fail or time out (a device that cannot read does not write), and the search
-for the newest entry (`state-pointer-search.ts`).
+fail or time out (a device that cannot read does not write), the search
+for the newest entry (`state-pointer-search.ts`), and a claimant reading the
+state from the reference it was told with the entry's number: here a device
+resumes only from an entry a read serves.
 
 ## Liveness
 

@@ -7,6 +7,38 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-11 The room names an entry's state, not only its number
+
+**Context.** Measured against Bee 2.8.3 (a light node and the public gateway): a newly
+published pointer entry is served on the first read, by the node that took the write or by
+another one (50 entries, slowest 0.84 s). An address that was asked for about five times
+while absent is different: Bee answers `500 read chunk failed` at once, and went on doing
+so for 26 to 36 seconds after the entry was uploaded, in both runs. The pointer search
+asks ahead of the newest entry on every resume, so the next entries' addresses are asked
+for before they exist. `isChunkAbsent` reads that answer as "absent", and a claimant that
+was told the entry's number found the lane one entry short and refused to resume for that
+long. The public gateway returns the same error without Bee's message, which the search
+cannot classify at all.
+
+**Decision.** `lane-seq` and `lane-free` carry the state the entry points at
+(`referenceHex`) next to its number. A claimant told both reads the state from the
+reference and does not read the entry itself (`LaneState.resume`); it still searches for
+entries after it.
+
+**Why.** The state is content-addressed and nobody has asked for it before, so it is
+read at once, and a handover between two contexts in the room no longer waits on the entry
+being served. The search after the named entry stays because the last holder may have
+written an entry it never announced: skipping it would let the next holder write that
+entry's number a second time.
+
+- **Not covered:** a context that finds nobody who knows the entry still searches Swarm
+  from what it remembers, and can find the lane one entry short for those seconds. The
+  search asking ahead is what sets that up.
+- **Not covered:** through the public gateway the search after the named entry is still
+  inconclusive while the gateway hides Bee's message.
+- **The model** (`LanePointer.tla`) has no reference: a device there resumes only from an
+  entry a read serves.
+
 ## 2026-12-10 An upload is acknowledged once the room knows its entry
 
 **Context.** The entry below closed the handover. A lane taken **unanswered** still
@@ -34,7 +66,7 @@ loses state, where today a room is only a set of open sockets.
   who knows the number. The entry has then been on Swarm for at least `LEASE_WAIT_MS`
   (eight seconds, not two) before that context reads. A reload in one browser is not this
   case: the browser remembers its own last entry. `PointerLongLag.cfg` is this case.
-  Whether eight seconds is enough is still not measured against a real Bee.
+  Eight seconds is not always enough: see the entry above.
 - **The cost** is one round trip with the server and one answer per context for every
   acknowledged upload, and a context that stays in the room without answering holds every
   acknowledgment up until the server drops it (four ticks), as it already held up every

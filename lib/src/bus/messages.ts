@@ -93,6 +93,9 @@ export const LaneFreeMessageSchema = z.object({
   /** The newest entry of the lane's state pointer the sender has read or
    *  written: the claimant does not resume the lane below it. */
   seq: z.number().int().positive().optional(),
+  /** The state that entry points at, for a claimant that cannot read the
+   *  entry itself yet. */
+  referenceHex: z.string().optional(),
 })
 
 /**
@@ -123,6 +126,8 @@ const laneEntryFields = {
 export const LaneSeqMessageSchema = z.object({
   type: z.literal("lane-seq"),
   ...laneEntryFields,
+  /** The state the entry points at. */
+  referenceHex: z.string(),
 })
 
 /**

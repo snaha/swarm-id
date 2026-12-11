@@ -203,8 +203,11 @@ context that reconnects is a new participant and holds nothing.
 4. **Answering a claim.**
    - Not holding and not claiming the lane: answer `lane-free`.
    - Every `lane-free` names the newest state-pointer entry its sender has read or
-     written, as `seq`, when it knows of one. A claimant that takes the lane does not
-     resume it from a lower entry: it gives the lane back, and asks again on its next write.
+     written, as `seq`, when it knows of one, and the state that entry points at, as
+     `referenceHex`. A claimant that takes the lane does not resume it from a lower entry:
+     it gives the lane back, and asks again on its next write. Given the reference, it
+     reads the state from there and does not have to find that entry on Swarm; it still
+     looks for entries after it.
    - Claiming it too: the lower peer id keeps its claim; the higher one drops its own and
      answers `lane-free`.
    - Holding it: stop stamping, then answer `lane-free` (a handover), or keep the lane and
@@ -214,9 +217,10 @@ context that reconnects is a new participant and holds nothing.
 5. **Every context answers**, also for lanes of batches it never writes. A claimant waits
    for everyone present.
 6. **Acknowledging an upload.** Once the entry that stands for an upload is on Swarm, the
-   holder sends `lane-seq` with the entry's number to everyone. A context that receives it
-   keeps the highest number it has heard for that lane, answers `lane-seq-known`, names
-   that number in its own `lane-free` answers, and does not resume the lane below it. The
+   holder sends `lane-seq` with the entry's number and the state it points at to everyone.
+   A context that receives it keeps the newest one it has heard for that lane, answers
+   `lane-seq-known`, names it in its own `lane-free` answers, and does not resume the lane
+   below it. The
    holder reports the upload as stored only when a round trip with the server that it
    began after writing the entry has completed, and every context then in the room has
    answered. It sends `lane-seq` again with every tick until then.
@@ -225,11 +229,11 @@ context that reconnects is a new participant and holds nothing.
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "round": "<16 hex>", "gentle": true }
 { "type": "lane-free",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12 }
+  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12, "referenceHex": "<hex>" }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
 { "type": "lane-seq",   "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "seq": 12 }
+  "from": "<peer id>", "seq": 12, "referenceHex": "<hex>" }
 { "type": "lane-seq-known", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "seq": 12 }
 ```
