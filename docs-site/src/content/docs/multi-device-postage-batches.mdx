@@ -411,6 +411,20 @@ A context that has taken a lane reads the partition state before it stamps:
 - **A state that may exist but cannot be read**: do not write. Give the lane back and try
   again later.
 
+What this leaves open:
+
+- A context that finds nobody in the room who knows the lane's newest entry has only
+  Swarm to ask. A Bee node answers "not there" for about half a minute for an address
+  that was asked for several times before the entry was uploaded, and a search asks ahead
+  of the newest entry. A context alone in the room in that window can resume one entry
+  short.
+- A context that knows the entry and joins later tells the room once (rule 7). The holder
+  starts over from that entry; what it stamped before is not undone.
+- An implementation that keeps its lanes' entries only in memory has nothing to tell after
+  a restart.
+- A gateway that replaces Bee's error body makes "not there" unreadable. Treat it as
+  unsettled and do not write.
+
 A context that takes a lane it held before, with nothing published since, may keep the
 counter it has in memory. It must not trust a counter cached by another context of the
 same browser.
