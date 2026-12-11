@@ -32,6 +32,8 @@
  * newest entry the holder published (`seq`) and the state it points at
  * (`referenceHex`), so the next holder knows what it resumes from and where
  * to read it, however long the entry itself takes to become readable (#1169).
+ * A holder that hands over also says that nothing follows that entry
+ * (`exact`), and the next holder then reads no pointer entry at all.
  *
  * The same goes for a lane taken unanswered, as far as the room can make it
  * so: the holder tells everyone of each entry it publishes, and `settle()`
@@ -103,6 +105,7 @@ export type LaneMessage =
       round: string
       seq?: number
       referenceHex?: string
+      exact?: boolean
     }
   | { kind: "held"; from: string; to: string; round: string }
   /** `from` knows of entry `seq`, pointing at `referenceHex`: the holder that
@@ -116,11 +119,23 @@ export type LaneMessage =
 export interface LanePointer {
   seq: number
   referenceHex?: string
+  /**
+   * There is no entry after this one: whoever named it held the lane until
+   * it said so, and wrote nothing it does not know to have ended. Whoever
+   * takes the lane from it resumes without looking for a newer entry.
+   */
+  exact?: boolean
 }
 
+/** The highest entry; of two with one number, the one named as exact. */
 const newest = (...pointers: (LanePointer | undefined)[]): LanePointer =>
   pointers.reduce<LanePointer>(
-    (best, pointer) => (pointer && pointer.seq > best.seq ? pointer : best),
+    (best, pointer) =>
+      pointer &&
+      (pointer.seq > best.seq ||
+        (pointer.seq === best.seq && pointer.exact === true && !best.exact))
+        ? pointer
+        : best,
     { seq: 0 },
   )
 
@@ -388,6 +403,7 @@ export class BusLane {
     this.named = newest(this.named, {
       seq: message.seq ?? 0,
       referenceHex: message.referenceHex,
+      ...(message.exact ? { exact: true } : {}),
     })
     this.tryAcquire()
   }
@@ -410,13 +426,16 @@ export class BusLane {
     })
   }
 
-  private sendFree(to: string, round: string): void {
+  /** `handedOver`: this context held the lane until now. */
+  private sendFree(to: string, round: string, handedOver = false): void {
     const from = this.opts.liveness.selfId()
     if (from === undefined) return
-    const { seq, referenceHex } = newest(
-      this.opts.published?.(),
-      this.opts.heard?.(),
-    )
+    const published = this.opts.published?.()
+    const pointer = newest(published, this.opts.heard?.())
+    const { seq, referenceHex } = pointer
+    // Only the holder knows that nothing follows its entry, and only of the
+    // entry it wrote or resumed from itself.
+    const exact = handedOver && pointer === published && published.exact
     this.opts.send({
       kind: "free",
       from,
@@ -424,6 +443,7 @@ export class BusLane {
       round,
       ...(seq ? { seq } : {}),
       ...(seq && referenceHex ? { referenceHex } : {}),
+      ...(seq && referenceHex && exact ? { exact: true } : {}),
     })
   }
 
@@ -512,7 +532,8 @@ export class BusLane {
       if (this.mode === "yielding") this.mode = "holding"
       return
     }
-    if (this.mode === "yielding") {
+    const handedOver = this.mode === "yielding"
+    if (handedOver) {
       this.mode = "idle"
       this.acks.clear()
       this.opts.onLost?.()
@@ -520,7 +541,7 @@ export class BusLane {
     this.trySettle()
     // After a lapse during the handover this device may be claiming again, and
     // "free" would then be untrue; the claimant asks again.
-    if (this.mode === "idle") this.sendFree(claimant, round)
+    if (this.mode === "idle") this.sendFree(claimant, round, handedOver)
   }
 
   private lapse(): void {
@@ -658,6 +679,7 @@ export class BusLanes {
                   round: message.round,
                   seq: message.seq,
                   referenceHex: message.referenceHex,
+                  exact: message.exact,
                 }
               : {
                   kind: "held",
@@ -760,6 +782,9 @@ export class BusLanes {
               : {}),
             ...(message.kind === "free" && message.referenceHex
               ? { referenceHex: message.referenceHex }
+              : {}),
+            ...(message.kind === "free" && message.exact
+              ? { exact: true }
               : {}),
           },
           { to: message.to },

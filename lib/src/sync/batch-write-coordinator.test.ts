@@ -13,6 +13,8 @@ const laneState = vi.hoisted(() => ({
   floors: [] as number[],
   /** The reference each `resume` was called with. */
   floorReferences: [] as (string | undefined)[],
+  /** Whether each `resume` was told its entry is the newest there is. */
+  floorExact: [] as (boolean | undefined)[],
   /** What each context's lane state says it published. */
   publishedSeq: undefined as number | undefined,
   published: [] as number[],
@@ -33,15 +35,19 @@ vi.mock("./lane-state", () => ({
     }
     get publishedPointer() {
       const seq = laneState.publishedSeq
-      return seq === undefined ? undefined : { seq, referenceHex: `ref${seq}` }
+      return seq === undefined
+        ? undefined
+        : { seq, referenceHex: `ref${seq}`, exact: true }
     }
     async resume(
       floor: number,
       referenceHex?: string,
+      exact?: boolean,
     ): Promise<Uint32Array | undefined> {
       laneState.resumed.push(this.opts.partition)
       laneState.floors.push(floor)
       laneState.floorReferences.push(referenceHex)
+      laneState.floorExact.push(exact)
       await laneState.duringResume?.()
       return laneState.resume()
     }
@@ -71,6 +77,8 @@ import {
   AccountBusUnavailableError,
   BatchWriteCoordinator,
   LANE_ACQUIRE_TIMEOUT_MS,
+  LANE_RESUME_ATTEMPTS,
+  LANE_RESUME_RETRY_MS,
   LANE_RESUME_TIMEOUT_MS,
   NEXT_LANE_AFTER_MS,
   PEER_YIELD_MIN_IDLE_MS,
@@ -154,6 +162,7 @@ beforeEach(() => {
   laneState.resumed = []
   laneState.floors = []
   laneState.floorReferences = []
+  laneState.floorExact = []
   laneState.publishedSeq = undefined
   laneState.published = []
   laneState.publishError = undefined
@@ -369,6 +378,8 @@ describe("BatchWriteCoordinator — two contexts", () => {
     expect(c.coordinator.currentPartition).toBe(HOME)
     expect(laneState.floors).toEqual([0, 0, 7])
     expect(laneState.floorReferences).toEqual([undefined, undefined, "ref7"])
+    // Handed over by its holder: nothing follows the entry it named.
+    expect(laneState.floorExact).toEqual([undefined, undefined, true])
   })
 
   it("asks the next lane's holder when the home lane's holder is writing", async () => {
@@ -561,14 +572,31 @@ describe("BatchWriteCoordinator — every lane held by a writer", () => {
 })
 
 describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
-  it("does not write, and gives the lane back at once", async () => {
+  const READ_AGAIN_MS = LANE_RESUME_ATTEMPTS * LANE_RESUME_RETRY_MS
+
+  it("reads again when the read did not settle, and writes once it does", async () => {
+    const a = makeContext("a")
+    const answers: (Uint32Array | undefined)[] = [undefined, new Uint32Array(8)]
+    laneState.resume = () => answers.shift()
+
+    const write = a.coordinator.withWrite(async () => "x")
+    await advance(LANE_RESUME_RETRY_MS)
+
+    expect(await write).toBe("x")
+    expect(laneState.resumed).toEqual([HOME, HOME])
+  })
+
+  it("does not write, and gives the lane back after a few reads", async () => {
     const a = makeContext("a")
     const b = makeContext("b")
     laneState.resume = () => undefined
 
-    await expect(a.coordinator.withWrite(async () => "x")).rejects.toThrow(
-      /could not be read/,
-    )
+    const refused = expect(
+      a.coordinator.withWrite(async () => "x"),
+    ).rejects.toThrow(/could not be read/)
+    await advance(READ_AGAIN_MS)
+    await refused
+    expect(laneState.resumed).toHaveLength(LANE_RESUME_ATTEMPTS)
     expect(a.stamper.bindPartition).not.toHaveBeenCalled()
     expect(a.coordinator.isReadOnly).toBe(true)
 
@@ -582,9 +610,11 @@ describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
   it("writes on its next attempt, once the state can be read", async () => {
     const a = makeContext("a")
     laneState.resume = () => undefined
-    await expect(a.coordinator.withWrite(async () => "x")).rejects.toThrow(
-      /could not be read/,
-    )
+    const refused = expect(
+      a.coordinator.withWrite(async () => "x"),
+    ).rejects.toThrow(/could not be read/)
+    await advance(READ_AGAIN_MS)
+    await refused
 
     laneState.resume = () => new Uint32Array(8)
     expect(await a.coordinator.withWrite(async () => "x")).toBe("x")

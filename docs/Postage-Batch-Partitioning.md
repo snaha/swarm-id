@@ -194,6 +194,9 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   early would otherwise resume from the counter before it (#1169). The answer carries the
   state that entry points at as well (`referenceHex`), and the claimant reads the state
   from there: it does not need to find the entry itself, only to look for entries after it.
+  A holder that hands over also says that nothing follows the entry (`exact`): it held
+  the lane until then, so the claimant reads no pointer entry at all, and asks its node
+  for none of the addresses later entries land on.
 - **Acknowledging.** After each publish the holder tells the room the entry's number and
   the state it points at (`lane-seq`), and every context answers that it knows it (`lane-seq-known`) and keeps
   the highest number it heard for each lane. The upload is acknowledged only once a round
@@ -368,6 +371,9 @@ decided on the room's membership and the server round trip.
   10 were being written, was refused after 20 quiet seconds and found entry 10 after 47
   ([`decisions.md`](./decisions.md), 2026-12-11). A context alone in the room in that
   window resumes too low, and its uploads then reuse the slots of the uploads it missed.
+  A handover asks for none of those addresses (`exact`, §7); a lane taken unanswered, or
+  named by a context that only heard of the entry, still does. A read that does not
+  settle is tried three times, three seconds apart, before the write fails.
 - **A context that knows the entry and joins later stops the holder; it cannot undo.**
   It tells the room once, on its first confirmation, and the holder gives the lane up and
   takes it again from that entry (#1172). Uploads the holder stamped from the lower entry
