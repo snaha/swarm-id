@@ -94,6 +94,8 @@ PIndInit ==
   /\ known \in [Devices -> Int]
   /\ ptr \in [Devices -> Int]
   /\ landed \in [Devices -> BOOLEAN]
+  /\ sure \in [Keys -> BOOLEAN]
+  /\ exact \in [Devices -> BOOLEAN]
   /\ fresh \in [Devices -> BOOLEAN]
   /\ settled \in [Devices -> BOOLEAN]
   /\ acked = Gen(Size)
