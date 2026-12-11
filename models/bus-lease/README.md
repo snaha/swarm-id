@@ -190,15 +190,15 @@ unreadable for `Lag` ticks. The first delay cannot make a device resume too
 low: an upload is acknowledged only if its entry is on Swarm while the device
 still holds. The second can, and so can two entries at one number.
 
-| Config                   | What it changes                                          | Result                                                                                            |
-| ------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on            | both hold: 103,494,679 states, depth 49 (over two hours; `FULL=1`)                                |
-| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                 |
-| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry  | `ResumeCoversAcked` violated in 23 steps: a lane handed over, read before `Lag` ends              |
-| `PointerLongLag.cfg`     | `Lag` one tick longer                                    | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late    |
-| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows` | `ResumeCoversAcked` violated in 19 steps: the holder's socket died before its last acknowledgment |
-| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                           | both hold: 37,152,830 states, depth 45 (half an hour; `FULL=1`)                                   |
-| `PointerSkew.cfg`        | of two entries at one number, either may be served       | `SettledCoversAcked` violated in 24 steps: the old holder's entry lands late                      |
+| Config                   | What it changes                                          | Result                                                                                                                  |
+| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on            | not rerun since `Named`, `Tell` and `Stale` were added; both held before (103,494,679 states, over two hours; `FULL=1`) |
+| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                                       |
+| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry  | `ResumeCoversAcked` violated in 23 steps: a lane handed over, read before `Lag` ends                                    |
+| `PointerLongLag.cfg`     | `Lag` one tick longer                                    | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late                          |
+| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows` | `ResumeCoversAcked` violated in 19 steps: the holder's socket died before its last acknowledgment                       |
+| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                           | not rerun since either; both held before (37,152,830 states, half an hour; `FULL=1`)                                    |
+| `PointerSkew.cfg`        | of two entries at one number, either may be served       | `SettledCoversAcked` violated in 24 steps: the old holder's entry lands late                                            |
 
 At two devices, `TStop = Wait = 1` unless the table says otherwise, one claim
 round per device, two entries and clocks that keep time. They are searches of those sizes and no
@@ -217,6 +217,17 @@ more; nothing here is proved by induction. What they say about the code:
   (`Fresh`), with nobody in the holder's view of the room who has not heard
   of the entry (`Settle`); and no device resumes below what it heard
   (`lane-seq`, `lane-seq-known` and `BusLane.settle` in the code).
+- **The state travels with the number.** Whoever names an entry names the
+  state it points at (`referenceHex` on `lane-seq` and `lane-free`), and a
+  device named an entry newer than any it knows resumes from that state
+  without reading the entry (`Named`). For safety this adds one thing a read
+  could not do: resuming from a named entry that Bee no longer serves,
+  because a later stamp took its address.
+- **A device says what it knows** (`Tell`; in the code once on each
+  connection), and a holder that hears of an entry above the one its counter
+  stands at neither stamps nor acknowledges (`Stale`; in the code it stops
+  holding and claims again, #1172). A stale holder that stays holding is the
+  model's wider version of that: it can do nothing the code's can.
 - **What is left to Swarm** is a device that joins after the acknowledgment
   and finds nobody who knows the entry. The entry has then been on Swarm for
   at least `Wait` when that device reads. `PointerLongLag.cfg` is the run in
@@ -233,9 +244,10 @@ more; nothing here is proved by induction. What they say about the code:
 Not modelled: a holder that publishes again while an entry of its own hold is
 still on its way (one device, one clock: the later stamp wins), reads that
 fail or time out (a device that cannot read does not write), the search
-for the newest entry (`state-pointer-search.ts`), and a claimant reading the
-state from the reference it was told with the entry's number: here a device
-resumes only from an entry a read serves.
+for the newest entry (`state-pointer-search.ts`), and what the reference is
+for: a read here may serve an entry as soon as it is on Swarm, so resuming
+from a named entry that no read serves yet is no new behaviour, and nothing
+here says that a handover does not wait for Swarm.
 
 ## Liveness
 
