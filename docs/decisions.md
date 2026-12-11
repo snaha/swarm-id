@@ -34,6 +34,24 @@ lower counter.
 - **Not covered:** the announcement is sent once. A holder that misses it learns of the
   entry when it next claims.
 
+## 2026-12-11 Why a Bee node misses a pointer entry that is there
+
+**Context.** Follow-up to the two entries around this one, measured on a Bee 2.8.3 light
+node. A lane was written every eight seconds and read by a context that had never seen it
+after each write. The reader found entries 1 to 5, then went on finding 5 in under 100 ms
+while entries 6 to 10 were written. Left alone, it was refused after 20 seconds
+(unsettled reads) and found entry 10 after 47.
+
+**Finding.** Bee's retrieval keeps a peer that failed to deliver a chunk off the list for
+that chunk for a minute (`skiplistDur`, `pkg/retrieval/retrieval.go`). The pointer search
+asks for the next entries' addresses on every resume, each ask fails at a few more peers,
+and once every peer near an address is skipped the node answers `500 read chunk failed`
+without asking anyone, whether or not the chunk has been uploaded since.
+
+**Decision.** None here: the search is unchanged in this PR. What follows from it is in
+`Postage-Batch-Partitioning.md` §12, and the number in the entry below ("26 to 36
+seconds") is one case of this minute.
+
 ## 2026-12-11 The room names an entry's state, not only its number
 
 **Context.** Measured against Bee 2.8.3 (a light node and the public gateway): a newly

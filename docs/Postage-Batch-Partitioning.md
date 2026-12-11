@@ -359,12 +359,15 @@ decided on the room's membership and the server round trip.
 - **A lane taken with nobody to ask is read from Swarm.** A context that claims a lane in
   a room where nobody knows the lane's newest entry searches Swarm for it, and resumes
   from what its node serves. Bee serves a new entry on the first read, except at an
-  address that was asked for several times while it was empty: that one answers "not
-  there" for about half a minute after the entry is uploaded (measured on Bee 2.8.3,
-  [`decisions.md`](./decisions.md), 2026-12-11). The pointer search asks ahead of the
-  newest entry on every resume, so this happens. A context alone in the room within that
-  half minute can resume one entry short, and its uploads then reuse the slots of the
-  upload that entry stood for.
+  address that was asked for while it was empty: a peer that failed to deliver a chunk is
+  not asked for it again for a minute (`skiplistDur` in Bee's `pkg/retrieval`), and once
+  every peer near the address has failed, the node answers "not there" at once. The
+  pointer search asks ahead of the newest entry on every resume, so the next entries'
+  addresses are asked for before they exist. Measured on Bee 2.8.3 with a resume every
+  five seconds: a context that had never read the lane found entry 5 while entries 6 to
+  10 were being written, was refused after 20 quiet seconds and found entry 10 after 47
+  ([`decisions.md`](./decisions.md), 2026-12-11). A context alone in the room in that
+  window resumes too low, and its uploads then reuse the slots of the uploads it missed.
 - **A context that knows the entry and joins later stops the holder; it cannot undo.**
   It tells the room once, on its first confirmation, and the holder gives the lane up and
   takes it again from that entry (#1172). Uploads the holder stamped from the lower entry
