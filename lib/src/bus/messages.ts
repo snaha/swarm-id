@@ -96,6 +96,12 @@ export const LaneFreeMessageSchema = z.object({
   /** The state that entry points at, for a claimant that cannot read the
    *  entry itself yet. */
   referenceHex: z.string().optional(),
+  /**
+   * The sender held the lane until this answer and `seq` is the newest entry
+   * it wrote or resumed from: there is none after it, and the claimant need
+   * not look.
+   */
+  exact: z.boolean().optional(),
 })
 
 /**
