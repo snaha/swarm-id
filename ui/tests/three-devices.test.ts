@@ -321,6 +321,24 @@ test.describe('three devices on two partitions', () => {
     await expectNoDualHold(all())
   })
 
+  test('an upload is acknowledged only once every context in the room has heard of its entry (#1169)', async () => {
+    for (const device of all()) await device.ensureConnected()
+    await A.uploadAndHoldOrSkip()
+
+    // B stays in the room and cannot answer: short of the time after which
+    // the server drops a silent member, well over what an upload takes.
+    let answering = false
+    const stalled = B.stall(LEASE_STOP_MS).then(() => {
+      answering = true
+    })
+    await sleep(500)
+    await A.upload()
+    expect(answering, 'A was acknowledged while B had not heard of its entry').toBe(true)
+    await stalled
+
+    await expectNoDualHold(all())
+  })
+
   test('a tab that stops answering in the middle of an upload completes it on the same partition', async () => {
     for (const device of all()) await device.ensureConnected()
     const held = await A.uploadAndHoldOrSkip()
