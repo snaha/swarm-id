@@ -119,9 +119,12 @@ const laneEntryFields = {
 }
 
 /**
- * "Entry `seq` of this lane's state is on Swarm", from the lane's holder to
- * everyone in the room. The holder acknowledges the upload the entry stands
- * for only once every context in the room has answered `lane-seq-known`.
+ * "Entry `seq` of this lane's state is on Swarm", to everyone in the room:
+ * from the lane's holder after it published the entry, and from any context
+ * once on each connection, for the newest entry it knows (#1172). The holder
+ * acknowledges the upload its entry stands for only once every context in
+ * the room has answered `lane-seq-known`. A holder told of an entry newer
+ * than any it knows stops holding.
  */
 export const LaneSeqMessageSchema = z.object({
   type: z.literal("lane-seq"),

@@ -224,6 +224,10 @@ context that reconnects is a new participant and holds nothing.
    holder reports the upload as stored only when a round trip with the server that it
    began after writing the entry has completed, and every context then in the room has
    answered. It sends `lane-seq` again with every tick until then.
+7. **Joining.** A context sends `lane-seq` for the newest entry it knows of each lane, once
+   on each connection, when the server first confirms it. A holder that receives a
+   `lane-seq` naming an entry newer than any it has read, written or been told of stops
+   holding the lane and claims it again before its next write.
 
 ```json
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,

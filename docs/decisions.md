@@ -7,6 +7,33 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-11 A context that joins says what it knows, and a holder that hears of a newer entry starts over
+
+**Context.** A context that claims a lane in an empty room takes it at once and reads the
+lane's state from Swarm. A context that knows a newer entry and joins afterwards, during
+that read or later, had no way to say so: what a context knows travelled only in a
+`lane-free` answer to a claim, and only a holder sent `lane-seq` (#1172). The usual way
+there is a holder whose connection drops for longer than the server keeps a silent member,
+while another device opens and takes the lane.
+
+**Decision.** Every context sends `lane-seq` for the newest entry it knows of each lane,
+once on each connection, when the server first confirms it. A holder that receives a
+`lane-seq` naming an entry newer than any it has read, written, heard or been named stops
+holding. Its next write claims the lane again, is answered by the context that knows the
+entry, and resumes from it.
+
+**Why.** No new message and nothing for the server to keep: the announcement a holder
+already makes says the same thing. Giving the lane up reuses the path a lost lane already
+takes, so an upload in flight fails unacknowledged and nothing more is stamped from the
+lower counter.
+
+- **Not covered:** uploads the holder already stamped from the lower entry before the
+  other context joined have reused those slots.
+- **Not covered:** a page that was reloaded knows its lanes' entries only in the stamper's
+  store, and announces nothing until it has taken a lane again.
+- **Not covered:** the announcement is sent once. A holder that misses it learns of the
+  entry when it next claims.
+
 ## 2026-12-11 The room names an entry's state, not only its number
 
 **Context.** Measured against Bee 2.8.3 (a light node and the public gateway): a newly
@@ -36,8 +63,7 @@ entry's number a second time.
   search asking ahead is what sets that up.
 - **Not covered:** through the public gateway the search after the named entry is still
   inconclusive while the gateway hides Bee's message.
-- **The model** (`LanePointer.tla`) has no reference: a device there resumes only from an
-  entry a read serves.
+- **The model** (`LanePointer.tla`) has the reference as `Named`.
 
 ## 2026-12-10 An upload is acknowledged once the room knows its entry
 

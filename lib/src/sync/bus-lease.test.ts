@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from "vitest"
 import { BusLane, BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
 import type { LaneMessage } from "./bus-lease"
 import { FakeLiveness, makeRoom } from "./bus-lease-test-utils"
+import type { BusMessage } from "../bus/messages"
 
 interface Device {
   lane: BusLane
@@ -630,6 +631,74 @@ describe("BusLanes", () => {
     expect(late.holds()).toBe(true)
     expect(late.floor).toEqual({ seq: 5, referenceHex: "e5" })
     expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+  })
+
+  it("a context tells the room the newest entry it knows once per connection (#1172)", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const known = join("a")
+    const a = new BusLanes(known)
+    a.open(key, { ...idle, published: () => ({ seq: 5, referenceHex: "e5" }) })
+    const heard: BusMessage[] = []
+    const listener = join("b")
+    listener.subscribe((message) => heard.push(message))
+    const b = new BusLanes(listener)
+
+    known.liveness.confirm()
+    known.liveness.confirm()
+
+    expect(heard.filter((message) => message.type === "lane-seq")).toEqual([
+      expect.objectContaining({ from: "a", seq: 5, referenceHex: "e5" }),
+    ])
+    expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+
+    known.liveness.id = "a2"
+    known.liveness.confirm()
+    expect(heard.filter((message) => message.type === "lane-seq")).toHaveLength(
+      2,
+    )
+  })
+
+  it("a holder told of an entry newer than any it knows stops holding, and takes the lane again from that entry (#1172)", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const onLost = vi.fn()
+    const holder = new BusLanes(join("x")).open(key, {
+      isBusy: () => true,
+      onLost,
+    })
+    expect(holder.claim()).toBe(true)
+    expect(holder.holds()).toBe(true)
+
+    const late = join("y")
+    new BusLanes(late).open(key, {
+      ...idle,
+      published: () => ({ seq: 5, referenceHex: "e5" }),
+    })
+    late.liveness.confirm()
+
+    expect(holder.holds()).toBe(false)
+    expect(onLost).toHaveBeenCalledTimes(1)
+    expect(holder.claim()).toBe(true)
+    expect(holder.holds()).toBe(true)
+    expect(holder.floor).toEqual({ seq: 5, referenceHex: "e5" })
+  })
+
+  it("a holder told of an entry it already knows keeps the lane", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const pointer = { seq: 5, referenceHex: "e5" }
+    const holder = new BusLanes(join("x")).open(key, {
+      isBusy: () => true,
+      published: () => pointer,
+    })
+    expect(holder.claim()).toBe(true)
+
+    const late = join("y")
+    new BusLanes(late).open(key, { ...idle, published: () => pointer })
+    late.liveness.confirm()
+
+    expect(holder.holds()).toBe(true)
   })
 
   it("answers the claimant alone, not the whole room", () => {

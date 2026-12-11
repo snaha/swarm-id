@@ -200,7 +200,10 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   trip with the server, begun after the entry was written, has completed and nobody is in
   the room who has not answered. A holder cut off from the server therefore acknowledges
   nothing, and a context that was in the room does not resume a lane below what it heard,
-  whether it is answered or takes the lane unanswered. A context that stays in the room
+  whether it is answered or takes the lane unanswered. A context also sends `lane-seq`
+  for the newest entry it knows of each lane once on every connection, and a holder told
+  of an entry newer than any it knows gives the lane up and takes it again from that
+  entry: it read the lane's state before whoever knows the entry had joined (#1172). A context that stays in the room
   and never answers holds the acknowledgment up until the server drops it, and the upload
   fails after `LANE_ACQUIRE_TIMEOUT_MS`. What this leaves to Swarm is a context that joins
   a room where nobody knows the lane's newest entry: it has at least `LEASE_WAIT_MS`
