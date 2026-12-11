@@ -39,8 +39,13 @@
  * shows nobody in the room who has not said it knows the entry. An upload is
  * acknowledged only then (`batch-write-coordinator.ts`). A holder cut off
  * from the server acknowledges nothing, and a context that was in the room
- * does not resume below what it heard. What is left is a context that joins
- * a room where nobody knows the lane's newest entry: it has only Swarm to ask.
+ * does not resume below what it heard. A context also tells the room the
+ * newest entry it knows of each lane once on every connection, and a holder
+ * told of one newer than any it knows stops holding: it took the lane before
+ * whoever knows that entry was there to say so, and takes it again from that
+ * entry (#1172). What is left is a context that joins a room where nobody
+ * knows the lane's newest entry, and stays alone in it: it has only Swarm to
+ * ask.
  */
 
 import type { BusMessage, BusMessageInput } from "../bus/messages"
@@ -100,7 +105,8 @@ export type LaneMessage =
       referenceHex?: string
     }
   | { kind: "held"; from: string; to: string; round: string }
-  /** The holder published entry `seq`, pointing at `referenceHex`; to everyone. */
+  /** `from` knows of entry `seq`, pointing at `referenceHex`: the holder that
+   *  just published it, or a context that joined; to everyone. */
   | { kind: "entry"; from: string; seq: number; referenceHex: string }
   /** `from` knows of entry `seq`; to the holder that announced it. */
   | { kind: "known"; from: string; to: string; seq: number }
@@ -349,7 +355,13 @@ export class BusLane {
       return
     }
     // Answered by whoever keeps what this context heard (`BusLanes`).
-    if (message.kind === "entry") return
+    if (message.kind === "entry") {
+      // Newer than what this hold started from or wrote: the lane's state
+      // was read before whoever knows this entry could name it.
+      const knows = newest(this.opts.published?.(), this.floor).seq
+      if (this.mode === "holding" && message.seq > knows) this.lapse()
+      return
+    }
     if (message.kind === "known") {
       if (message.to !== this.self) return
       for (const entry of this.settling) {
@@ -540,9 +552,33 @@ function laneName(key: LaneKey): string {
 export class BusLanes {
   private lanes = new Map<string, BusLane>()
   private heard = new Map<string, LanePointer>()
+  /** Every lane this context may know an entry of, and what it published. */
+  private known = new Map<
+    string,
+    { key: LaneKey; published?: () => LanePointer | undefined }
+  >()
+  /** The connection the room was last told on. */
+  private toldAs: string | undefined
   private stopListening: () => void
+  private stopTelling: () => void
 
   constructor(private readonly bus: LaneBus) {
+    // ponytail: told once per connection, and only what this context holds
+    // in memory. Sent again on a later confirmation if a holder can miss it;
+    // read from the stamper's store if a reloaded page should tell too.
+    this.stopTelling = bus.onConfirmed(() => {
+      const self = bus.selfId()
+      if (self === undefined || self === this.toldAs) return
+      this.toldAs = self
+      for (const [name, { key, published }] of this.known) {
+        const { seq, referenceHex } = newest(
+          published?.(),
+          this.heard.get(name),
+        )
+        if (!seq || referenceHex === undefined) continue
+        bus.publish({ type: "lane-seq", ...key, from: self, seq, referenceHex })
+      }
+    })
     this.stopListening = bus.subscribe((message, from) => {
       if (
         message.type !== "lane-claim" &&
@@ -559,6 +595,13 @@ export class BusLanes {
       if (message.type === "lane-seq") {
         const self = bus.selfId()
         if (self === undefined || self === message.from) return
+        // Before it counts as heard: the lane compares it with what it knew.
+        lane?.receive({
+          kind: "entry",
+          from: message.from,
+          seq: message.seq,
+          referenceHex: message.referenceHex,
+        })
         this.heard.set(
           name,
           newest(this.heard.get(name), {
@@ -566,6 +609,15 @@ export class BusLanes {
             referenceHex: message.referenceHex,
           }),
         )
+        if (!this.known.has(name)) {
+          this.known.set(name, {
+            key: {
+              accountId: message.accountId,
+              batchId: message.batchId,
+              partition: message.partition,
+            },
+          })
+        }
         bus.publish(
           {
             type: "lane-seq-known",
@@ -715,6 +767,7 @@ export class BusLanes {
       },
     })
     this.lanes.set(name, lane)
+    this.known.set(name, { key, published: hooks.published })
     return lane
   }
 
@@ -727,6 +780,7 @@ export class BusLanes {
 
   closeAll(): void {
     this.stopListening()
+    this.stopTelling()
     for (const lane of this.lanes.values()) lane.close()
     this.lanes.clear()
   }
