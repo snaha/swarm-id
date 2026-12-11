@@ -483,6 +483,20 @@ past its last publish loses only uploads that were never reported complete.</li>
 <li><strong>A state that may exist but cannot be read</strong>: do not write. Give the lane back and try
 again later.</li>
 </ul>
+<p>What this leaves open:</p>
+<ul>
+<li>A context that finds nobody in the room who knows the lane’s newest entry has only
+Swarm to ask. A Bee node answers “not there” for about half a minute for an address
+that was asked for several times before the entry was uploaded, and a search asks ahead
+of the newest entry. A context alone in the room in that window can resume one entry
+short.</li>
+<li>A context that knows the entry and joins later tells the room once (rule 7). The holder
+starts over from that entry; what it stamped before is not undone.</li>
+<li>An implementation that keeps its lanes’ entries only in memory has nothing to tell after
+a restart.</li>
+<li>A gateway that replaces Bee’s error body makes “not there” unreadable. Treat it as
+unsettled and do not write.</li>
+</ul>
 <p>A context that takes a lane it held before, with nothing published since, may keep the
 counter it has in memory. It must not trust a counter cached by another context of the
 same browser.</p>
