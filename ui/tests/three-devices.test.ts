@@ -429,6 +429,22 @@ test.describe('three devices on two partitions', () => {
     await expectNoDualHold(all())
   })
 
+  test('devices that come back say what they know, and a holder that knows it already keeps its partition (#1172)', async () => {
+    for (const device of all()) await device.ensureConnected()
+    test.setTimeout(UPLOAD_TIMEOUT_MS * 4)
+    const held = await A.uploadAndHoldOrSkip()
+    const since = Date.now()
+
+    // B and C come back on new connections, and each tells the room the
+    // newest entry it knows of every lane. None is newer than A's own.
+    await Promise.all([B, C].map((device) => device.stall(TICK_MS * (MAX_SILENT_TICKS + 2))))
+    await sleep(TICK_MS * 3)
+
+    expect(A.lostLaneSince(since), 'A gave its partition up for an entry it knew').toBe(false)
+    expect(await A.uploadAndHold()).toBe(held)
+    await expectNoDualHold(all())
+  })
+
   test('a closed tab says nothing: its partition is free once the room has seen it gone for the wait', async () => {
     for (const device of all()) await device.ensureConnected()
     test.setTimeout(ABSENCE_LAPSE_MS + UPLOAD_TIMEOUT_MS * 5)
