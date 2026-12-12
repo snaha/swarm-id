@@ -374,6 +374,10 @@ decided on the room's membership and the server round trip.
   A handover asks for none of those addresses (`exact`, §7); a lane taken unanswered, or
   named by a context that only heard of the entry, still does. A read that does not
   settle is tried three times, three seconds apart, before the write fails.
+  Within one browser there is something else to ask: the stamper's store, shared by the
+  contexts of a storage partition, holds the newest entry any of them read or wrote, and
+  no context resumes below it, whatever it read itself. That covers a reload and the
+  other tabs; another browser or device has only Swarm.
 - **A context that knows the entry and joins later stops the holder; it cannot undo.**
   It tells the room once, on its first confirmation, and the holder gives the lane up and
   takes it again from that entry (#1172). Uploads the holder stamped from the lower entry
