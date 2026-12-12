@@ -642,6 +642,48 @@ describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
     expect(b.coordinator.currentPartition).toBe(HOME)
   })
 
+  // The entry it remembers is from an earlier hold: handing over now would
+  // name it as the newest there is, and the claimant would read nothing.
+  it("does not hand over a lane whose state it is still reading", async () => {
+    const a = makeContext("a")
+    const b = makeContext("b")
+    const c = makeContext("c")
+    let finishRead: () => void = () => {}
+    let reads = 0
+    laneState.duringResume = () =>
+      reads++ === 0
+        ? new Promise<void>((resolve) => (finishRead = resolve))
+        : undefined
+
+    // A reads its home lane, and C keeps the other one busy.
+    const first = a.coordinator.withWrite(async () => "x")
+    await advance(1000)
+    let finishUpload: () => void = () => {}
+    const upload = c.coordinator.withWrite(
+      () =>
+        new Promise<string>((resolve) => (finishUpload = () => resolve("z"))),
+    )
+    await advance(NEXT_LANE_AFTER_MS + 500)
+    expect(laneState.resumed).toEqual([HOME, OTHER])
+
+    const second = b.coordinator.withWrite(async () => "y")
+    await advance(LANE_RESUME_TIMEOUT_MS / 2)
+    expect(b.coordinator.currentPartition).toBeUndefined()
+    expect(laneState.resumed).toEqual([HOME, OTHER])
+
+    // Read and idle, A hands over the next time B asks.
+    finishRead()
+    await advance(PEER_YIELD_MIN_IDLE_MS + 1000)
+    expect(await first).toBe("x")
+    b.liveness.confirm()
+    await advance(NEXT_LANE_AFTER_MS)
+    expect(await second).toBe("y")
+    expect(b.coordinator.currentPartition).toBe(HOME)
+
+    finishUpload()
+    expect(await upload).toBe("z")
+  })
+
   it("asks again when the lane went while its counter was being read", async () => {
     const a = makeContext("a")
     let lapses = 1
