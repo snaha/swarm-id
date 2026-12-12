@@ -938,14 +938,15 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     pointer: StatePointer,
   ): Promise<void> {
     const batchId = this.batchId.toHex()
-    const existing = await this.cache.getMetadata(batchId)
-    await this.cache.putMetadata({
+    // Every context of this browser writes the record: read and written back
+    // in one step.
+    await this.cache.updateMetadata(batchId, (existing) => ({
       batchId,
       syncedPointers: {
         ...(existing?.syncedPointers ?? {}),
         [partition]: pointer,
       },
-    })
+    }))
   }
 
   /**
