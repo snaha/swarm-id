@@ -748,6 +748,23 @@ describe("LaneState — a holder's resume and publish", () => {
       expect(next.publishedSeq).toBe(1)
     })
 
+    it("is resumed with no pointer read at all when it is named as the newest there is", async () => {
+      const holder = makeLaneState()
+      const counter = (await holder.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      counter[100] = 5
+      await holder.publish(counter)
+      const named = holder.publishedPointer
+      expect(named?.exact).toBe(true)
+
+      const next = makeLaneState()
+      const reads = vi
+        .spyOn(downloadData, "downloadEncryptedSOC")
+        .mockRejectedValue(new Error("no answer"))
+      expect(await next.resume(1, named?.referenceHex, true)).toEqual(counter)
+      expect(next.publishedSeq).toBe(1)
+      expect(reads).not.toHaveBeenCalled()
+    })
+
     it("knows of no entry on a lane nothing was published on", async () => {
       const state = makeLaneState()
       expect(state.publishedSeq).toBeUndefined()

@@ -23,6 +23,7 @@ import {
   readStatePointer,
   writePartitionState,
   type StatePointer,
+  type StatePointerLookup,
 } from "./partition-state"
 
 export interface LaneStateOptions {
@@ -89,9 +90,13 @@ export class LaneState {
     return this.published?.seq || undefined
   }
 
-  /** That entry with the state it points at, for the same telling. */
-  get publishedPointer(): StatePointer | undefined {
-    return this.known
+  /**
+   * That entry with the state it points at, for the same telling. `exact`
+   * when no publish of this context may have written an entry after it.
+   */
+  get publishedPointer(): (StatePointer & { exact: boolean }) | undefined {
+    const known = this.known
+    return known && { ...known, exact: !this.publishUnsettled }
   }
 
   /**
@@ -104,11 +109,17 @@ export class LaneState {
    * entry can be on Swarm before this context's node can read it, and that
    * one is acknowledged: the lane is not resumed until it is found. Told its
    * `referenceHex` as well, this context reads the state from there and does
-   * not need the entry itself; it still looks for entries after it.
+   * not need the entry itself; it still looks for entries after it, unless
+   * the entry was named by the holder that handed the lane over as the
+   * newest there is (`exact`): then no pointer entry is read at all. Every
+   * such read asks a node for addresses that later entries land on, and a
+   * Bee node goes on answering "not there" for an address for up to a minute
+   * after it was asked for in vain (`docs/decisions.md`, 2026-12-11).
    */
   async resume(
     floor = 0,
     referenceHex?: string,
+    exact = false,
   ): Promise<Uint32Array | undefined> {
     const { bee, batchId, partition, swarmEncryptionKey, stamper } = this.opts
     const cached = stamper instanceof UtilizationAwareStamper
@@ -119,19 +130,26 @@ export class LaneState {
     const remembered =
       trusted ??
       (cached ? await stamper.getSyncedPointer(partition) : undefined)
+    const settled =
+      exact && referenceHex !== undefined && floor >= (remembered?.seq ?? 1)
     const named =
-      referenceHex !== undefined && floor > (remembered?.seq ?? 0)
+      referenceHex !== undefined && (settled || floor > (remembered?.seq ?? 0))
         ? { seq: floor, referenceHex }
         : undefined
-    const lookup = await readStatePointer({
-      bee,
-      owner: this.owner,
-      swarmEncryptionKey,
-      batchId,
-      partition,
-      known: named ?? remembered,
-      knownIsCurrent: named !== undefined,
-    })
+    const lookup: StatePointerLookup = settled
+      ? { pointer: named, inconclusive: false }
+      : await readStatePointer({
+          bee,
+          owner: this.owner,
+          swarmEncryptionKey,
+          batchId,
+          partition,
+          known: named ?? remembered,
+          knownIsCurrent: named !== undefined,
+        })
+    // Not having looked, this context still does not know whether a publish
+    // of its own that failed part-way wrote its entry.
+    const publishUnsettled = settled && this.publishUnsettled
     const state = await readPartitionState(
       {
         bee,
@@ -165,7 +183,7 @@ export class LaneState {
       // stamper's counter: it serves every lane this context takes and holds
       // the one bound last. Stamps of an upload that was never acknowledged
       // are not in the baseline, and their slots are used again.
-      this.publishUnsettled = false
+      this.publishUnsettled = publishUnsettled
       if (this.publishedCounter === undefined) {
         throw new Error(
           `[LaneState] partition ${partition}: no counter kept for the state it is in sync with.`,
@@ -190,7 +208,7 @@ export class LaneState {
     // incremental. `publishedCounter` must be a COPY: the stamper mutates the
     // bound counter as it stamps, which would empty the diff.
     this.published = { seq: state.seq ?? 0, referenceHex: state.referenceHex }
-    this.publishUnsettled = false
+    this.publishUnsettled = publishUnsettled
     this.publishedReferences = state.references
     this.publishedFrame = state.frame
     this.publishedCounter = localCounter.slice()

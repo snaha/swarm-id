@@ -208,6 +208,10 @@ context that reconnects is a new participant and holds nothing.
      it gives the lane back, and asks again on its next write. Given the reference, it
      reads the state from there and does not have to find that entry on Swarm; it still
      looks for entries after it.
+   - A holder that hands the lane over sets `exact: true` on its `lane-free` when the entry
+     it names is the newest it wrote or resumed from and no write of its own may have
+     added one after it. A claimant that takes the lane on that answer reads no pointer
+     entry. Nobody else may set it: only the holder knows that nothing follows.
    - Claiming it too: the lower peer id keeps its claim; the higher one drops its own and
      answers `lane-free`.
    - Holding it: stop stamping, then answer `lane-free` (a handover), or keep the lane and
@@ -233,7 +237,7 @@ context that reconnects is a new participant and holds nothing.
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "round": "<16 hex>", "gentle": true }
 { "type": "lane-free",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12, "referenceHex": "<hex>" }
+  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12, "referenceHex": "<hex>", "exact": true }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
 { "type": "lane-seq",   "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,

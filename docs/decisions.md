@@ -34,6 +34,45 @@ lower counter.
 - **Not covered:** the announcement is sent once. A holder that misses it learns of the
   entry when it next claims.
 
+## 2026-12-11 A holder that hands over says nothing follows its entry, and a refused read is tried again
+
+**Context.** The entry below: every resume asks a node for the addresses the next entries
+land on, and a Bee node then misses those entries for up to a minute. Two contexts that
+take turns on a lane resumed, and so asked, at every handover. Separately, a resume was
+refused outright whenever one of those reads took longer than its 2.5 s: on a light node
+an empty address takes one to two and a half seconds to be reported empty the first time
+(3 of 16 first tries in the measurements).
+
+**Decision.**
+
+- A holder that hands the lane over marks the entry it names as `exact` on `lane-free`:
+  it held the lane until that answer, and the entry is the newest it wrote or resumed
+  from, with no publish of its own left unsettled. A claimant that acquires on such an
+  answer reads the state from the reference and reads no pointer entry at all.
+- Only a handover says so. A context that answers "free" without holding the lane, or
+  that tells what it heard, names an entry that others may have written past, and the
+  claimant searches after it as before.
+- A resume that is refused is tried again, three times in all, three seconds apart,
+  before the write fails. The lane is held meanwhile and answers "held".
+- A holder that is still reading the lane's state answers "held" for the same reason
+  (`isBusy` while `resuming`): the entry it remembers is from an earlier hold, and calling
+  it `exact` would send the claimant below whatever was written in between. The model has
+  this as a rule of its own, and the proof for two devices (`ApaHandover.tla`) needs it.
+
+**Why.** The holder is the one context that knows nothing follows its entry: nobody else
+could write while it held. Taking its word removes the reads from the common path, the
+handover between contexts that are both present, and with them the asking ahead that
+makes a node miss the next entry. Anyone else who names an entry may have been written
+past: by a holder that published and was cut off before it could say so.
+
+- **Not covered:** a lane taken unanswered, or named by a context that only heard of the
+  entry, is still searched, and those searches still ask ahead.
+- **Relies on** nobody else holding the lane between the holder's answer and the claimant
+  taking it. A context that takes it in between has to be answered by the claimant first,
+  and a claimant that answers stands down and drops what it was named. The pointer model
+  searches this at two devices, without connections that stall and come back
+  (`Stall = FALSE`); it is not proved.
+
 ## 2026-12-11 Why a Bee node misses a pointer entry that is there
 
 **Context.** Follow-up to the two entries around this one, measured on a Bee 2.8.3 light

@@ -74,6 +74,23 @@ expect pass pointer-base-case pointer PInit0 PInv 0
 expect pass pointer-induction pointer PIndInit PInv 1
 expect fail pointer-non-vacuous pointer PIndInit NothingAcked 1
 
+# The handover that reads nothing, by induction (ApaHandover.tla), for two
+# devices: the invariant holds at the start and is kept by every step from a
+# state where ResumeCoversAcked holds, it implies that the entry such a
+# claimant resumes from accounts for every acknowledged upload, a resume that
+# skips the read keeps ResumeCoversAcked, and such a claimant exists.
+handover() { "$APALACHE" check --out-dir="$out/apa" --no-deadlock --cinit="$1" \
+  --init="$2" --next="$3" --inv="$4" --length="$5" ApaHandover.tla; }
+for c in HTwo HTwoDrift; do
+  expect pass "handover-base-case-$c" handover $c PInit0 PNext HInv 0
+  expect pass "handover-induction-$c" handover $c HIndInit PNext HInv 1
+  expect pass "handover-goal-$c" handover $c HIndInit PNext SkipCovers 0
+  expect pass "handover-skip-$c" handover $c HIndInit SkipNext ResumeCoversAcked 1
+  expect fail "handover-non-vacuous-$c" handover $c HIndInit PNext NobodySkips 0
+done
+# Not for three devices: a third one's acknowledgment breaks the invariant.
+expect fail handover-three-devices handover HThree HIndInit AckNext Covered 1
+
 # Liveness (BusLeaseLive.tla): a lane somebody keeps asking for is taken.
 expect pass Live tlc Live BusLeaseLive
 expect fail LiveWeak tlc LiveWeak BusLeaseLive
