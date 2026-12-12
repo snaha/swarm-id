@@ -20,6 +20,10 @@ missed the later entry.
 **Decision.** `LaneState.resume` takes the newer of the entry the context read or wrote
 itself and the one in the store, searches from it, and does not resume below it. The
 counter it keeps is still reused only against a state it read or wrote itself.
+The record that holds those entries is changed under a Web Lock of its own, so that two
+contexts changing it at once keep each other's entry: a publish already runs under the
+browser's write lock, a resume does not, and an upload holds that lock for too long to
+wait behind.
 
 **Why.** The store is written before an upload is acknowledged, so within a browser it is
 as good as being told by the room, and it needs no connection. It is the cheap part of

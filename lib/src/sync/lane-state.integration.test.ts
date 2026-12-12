@@ -909,6 +909,25 @@ describe("LaneState — a holder's resume and publish", () => {
     })
   })
 
+  // Each lane's entry is one field of a record the contexts share.
+  it("keeps what two contexts of this browser remember at the same moment", async () => {
+    const rows = new Map<string, unknown>()
+    const one = await makeRememberingStamper(rows)
+    const other = await makeRememberingStamper(rows)
+
+    await Promise.all([
+      one.setSyncedPointer(0, { seq: 4, referenceHex: "aa".repeat(64) }),
+      other.setSyncedPointer(1, { seq: 9, referenceHex: "bb".repeat(64) }),
+      one.setProtectedStateBuckets(0, [1, 2]),
+    ])
+
+    expect((await one.getSyncedPointer(0))?.seq).toBe(4)
+    expect((await one.getSyncedPointer(1))?.seq).toBe(9)
+    expect(rows.get(TEST_BATCH_ID.toHex())).toMatchObject({
+      stateChunkBuckets: { 0: [1, 2] },
+    })
+  })
+
   describe("a read and a publish that overlap", () => {
     // The coordinator gives up on a read after a while; the read goes on.
     it("drops the result of a read that a later one overtook", async () => {
