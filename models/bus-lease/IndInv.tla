@@ -56,14 +56,14 @@ NotLonger(later, earlier, earlierCap) ==
    or a left the room and has had no heartbeat for at least as long; or a
    joined while b's stream was stalled, so a's session is younger than b's
    own silence. *)
-Fresh(b, a) ==
+Backed(b, a) ==
   \/ ~online[a]
   \/ a \notin room /\ ~Up(a) /\ NotLonger(absent[b][a], since[a], TStop)
   \/ ~Up(b) /\ a \in changed[b] /\ NotLonger(age[a], since[b], TStop)
 
 Timers ==
   \A b \in Devices : \A a \in Others(b) :
-    /\ online[b] /\ absent[b][a] > 0 => Fresh(b, a)
+    /\ online[b] /\ absent[b][a] > 0 => Backed(b, a)
     \* a peer that joined during b's stall, and that b has not seen yet
     /\ online[b] /\ ~Up(b) /\ a \in changed[b] /\ a \notin view[b] /\ online[a]
          => NotLonger(age[a], since[b], TStop)

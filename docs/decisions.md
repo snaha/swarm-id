@@ -54,6 +54,10 @@ an empty address takes one to two and a half seconds to be reported empty the fi
   claimant searches after it as before.
 - A resume that is refused is tried again, three times in all, three seconds apart,
   before the write fails. The lane is held meanwhile and answers "held".
+- A holder that is still reading the lane's state answers "held" for the same reason
+  (`isBusy` while `resuming`): the entry it remembers is from an earlier hold, and calling
+  it `exact` would send the claimant below whatever was written in between. The model has
+  this as a rule of its own, and the proof for two devices (`ApaHandover.tla`) needs it.
 
 **Why.** The holder is the one context that knows nothing follows its entry: nobody else
 could write while it held. Taking its word removes the reads from the common path, the
