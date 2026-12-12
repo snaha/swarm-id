@@ -30,6 +30,7 @@
 (*     newest there is: the one its counter stands at, with no entry of    *)
 (*     this hold still on its way (`sure`). The claimant then resumes from *)
 (*     it without reading Swarm at all (`Skips`; `exact` on `lane-free`).  *)
+(*     A holder that has not read the lane's state yet does not hand over. *)
 (*   - A device tells the room the newest entry it knows (`Tell`), which   *)
 (*     the code does once on each connection. A holder that hears of an    *)
 (*     entry above the one its counter stands at neither stamps nor        *)
@@ -160,8 +161,9 @@ Book ==
   /\ \A d \in Devices :
        \* A write starts on a lane whose state was read...
        /\ (writing[d] = 0 /\ writing'[d] # 0) => bound[d]
-       \* ...and a holder with a write in flight does not hand over.
-       /\ HandedOver(d) => writing[d] = 0
+       \* ...and a holder with a write in flight does not hand over, nor
+       \* one that is still reading the lane's state.
+       /\ HandedOver(d) => writing[d] = 0 /\ bound[d]
   \* A "free" answer names the newest entry its sender knows: the one its
   \* counter stands at, which is the newest it read or wrote, or one it heard.
   /\ said' = [k \in Keys |->
