@@ -31,7 +31,10 @@ import {
   type ContentAddressedChunk,
 } from "../chunk"
 import { stamp as stampAtSlot, Bytes } from "@ethersphere/core-sdk"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
+import type {
+  BatchMetadata,
+  UtilizationStoreDB,
+} from "../storage/utilization-store"
 import { uint8ArrayToHex, webBytes, hexToUint8Array } from "./hex"
 
 // ============================================================================
@@ -329,6 +332,9 @@ export class DirtyChunkTracker {
 // ============================================================================
 // Per-chunk Encryption Key Derivation
 // ============================================================================
+
+/** Web Lock for a change to a batch's metadata record; the batch id follows. */
+const METADATA_LOCK_PREFIX = "swarm-utilization-metadata-"
 
 /** Domain-separation tag for utilisation-chunk key derivation. */
 const UTIL_CHUNK_KEY_DOMAIN = "swarm-id-util-chunk-v1"
@@ -1030,18 +1036,39 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     buckets: number[],
   ): Promise<void> {
     this.protectedStateBuckets.set(partition, new Set(buckets))
-    const batchId = this.batchId.toHex()
-    const existing = await this.cache.getMetadata(batchId)
-    await this.cache.putMetadata({
-      batchId,
-      lastSync: existing?.lastSync ?? Date.now(),
-      chunkCount: existing?.chunkCount ?? 0,
-      syncedPointers: existing?.syncedPointers,
+    await this.updateMetadata((existing) => ({
       stateChunkBuckets: {
         ...(existing?.stateChunkBuckets ?? {}),
         [partition]: buckets,
       },
-    })
+    }))
+  }
+
+  /**
+   * Change fields of the batch's metadata record, keeping the rest. The
+   * record is read and written back, and every context of this browser
+   * writes it, so the two happen under a Web Lock of their own: not the
+   * write lock, which a publish already holds and an upload holds for long.
+   */
+  private async updateMetadata(
+    change: (
+      existing: BatchMetadata | undefined,
+    ) => Partial<Omit<BatchMetadata, "batchId">>,
+  ): Promise<void> {
+    const batchId = this.batchId.toHex()
+    const update = async () => {
+      const existing = await this.cache.getMetadata(batchId)
+      await this.cache.putMetadata({
+        batchId,
+        lastSync: existing?.lastSync ?? Date.now(),
+        chunkCount: existing?.chunkCount ?? 0,
+        syncedPointers: existing?.syncedPointers,
+        stateChunkBuckets: existing?.stateChunkBuckets,
+        ...change(existing),
+      })
+    }
+    if (typeof navigator === "undefined" || !navigator.locks) return update()
+    await navigator.locks.request(`${METADATA_LOCK_PREFIX}${batchId}`, update)
   }
 
   /**
@@ -1510,18 +1537,12 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     partition: number,
     pointer: StatePointer,
   ): Promise<void> {
-    const batchId = this.batchId.toHex()
-    const existing = await this.cache.getMetadata(batchId)
-    await this.cache.putMetadata({
-      batchId,
-      lastSync: existing?.lastSync ?? Date.now(),
-      chunkCount: existing?.chunkCount ?? 0,
+    await this.updateMetadata((existing) => ({
       syncedPointers: {
         ...(existing?.syncedPointers ?? {}),
         [partition]: pointer,
       },
-      stateChunkBuckets: existing?.stateChunkBuckets,
-    })
+    }))
   }
 
   /**
