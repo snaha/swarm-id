@@ -41,7 +41,8 @@ export class LaneState {
    * one it last read or wrote ITSELF. `seq: 0` with no reference stands for a
    * lane nothing was published on. Another context of this browser may have
    * published since, with a counter this one never saw, so the pointer the
-   * stamper keeps in shared storage is only a place to start searching.
+   * stamper keeps in shared storage is a place to start searching and an
+   * entry not to resume below, and never a counter to reuse.
    */
   private published: { seq: number; referenceHex?: string } | undefined
   /**
@@ -125,11 +126,14 @@ export class LaneState {
     const cached = stamper instanceof UtilizationAwareStamper
     const trusted = this.known
     const run = ++this.run
-    // What the browser remembers across a reload is an entry too, though not
-    // one whose counter this context has.
+    // What the browser remembers is an entry too, though not one whose
+    // counter this context has: from before a reload, or published since by
+    // another context of this browser, which this one may not have heard.
+    const shared = cached
+      ? await stamper.getSyncedPointer(partition)
+      : undefined
     const remembered =
-      trusted ??
-      (cached ? await stamper.getSyncedPointer(partition) : undefined)
+      (shared?.seq ?? 0) > (trusted?.seq ?? 0) ? shared : (trusted ?? shared)
     const settled =
       exact && referenceHex !== undefined && floor >= (remembered?.seq ?? 1)
     const named =

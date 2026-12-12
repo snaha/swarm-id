@@ -422,6 +422,8 @@ What this leaves open:
   for a minute, so an address that was asked for before its entry was uploaded can go on
   answering "not there" for up to a minute after, and a search asks ahead of the newest
   entry. A context alone in the room in that window can resume several entries short.
+  Contexts that share local storage should record the newest entry any of them read or
+  wrote there, and none should resume below it.
 - A context that knows the entry and joins later tells the room once (rule 7). The holder
   starts over from that entry; what it stamped before is not undone.
 - An implementation that keeps its lanes' entries only in memory has nothing to tell after

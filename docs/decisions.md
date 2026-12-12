@@ -7,6 +7,25 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-12 No context resumes below the newest entry its browser remembers
+
+**Context.** A context that takes a lane with nobody to ask reads Swarm, and a Bee node can
+miss an entry for a minute (the entry of 2026-12-11 below). The stamper's store, shared by
+the contexts of one storage partition, already held the newest entry any of them read or
+wrote, and a context with nothing of its own started from it. One that had read the lane
+itself used only its own entry: a tab that was off the bus while another tab published,
+and then took the lane in an empty room, resumed from its own counter when the node
+missed the later entry.
+
+**Decision.** `LaneState.resume` takes the newer of the entry the context read or wrote
+itself and the one in the store, searches from it, and does not resume below it. The
+counter it keeps is still reused only against a state it read or wrote itself.
+
+**Why.** The store is written before an upload is acknowledged, so within a browser it is
+as good as being told by the room, and it needs no connection. It is the cheap part of
+that limit: another browser or device still has only Swarm, and closing that would mean
+waiting out the node's minute before the first write in an empty room.
+
 ## 2026-12-11 A context that joins says what it knows, and a holder that hears of a newer entry starts over
 
 **Context.** A context that claims a lane in an empty room takes it at once and reads the

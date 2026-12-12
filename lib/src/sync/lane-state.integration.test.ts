@@ -870,6 +870,45 @@ describe("LaneState — a holder's resume and publish", () => {
     })
   })
 
+  // Contexts of one browser share what the stamper remembers. One that has
+  // read the lane itself still takes the other's later entry as published.
+  describe("an entry another context of this browser published since", () => {
+    /** A context that read entry 1, and another that published entry 2 since. */
+    async function overtaken() {
+      const rows = new Map<string, unknown>()
+      const state = makeLaneStateOf(await makeRememberingStamper(rows))
+      const counter = (await state.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      counter[100] = 1
+      await state.publish(counter)
+
+      const other = makeLaneStateOf(await makeRememberingStamper(rows))
+      const later = (await other.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      later[100] = 2
+      await other.publish(later)
+      return { state, later }
+    }
+
+    it("is resumed from", async () => {
+      const { state, later } = await overtaken()
+      expect(await state.resume()).toEqual(later)
+    })
+
+    it("is not resumed below when it is reported absent", async () => {
+      const { state } = await overtaken()
+
+      const read = downloadData.downloadEncryptedSOC
+      vi.spyOn(downloadData, "downloadEncryptedSOC").mockImplementation(
+        async (...args) => {
+          const soc = await read(...args)
+          const { seq } = JSON.parse(new TextDecoder().decode(soc.payload))
+          if (seq === 2) throw notFound()
+          return soc
+        },
+      )
+      expect(await state.resume()).toBeUndefined()
+    })
+  })
+
   describe("a read and a publish that overlap", () => {
     // The coordinator gives up on a read after a while; the read goes on.
     it("drops the result of a read that a later one overtook", async () => {
