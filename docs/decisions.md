@@ -244,6 +244,10 @@ missed the later entry.
 **Decision.** `LaneState.resume` takes the newer of the entry the context read or wrote
 itself and the one in the store, searches from it, and does not resume below it. The
 counter it keeps is still reused only against a state it read or wrote itself.
+The record that holds those entries is read and written back in one IndexedDB
+transaction, so that two contexts changing it at once keep each other's entry: a publish
+runs under the browser's write lock and a resume does not. No lock was added for it: a
+transaction is serialised by the browser and has no order to get wrong.
 
 **Why.** The store is written before an upload is acknowledged, so within a browser it is
 as good as being told by the room, and it needs no connection. It is the cheap part of
