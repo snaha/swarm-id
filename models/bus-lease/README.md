@@ -11,7 +11,7 @@ to 4:3 for every `3 * Wait >= 4 * TStop`, in runs in which each device starts at
 most three claims (four, for two devices); see "Proof by induction". The TLC
 searches under "Running it" still run, as the counterexamples for the broken
 variants. `check.sh` runs every check but `Safe3.cfg`, which TLC cannot finish,
-and `Safe.cfg`, which the induction covers, and `Pointer.cfg`, which takes over two
+and `Safe.cfg`, which the induction covers, and `Pointer.cfg`, which takes
 hours (`FULL=1` adds both); CI runs it when anything under `models/` changes.
 
 Two more modules build on `BusLease.tla`, both by TLC search only and at small
@@ -190,15 +190,15 @@ unreadable for `Lag` ticks. The first delay cannot make a device resume too
 low: an upload is acknowledged only if its entry is on Swarm while the device
 still holds. The second can, and so can two entries at one number.
 
-| Config                   | What it changes                                          | Result                                                                                                                  |
-| ------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on            | not rerun since `Named`, `Tell` and `Stale` were added; both held before (103,494,679 states, over two hours; `FULL=1`) |
-| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                                       |
-| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry  | `ResumeCoversAcked` violated in 23 steps: a lane handed over, read before `Lag` ends                                    |
-| `PointerLongLag.cfg`     | `Lag` one tick longer                                    | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late                          |
-| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows` | `ResumeCoversAcked` violated in 19 steps: the holder's socket died before its last acknowledgment                       |
-| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                           | not rerun since either; both held before (37,152,830 states, half an hour; `FULL=1`)                                    |
-| `PointerSkew.cfg`        | of two entries at one number, either may be served       | `SettledCoversAcked` violated in 24 steps: the old holder's entry lands late                                            |
+| Config                   | What it changes                                          | Result                                                                                            |
+| ------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on            | both hold: 213,424,410 states (4 h 37 min on 14 threads, 2026-12-12; `FULL=1`)                    |
+| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                 |
+| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry  | `ResumeCoversAcked` violated in 23 steps: a lane handed over, read before `Lag` ends              |
+| `PointerLongLag.cfg`     | `Lag` one tick longer                                    | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late    |
+| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows` | `ResumeCoversAcked` violated in 19 steps: the holder's socket died before its last acknowledgment |
+| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                           | both hold: 67,293,553 states (an hour; `FULL=1`)                                                  |
+| `PointerSkew.cfg`        | of two entries at one number, either may be served       | `SettledCoversAcked` violated in 24 steps: the old holder's entry lands late                      |
 
 At two devices, `TStop = Wait = 1` unless the table says otherwise, one claim
 round per device, two entries and clocks that keep time. They are searches of those sizes and no
