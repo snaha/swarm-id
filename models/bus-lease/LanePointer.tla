@@ -16,6 +16,20 @@
 (*     wrote before (`known`).                                             *)
 (*   - A "free" answer names the newest entry its sender knows (`FreeSeq`) *)
 (*     and the claimant does not resume below it.                          *)
+(*   - Whoever names an entry names the state it points at with it, not    *)
+(*     only its number. A device told of an entry newer than any it has    *)
+(*     read or written takes its state from there without reading the      *)
+(*     entry, and reads only for entries after it (`Named`, `Resume`).     *)
+(*   - A holder tells the room of each entry it has on Swarm (`Hear`). Its  *)
+(*     upload is acknowledged only once a round trip with the server, made *)
+(*     after the entry got there (`Fresh`), shows nobody in its view of    *)
+(*     the room who has not heard of the entry (`Settle`), and a device    *)
+(*     does not resume below what it heard (`RoomKnows`). A device keeps   *)
+(*     what it heard for as long as it lives, across connections.          *)
+(*   - A device tells the room the newest entry it knows (`Tell`), which   *)
+(*     the code does once on each connection. A holder that hears of an    *)
+(*     entry above the one its counter stands at neither stamps nor        *)
+(*     acknowledges (`Stale`): in the code it stops holding (#1172).       *)
 (*   - Two entries with one number are one address and one stamp slot.     *)
 (*     Bee keeps the later stamp (`StampOrder`), which is the later entry  *)
 (*     only if the wall clocks of the two devices agree; without it,       *)
@@ -37,38 +51,69 @@
 EXTENDS BusLease
 
 CONSTANTS
+  \* @type: Int;
   MaxSeq,      \* highest entry number (bounds the model)
+  \* @type: Int;
   MaxEntries,  \* entries stamped in a run (bounds the model)
+  \* @type: Int;
   Lag,         \* ticks an entry on Swarm may stay unreadable
+  \* @type: Bool;
   FreeSeq,     \* TRUE: a claimant does not resume below what "free" named
+  \* @type: Bool;
+  RoomKnows,   \* TRUE: no acknowledgment before the room has heard the entry
+  \* @type: Bool;
   StampOrder   \* TRUE: of two entries at one number, the later stamp wins
 
 ASSUME /\ MaxSeq \in Nat
        /\ MaxEntries \in Nat
        /\ Lag \in Nat
        /\ FreeSeq \in BOOLEAN
+       /\ RoomKnows \in BOOLEAN
        /\ StampOrder \in BOOLEAN
        /\ MatchRound
 
 VARIABLES
+  \* @type: Set({seq: Int, t: Int, d: Int, r: Int, covers: Set(Int)});
   flight,  \* entries stamped and not yet on Swarm
+  \* @type: Set({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int});
   swarm,   \* entries on Swarm, each with the ticks since it got there
+  \* @type: Int;
   stamps,  \* entries stamped so far; an entry's `t` is its place in that order
+  \* @type: Int -> Bool;
   bound,   \* per device: it has read the lane's state in this hold
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
   ctr,     \* per device: the entry its counter stands at, [seq, covers]
+  \* @type: Int -> Int;
   known,   \* per device: the newest entry it has read or written
+  \* @type: Int -> Int;
   ptr,     \* per device: the entry its write in flight waits for, or 0
+  \* @type: Int -> Bool;
   landed,  \* per device: that entry is on Swarm
+  \* @type: <<Int, Int, Int>> -> {seq: Int, covers: Set(Int)};
   said,    \* per <<from, to, round>>: the entry a "free" answer named
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
   floor,   \* per device: the highest entry named for its current claim
+  \* @type: Int -> {seq: Int, covers: Set(Int)};
+  heard,   \* per device: the highest entry it heard a holder announce
+           \* (those three as [seq, covers]: the number and the state)
+  \* @type: Int -> Bool;
+  fresh,   \* per device: a round trip with the server since its entry landed
+  \* @type: Int -> Bool;
+  settled, \* per device: the room knew its entry when it last looked
+  \* @type: Set(Int);
   acked    \* acknowledged uploads, by the `t` of their entries
 
 pvars == <<flight, swarm, stamps, bound, ctr, known, ptr, landed, said, floor,
-           acked>>
+           heard, fresh, settled, acked>>
 
 Keys == Devices \X Devices \X (0..MaxRound)
 
-Highest(S) == CHOOSE x \in S : \A y \in S : y <= x
+(* No entry, and the newer of two by number. Of two with one number the
+   first is kept (`newest` in bus-lease.ts). *)
+\* @type: {seq: Int, covers: Set(Int)};
+None == [seq |-> 0, covers |-> {}]
+\* @type: ({seq: Int, covers: Set(Int)}, {seq: Int, covers: Set(Int)}) => {seq: Int, covers: Set(Int)};
+Newer(a, b) == IF b.seq > a.seq THEN b ELSE a
 
 PInit ==
   /\ flight = {}
@@ -79,8 +124,11 @@ PInit ==
   /\ known = [d \in Devices |-> 0]
   /\ ptr = [d \in Devices |-> 0]
   /\ landed = [d \in Devices |-> FALSE]
-  /\ said = [k \in Keys |-> 0]
-  /\ floor = [d \in Devices |-> 0]
+  /\ said = [k \in Keys |-> None]
+  /\ floor = [d \in Devices |-> None]
+  /\ heard = [d \in Devices |-> None]
+  /\ fresh = [d \in Devices |-> FALSE]
+  /\ settled = [d \in Devices |-> FALSE]
   /\ acked = {}
 
 -----------------------------------------------------------------------------
@@ -104,20 +152,28 @@ Book ==
        /\ (writing[d] = 0 /\ writing'[d] # 0) => bound[d]
        \* ...and a holder with a write in flight does not hand over.
        /\ HandedOver(d) => writing[d] = 0
-  \* A "free" answer names the newest entry its sender knows.
+  \* A "free" answer names the newest entry its sender knows: the one its
+  \* counter stands at, which is the newest it read or wrote, or one it heard.
   /\ said' = [k \in Keys |->
        IF [type |-> "free", from |-> k[1], to |-> k[2], r |-> k[3]]
             \in msgs' \ msgs
-       THEN known[k[1]] ELSE said[k]]
+       THEN Newer(ctr[k[1]], IF RoomKnows THEN heard[k[1]] ELSE None)
+       ELSE said[k]]
   /\ floor' = [d \in Devices |->
-       IF round'[d] # round[d] THEN 0
-       ELSE Highest({floor[d]} \cup
-                    {said[<<p, d, round[d]>>] : p \in acks'[d] \ acks[d]})]
+       IF round'[d] # round[d] THEN None
+       ELSE LET new == {said[<<p, d, round[d]>>] : p \in acks'[d] \ acks[d]}
+            IN IF new = {} THEN floor[d]
+               ELSE Newer(floor[d],
+                          CHOOSE x \in new : \A y \in new : y.seq <= x.seq)]
   /\ acked' = acked \cup
-       {ptr[d] : d \in {e \in Devices : Ended(e) /\ MayAck(e) /\ landed[e]}}
+       {ptr[d] : d \in {e \in Devices :
+          /\ Ended(e) /\ MayAck(e) /\ landed[e]
+          /\ RoomKnows => settled[e] /\ heard[e].seq <= ctr[e].seq}}
   /\ ptr' = [d \in Devices |-> IF Ended(d) THEN 0 ELSE ptr[d]]
   /\ landed' = [d \in Devices |-> landed[d] /\ ~Ended(d)]
-  /\ UNCHANGED <<flight, stamps, ctr, known>>
+  /\ fresh' = [d \in Devices |-> fresh[d] /\ ~Ended(d)]
+  /\ settled' = [d \in Devices |-> settled[d] /\ ~Ended(d)]
+  /\ UNCHANGED <<flight, stamps, ctr, known, heard>>
 
 (* Time passes for the entries on Swarm too, no faster than the slowest
    clock. *)
@@ -147,10 +203,12 @@ LeaseOther ==
 -----------------------------------------------------------------------------
 (* The pointer's own steps *)
 
+\* @type: ({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int}) => Bool;
 Mature(e) == e.age >= Lag
 
 (* An entry Bee no longer serves: a later stamp at its address has spread.
    One device's own entries are stamped by one clock. *)
+\* @type: ({seq: Int, t: Int, d: Int, covers: Set(Int), age: Int}) => Bool;
 Shadowed(e) ==
   \E g \in swarm :
     /\ g.seq = e.seq /\ g.t > e.t /\ Mature(g)
@@ -166,17 +224,37 @@ Reads ==
   \cup (IF \A g \in Served : ~Mature(g)
         THEN {[seq |-> 0, covers |-> {}]} ELSE {})
 
-(* A device that has taken the lane reads its state (`resume()`). *)
+(* The newest entry the room named for a device: in a "free" answer to its
+   claim, or by a holder's announcement (`BusLane.floor`). *)
+Named(d) ==
+  Newer(IF FreeSeq THEN floor[d] ELSE None,
+        IF RoomKnows THEN heard[d] ELSE None)
+
+(* The device resumes from the entry it was named: one newer than any it has
+   read or written, which no read serves it that or a later number above. *)
+FromNamed(d) ==
+  /\ Named(d).seq > known[d]
+  /\ \A g \in Served : Mature(g) => g.seq <= Named(d).seq
+
+(* The device read the lane's state before it heard of a newer entry. *)
+Stale(d) == RoomKnows /\ heard[d].seq > ctr[d].seq
+
+(* A device that has taken the lane reads its state (`resume()`): from an
+   entry a read serves, not below any it knows of, or from the one it was
+   named. *)
 Resume(d) ==
   /\ Holds(d)
   /\ ~bound[d]
-  /\ \E e \in Reads :
+  /\ \E e \in Reads \cup (IF FromNamed(d) THEN {Named(d)} ELSE {}) :
        /\ e.seq >= known[d]
-       /\ FreeSeq => e.seq >= floor[d]
+       /\ \/ e.seq > Named(d).seq
+          \/ Named(d).seq <= known[d]
+          \/ e = Named(d) /\ FromNamed(d)
        /\ bound' = [bound EXCEPT ![d] = TRUE]
        /\ ctr' = [ctr EXCEPT ![d] = e]
        /\ known' = [known EXCEPT ![d] = e.seq]
-  /\ UNCHANGED <<vars, flight, swarm, stamps, ptr, landed, said, floor, acked>>
+  /\ UNCHANGED <<vars, flight, swarm, stamps, ptr, landed, said, floor, heard,
+                 fresh, settled, acked>>
 
 (* The write in flight stamps its entry (`publish()`), one at a time. *)
 PtrStamp(d) ==
@@ -184,6 +262,7 @@ PtrStamp(d) ==
   /\ bound[d]
   /\ writing[d] = round[d]
   /\ ptr[d] = 0
+  /\ ~Stale(d)
   /\ ctr[d].seq < MaxSeq
   /\ stamps < MaxEntries
   /\ \A f \in flight : ~(f.d = d /\ f.r = round[d])
@@ -192,10 +271,12 @@ PtrStamp(d) ==
          covers |-> ctr[d].covers \cup {stamps + 1}]}
   /\ ptr' = [ptr EXCEPT ![d] = stamps + 1]
   /\ stamps' = stamps + 1
-  /\ UNCHANGED <<vars, swarm, bound, ctr, known, landed, said, floor, acked>>
+  /\ UNCHANGED <<vars, swarm, bound, ctr, known, landed, said, floor, heard,
+                 fresh, settled, acked>>
 
 (* An entry reaches Swarm, however long after it was stamped. Its device
    learns of it only if it is still in the hold it stamped it in. *)
+\* @type: ({seq: Int, t: Int, d: Int, r: Int, covers: Set(Int)}) => Bool;
 Land(f) ==
   /\ f \in flight
   /\ flight' = flight \ {f}
@@ -206,13 +287,62 @@ Land(f) ==
           /\ known' = [known EXCEPT ![f.d] = f.seq]
      ELSE UNCHANGED <<ctr, known>>
   /\ landed' = [d \in Devices |-> landed[d] \/ ptr[d] = f.t]
-  /\ UNCHANGED <<vars, stamps, bound, ptr, said, floor, acked>>
+  /\ UNCHANGED <<vars, stamps, bound, ptr, said, floor, heard, fresh, settled,
+                 acked>>
+
+(* The entry a device's write in flight has on Swarm, and its number. *)
+Waiting(d) == ptr[d] # 0 /\ landed[d]
+EntryOf(d) == LET mine == CHOOSE e \in swarm : e.t = ptr[d]
+              IN [seq |-> mine.seq, covers |-> mine.covers]
+SeqOf(d) == EntryOf(d).seq
+
+(* A device hears of the entry a holder has on Swarm, on whatever path
+   messages take, and remembers it. Its answer to the holder is not a step:
+   the holder acting on an answer it does not have is not a step it takes. *)
+Hear(d, p) ==
+  /\ Waiting(d)
+  /\ heard[p].seq < SeqOf(d)
+  /\ heard' = [heard EXCEPT ![p] = EntryOf(d)]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, fresh, settled, acked>>
+
+(* A device tells another the newest entry it knows: the one its counter
+   stands at, or one it heard. *)
+Tell(p, d) ==
+  /\ online[p] /\ online[d]
+  /\ heard[d].seq < Newer(ctr[p], heard[p]).seq
+  /\ heard' = [heard EXCEPT ![d] = Newer(ctr[p], heard[p])]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, fresh, settled, acked>>
+
+(* A round trip with the server that began after the entry was on Swarm. *)
+Fresh(d) ==
+  /\ Waiting(d)
+  /\ online[d] /\ link[d] = "up" /\ d \in room
+  /\ ~fresh[d]
+  /\ fresh' = [fresh EXCEPT ![d] = TRUE]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, heard, settled, acked>>
+
+(* The holder finds nobody in its view of the room who has not heard. *)
+Settle(d) ==
+  /\ Waiting(d)
+  /\ mode[d] = "holding"
+  /\ fresh[d]
+  /\ ~settled[d]
+  /\ \A p \in view[d] \ {d} : heard[p].seq >= SeqOf(d)
+  /\ settled' = [settled EXCEPT ![d] = TRUE]
+  /\ UNCHANGED <<vars, flight, swarm, stamps, bound, ctr, known, ptr, landed,
+                 said, floor, heard, fresh, acked>>
 
 PNext ==
   \/ LeaseTick
   \/ LeaseOther
   \/ \E d \in Devices : Resume(d) \/ PtrStamp(d)
   \/ \E f \in flight : Land(f)
+  \/ /\ RoomKnows
+     /\ \E d \in Devices :
+          Fresh(d) \/ Settle(d) \/ \E p \in Others(d) : Hear(d, p) \/ Tell(d, p)
 
 PSpec == Init /\ PInit /\ [][PNext]_<<vars, pvars>>
 

@@ -71,6 +71,8 @@ export interface BusTransport {
   confirmedAgoMs?(): number
   absentExceptMs?(peerIds: ReadonlySet<string>): number
   onConfirmed?(handler: (unconfirmedForMs: number) => void): () => void
+  /** Start a round trip with the service now, without waiting for its beat. */
+  requestConfirmation?(): void
   /** A message from `peerId` arrived, on whatever path. */
   notePeer?(peerId: string): void
   close(): void
@@ -140,7 +142,9 @@ export class BroadcastChannelTransport implements BusTransport {
 function laneSender(message: BusMessage): string | undefined {
   return message.type === "lane-claim" ||
     message.type === "lane-free" ||
-    message.type === "lane-held"
+    message.type === "lane-held" ||
+    message.type === "lane-seq" ||
+    message.type === "lane-seq-known"
     ? message.from
     : undefined
 }
@@ -303,6 +307,10 @@ export class AccountBus {
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void {
     this.confirmedHandlers.add(handler)
     return () => this.confirmedHandlers.delete(handler)
+  }
+
+  requestConfirmation(): void {
+    for (const transport of this.transports) transport.requestConfirmation?.()
   }
 
   /** Idempotent, and terminal: a closed bus neither publishes nor attaches. */

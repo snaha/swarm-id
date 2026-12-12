@@ -17,6 +17,8 @@ export class FakeLiveness implements LaneLiveness {
   absentFor = Infinity
   /** Devices in the room right now. */
   present = new Set<string>()
+  /** How often a round trip with the server was asked for. */
+  confirmationsRequested = 0
   private handlers = new Set<(unconfirmedForMs: number) => void>()
 
   constructor(public id: string | undefined) {}
@@ -39,6 +41,10 @@ export class FakeLiveness implements LaneLiveness {
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void {
     this.handlers.add(handler)
     return () => this.handlers.delete(handler)
+  }
+
+  requestConfirmation(): void {
+    this.confirmationsRequested += 1
   }
 
   /** A round trip with the server completes after `gapMs` without one. */
@@ -80,6 +86,7 @@ export function makeRoom() {
       confirmedAgoMs: () => liveness.confirmedAgoMs(),
       absentExceptMs: (ids) => liveness.absentExceptMs(ids),
       onConfirmed: (handler) => liveness.onConfirmed(handler),
+      requestConfirmation: () => liveness.requestConfirmation(),
       publish: (message, options) => {
         for (const member of members) {
           if (member.id === id) continue

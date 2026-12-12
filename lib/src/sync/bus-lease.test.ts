@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from "vitest"
 import { BusLane, BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
 import type { LaneMessage } from "./bus-lease"
 import { FakeLiveness, makeRoom } from "./bus-lease-test-utils"
+import type { BusMessage } from "../bus/messages"
 
 interface Device {
   lane: BusLane
@@ -35,6 +36,12 @@ function makeDevice(deviceId: string): Device {
   return { lane, liveness, sent, busy, handover, lost }
 }
 
+/** The claim a message belongs to. */
+function roundOf(message: LaneMessage): string {
+  if (!("round" in message)) throw new Error(`${message.kind} names no claim`)
+  return message.round
+}
+
 /** Deliver everything `from` has sent so far to `to`, in order, once. */
 function deliver(from: Device, to: Device): void {
   for (const message of from.sent.splice(0)) to.lane.receive(message)
@@ -51,14 +58,14 @@ function holdAlone(device: Device): void {
 }
 
 describe('BusLane — the entry a "free" answer names (#1169)', () => {
-  const makeHolderAt = (seq: number | undefined) => {
+  const makeHolderAt = (seq: number | undefined, referenceHex?: string) => {
     const liveness = new FakeLiveness("a")
     const sent: LaneMessage[] = []
     const lane = new BusLane({
       liveness,
       send: (message) => sent.push(message),
       isBusy: () => false,
-      publishedSeq: () => seq,
+      published: () => (seq === undefined ? undefined : { seq, referenceHex }),
     })
     lane.claim()
     sent.length = 0
@@ -74,6 +81,22 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     ])
   })
 
+  it("names the entry's reference with it", async () => {
+    const a = makeHolderAt(7, "ab")
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(a.sent).toEqual([
+      {
+        kind: "free",
+        from: "a",
+        to: "b",
+        round: "r",
+        seq: 7,
+        referenceHex: "ab",
+      },
+    ])
+  })
+
   it("names none when it knows of none", async () => {
     const a = makeHolderAt(undefined)
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
@@ -85,16 +108,110 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const b = makeDevice("b")
     b.liveness.absentFor = 0
     b.lane.claim()
-    const round = b.sent[0].round
+    const round = roundOf(b.sent[0])
     expect(b.lane.floorSeq).toBe(0)
-    b.lane.receive({ kind: "free", from: "a", to: "b", round, seq: 7 })
+    b.lane.receive({
+      kind: "free",
+      from: "a",
+      to: "b",
+      round,
+      seq: 7,
+      referenceHex: "ab",
+    })
     b.lane.receive({ kind: "free", from: "c", to: "b", round })
     b.lane.receive({ kind: "free", from: "d", to: "b", round: "other", seq: 9 })
     expect(b.lane.floorSeq).toBe(7)
+    expect(b.lane.floor).toEqual({ seq: 7, referenceHex: "ab" })
 
     b.lane.release()
     b.lane.claim()
     expect(b.lane.floorSeq).toBe(0)
+  })
+})
+
+describe("BusLane — an entry everyone in the room knows of (#1169)", () => {
+  /** A holder whose last confirmation is older than anything it asks next. */
+  const holder = () => {
+    const a = makeDevice("a")
+    holdAlone(a)
+    a.liveness.confirmedAgo = 1000
+    return a
+  }
+  const outcome = (settled: Promise<void>) => {
+    const state = { value: "pending" }
+    settled.then(
+      () => (state.value = "settled"),
+      () => (state.value = "failed"),
+    )
+    return state
+  }
+
+  it("alone, waits for a round trip with the server made after it asked", async () => {
+    const a = holder()
+    const state = outcome(a.lane.settle(3, "c3"))
+    await flush()
+    expect(a.sent).toEqual([
+      { kind: "entry", from: "a", seq: 3, referenceHex: "c3" },
+    ])
+    expect(a.liveness.confirmationsRequested).toBe(1)
+    expect(state.value).toBe("pending")
+
+    a.liveness.confirm()
+    await flush()
+    expect(state.value).toBe("settled")
+  })
+
+  it("waits for everyone in the room to say it knows the entry", async () => {
+    const a = holder()
+    a.liveness.present.add("b")
+    a.liveness.present.add("c")
+    const state = outcome(a.lane.settle(3, "c3"))
+    a.liveness.confirm()
+    a.lane.receive({ kind: "known", from: "b", to: "a", seq: 3 })
+    // An answer about an earlier entry says nothing of this one.
+    a.lane.receive({ kind: "known", from: "c", to: "a", seq: 2 })
+    await flush()
+    expect(state.value).toBe("pending")
+
+    a.lane.receive({ kind: "known", from: "c", to: "a", seq: 3 })
+    await flush()
+    expect(state.value).toBe("settled")
+  })
+
+  it("tells the room again with every confirmation, and stops waiting for a context that left", async () => {
+    const a = holder()
+    a.liveness.present.add("b")
+    const state = outcome(a.lane.settle(3, "c3"))
+    a.sent.length = 0
+    a.liveness.confirm()
+    await flush()
+    expect(a.sent).toEqual([
+      { kind: "entry", from: "a", seq: 3, referenceHex: "c3" },
+    ])
+    expect(state.value).toBe("pending")
+
+    a.liveness.present.delete("b")
+    a.liveness.confirm()
+    await flush()
+    expect(state.value).toBe("settled")
+  })
+
+  it("fails when the lane goes first", async () => {
+    const a = holder()
+    a.liveness.present.add("b")
+    const state = outcome(a.lane.settle(3, "c3"))
+    a.liveness.id = "a-reconnected"
+    a.liveness.confirm()
+    await flush()
+    expect(state.value).toBe("failed")
+  })
+
+  it("fails for a context that does not hold the lane", async () => {
+    const a = makeDevice("a")
+    const state = outcome(a.lane.settle(3, "c3"))
+    await flush()
+    expect(state.value).toBe("failed")
+    expect(a.sent).toEqual([])
   })
 })
 
@@ -127,7 +244,7 @@ describe("BusLane — a device on its own", () => {
       kind: "free",
       from: "b",
       to: "a",
-      round: a.sent[0].round,
+      round: roundOf(a.sent[0]),
     })
     // Confirmed again without another answer: the lane was not taken meanwhile.
     a.liveness.confirmedAgo = 0
@@ -217,7 +334,7 @@ describe("BusLane — two devices", () => {
     const { a } = pair()
     a.liveness.absentFor = 0
     a.lane.claim()
-    const { round } = a.sent[0]
+    const round = roundOf(a.sent[0])
     a.lane.receive({ kind: "free", from: "b", to: "a", round })
     a.lane.receive({ kind: "held", from: "b", to: "a", round })
     a.liveness.absentFor = Infinity
@@ -372,7 +489,7 @@ describe("BusLane — rules the model depends on", () => {
     const a = makeDevice("a")
     a.liveness.present.add("b")
     a.lane.claim()
-    const round = a.sent[0].round
+    const round = roundOf(a.sent[0])
     a.lane.receive({ kind: "free", from: "b", to: "c", round })
     expect(a.lane.holds()).toBe(false)
   })
@@ -494,6 +611,94 @@ describe("BusLanes", () => {
     expect(lane.claim()).toBe(true)
 
     expect(lane.holds()).toBe(true)
+  })
+
+  it("a context that hears of an entry says so, and names it to whoever claims the lane", async () => {
+    const { join } = makeRoom()
+    const a = new BusLanes(join("a"))
+    const b = new BusLanes(join("b"))
+    const key = { ...LANE, partition: 0 }
+    const held = a.open(key, { isBusy: () => true })
+    expect(held.claim()).toBe(true)
+
+    await held.settle(5, "e5")
+
+    // B never opened the lane; a lane it opens now starts from what it heard.
+    const c = new BusLanes(join("c"))
+    const late = c.open(key, idle)
+    a.close(key)
+    expect(late.claim()).toBe(true)
+    expect(late.holds()).toBe(true)
+    expect(late.floor).toEqual({ seq: 5, referenceHex: "e5" })
+    expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+  })
+
+  it("a context tells the room the newest entry it knows once per connection (#1172)", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const known = join("a")
+    const a = new BusLanes(known)
+    a.open(key, { ...idle, published: () => ({ seq: 5, referenceHex: "e5" }) })
+    const heard: BusMessage[] = []
+    const listener = join("b")
+    listener.subscribe((message) => heard.push(message))
+    const b = new BusLanes(listener)
+
+    known.liveness.confirm()
+    known.liveness.confirm()
+
+    expect(heard.filter((message) => message.type === "lane-seq")).toEqual([
+      expect.objectContaining({ from: "a", seq: 5, referenceHex: "e5" }),
+    ])
+    expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+
+    known.liveness.id = "a2"
+    known.liveness.confirm()
+    expect(heard.filter((message) => message.type === "lane-seq")).toHaveLength(
+      2,
+    )
+  })
+
+  it("a holder told of an entry newer than any it knows stops holding, and takes the lane again from that entry (#1172)", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const onLost = vi.fn()
+    const holder = new BusLanes(join("x")).open(key, {
+      isBusy: () => true,
+      onLost,
+    })
+    expect(holder.claim()).toBe(true)
+    expect(holder.holds()).toBe(true)
+
+    const late = join("y")
+    new BusLanes(late).open(key, {
+      ...idle,
+      published: () => ({ seq: 5, referenceHex: "e5" }),
+    })
+    late.liveness.confirm()
+
+    expect(holder.holds()).toBe(false)
+    expect(onLost).toHaveBeenCalledTimes(1)
+    expect(holder.claim()).toBe(true)
+    expect(holder.holds()).toBe(true)
+    expect(holder.floor).toEqual({ seq: 5, referenceHex: "e5" })
+  })
+
+  it("a holder told of an entry it already knows keeps the lane", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const pointer = { seq: 5, referenceHex: "e5" }
+    const holder = new BusLanes(join("x")).open(key, {
+      isBusy: () => true,
+      published: () => pointer,
+    })
+    expect(holder.claim()).toBe(true)
+
+    const late = join("y")
+    new BusLanes(late).open(key, { ...idle, published: () => pointer })
+    late.liveness.confirm()
+
+    expect(holder.holds()).toBe(true)
   })
 
   it("answers the claimant alone, not the whole room", () => {

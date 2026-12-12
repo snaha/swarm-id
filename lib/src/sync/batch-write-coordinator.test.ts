@@ -11,6 +11,8 @@ const laneState = vi.hoisted(() => ({
   resumed: [] as number[],
   /** The `floor` each `resume` was called with. */
   floors: [] as number[],
+  /** The reference each `resume` was called with. */
+  floorReferences: [] as (string | undefined)[],
   /** What each context's lane state says it published. */
   publishedSeq: undefined as number | undefined,
   published: [] as number[],
@@ -29,9 +31,17 @@ vi.mock("./lane-state", () => ({
     get publishedSeq(): number | undefined {
       return laneState.publishedSeq
     }
-    async resume(floor: number): Promise<Uint32Array | undefined> {
+    get publishedPointer() {
+      const seq = laneState.publishedSeq
+      return seq === undefined ? undefined : { seq, referenceHex: `ref${seq}` }
+    }
+    async resume(
+      floor: number,
+      referenceHex?: string,
+    ): Promise<Uint32Array | undefined> {
       laneState.resumed.push(this.opts.partition)
       laneState.floors.push(floor)
+      laneState.floorReferences.push(referenceHex)
       await laneState.duringResume?.()
       return laneState.resume()
     }
@@ -42,6 +52,7 @@ vi.mock("./lane-state", () => ({
       if (laneState.publishError) throw laneState.publishError
       await laneState.duringPublish?.(stillHeld)
       laneState.published.push(this.opts.partition)
+      laneState.publishedSeq = (laneState.publishedSeq ?? 0) + 1
     }
   },
 }))
@@ -142,6 +153,7 @@ beforeEach(() => {
   laneState.resume = () => new Uint32Array(8)
   laneState.resumed = []
   laneState.floors = []
+  laneState.floorReferences = []
   laneState.publishedSeq = undefined
   laneState.published = []
   laneState.publishError = undefined
@@ -312,6 +324,36 @@ describe("BatchWriteCoordinator — two contexts", () => {
     })
   })
 
+  it("acknowledges an upload only once every context in the room knows its entry (#1169)", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "first")
+    // A context that is in the room and answers nothing.
+    const silent = join("silent")
+    let acknowledged = false
+    const write = a.coordinator
+      .withWrite(async () => "x")
+      .then(() => (acknowledged = true))
+    await advance(1000)
+    expect(laneState.published).toHaveLength(2)
+    expect(acknowledged).toBe(false)
+
+    a.liveness.present.delete("silent")
+    silent.liveness.present.clear()
+    a.liveness.confirm()
+    await write
+    expect(acknowledged).toBe(true)
+  })
+
+  it("fails an upload whose entry the room never confirms", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "first")
+    join("silent")
+    const write = a.coordinator.withWrite(async () => "x")
+    const failed = expect(write).rejects.toThrow(/did not confirm/)
+    await advance(60_000)
+    await failed
+  })
+
   it("resumes a lane handed over from the entry its holder named, and no lower (#1169)", async () => {
     const a = makeContext("a")
     const b = makeContext("b")
@@ -326,6 +368,7 @@ describe("BatchWriteCoordinator — two contexts", () => {
 
     expect(c.coordinator.currentPartition).toBe(HOME)
     expect(laneState.floors).toEqual([0, 0, 7])
+    expect(laneState.floorReferences).toEqual([undefined, undefined, "ref7"])
   })
 
   it("asks the next lane's holder when the home lane's holder is writing", async () => {

@@ -321,6 +321,24 @@ test.describe('three devices on two partitions', () => {
     await expectNoDualHold(all())
   })
 
+  test('an upload is acknowledged only once every context in the room has heard of its entry (#1169)', async () => {
+    for (const device of all()) await device.ensureConnected()
+    await A.uploadAndHoldOrSkip()
+
+    // B stays in the room and cannot answer: short of the time after which
+    // the server drops a silent member, well over what an upload takes.
+    let answering = false
+    const stalled = B.stall(LEASE_STOP_MS).then(() => {
+      answering = true
+    })
+    await sleep(500)
+    await A.upload()
+    expect(answering, 'A was acknowledged while B had not heard of its entry').toBe(true)
+    await stalled
+
+    await expectNoDualHold(all())
+  })
+
   test('a tab that stops answering in the middle of an upload completes it on the same partition', async () => {
     for (const device of all()) await device.ensureConnected()
     const held = await A.uploadAndHoldOrSkip()
@@ -408,6 +426,22 @@ test.describe('three devices on two partitions', () => {
     await stalled
 
     expect(A.lostLaneSince(since), 'A was never dropped: the stall tested nothing').toBe(true)
+    await expectNoDualHold(all())
+  })
+
+  test('devices that come back say what they know, and a holder that knows it already keeps its partition (#1172)', async () => {
+    for (const device of all()) await device.ensureConnected()
+    test.setTimeout(UPLOAD_TIMEOUT_MS * 4)
+    const held = await A.uploadAndHoldOrSkip()
+    const since = Date.now()
+
+    // B and C come back on new connections, and each tells the room the
+    // newest entry it knows of every lane. None is newer than A's own.
+    await Promise.all([B, C].map((device) => device.stall(TICK_MS * (MAX_SILENT_TICKS + 2))))
+    await sleep(TICK_MS * 3)
+
+    expect(A.lostLaneSince(since), 'A gave its partition up for an entry it knew').toBe(false)
+    expect(await A.uploadAndHold()).toBe(held)
     await expectNoDualHold(all())
   })
 

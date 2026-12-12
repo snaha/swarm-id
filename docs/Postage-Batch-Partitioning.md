@@ -191,7 +191,23 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   published the counter (§8). The "free" answer names the newest pointer entry its sender
   has read or written (`seq`), and the claimant does not resume the lane below it: an
   entry can be on Swarm before the claimant's node can read it, and a read that came too
-  early would otherwise resume from the counter before it (#1169).
+  early would otherwise resume from the counter before it (#1169). The answer carries the
+  state that entry points at as well (`referenceHex`), and the claimant reads the state
+  from there: it does not need to find the entry itself, only to look for entries after it.
+- **Acknowledging.** After each publish the holder tells the room the entry's number and
+  the state it points at (`lane-seq`), and every context answers that it knows it (`lane-seq-known`) and keeps
+  the highest number it heard for each lane. The upload is acknowledged only once a round
+  trip with the server, begun after the entry was written, has completed and nobody is in
+  the room who has not answered. A holder cut off from the server therefore acknowledges
+  nothing, and a context that was in the room does not resume a lane below what it heard,
+  whether it is answered or takes the lane unanswered. A context also sends `lane-seq`
+  for the newest entry it knows of each lane once on every connection, and a holder told
+  of an entry newer than any it knows gives the lane up and takes it again from that
+  entry: it read the lane's state before whoever knows the entry had joined (#1172). A context that stays in the room
+  and never answers holds the acknowledgment up until the server drops it, and the upload
+  fails after `LANE_ACQUIRE_TIMEOUT_MS`. What this leaves to Swarm is a context that joins
+  a room where nobody knows the lane's newest entry: it has at least `LEASE_WAIT_MS`
+  between the entry reaching Swarm and its own read (#1169).
 - **Which lane.** A context first asks for every lane **gently**: one nobody holds is
   taken, and a holder keeps its lane and answers "held". Only when every lane has
   answered "held" does the context insist, on its device's home lane first
@@ -340,6 +356,28 @@ decided on the room's membership and the server round trip.
 - **The server is trusted for membership.** Messages are end-to-end encrypted, but a
   server that hid a present context from another, or kept answering for a dead one, could
   make two contexts hold one lane or keep a lane taken.
+- **A lane taken with nobody to ask is read from Swarm.** A context that claims a lane in
+  a room where nobody knows the lane's newest entry searches Swarm for it, and resumes
+  from what its node serves. Bee serves a new entry on the first read, except at an
+  address that was asked for while it was empty: a peer that failed to deliver a chunk is
+  not asked for it again for a minute (`skiplistDur` in Bee's `pkg/retrieval`), and once
+  every peer near the address has failed, the node answers "not there" at once. The
+  pointer search asks ahead of the newest entry on every resume, so the next entries'
+  addresses are asked for before they exist. Measured on Bee 2.8.3 with a resume every
+  five seconds: a context that had never read the lane found entry 5 while entries 6 to
+  10 were being written, was refused after 20 quiet seconds and found entry 10 after 47
+  ([`decisions.md`](./decisions.md), 2026-12-11). A context alone in the room in that
+  window resumes too low, and its uploads then reuse the slots of the uploads it missed.
+- **A context that knows the entry and joins later stops the holder; it cannot undo.**
+  It tells the room once, on its first confirmation, and the holder gives the lane up and
+  takes it again from that entry (#1172). Uploads the holder stamped from the lower entry
+  before then have reused those slots. A holder that misses the one announcement learns
+  of the entry when it next claims the lane.
+- **A reloaded page announces nothing.** What it knows of its lanes is in the stamper's
+  store, and reaches the room only once it has taken a lane again.
+- **Through a gateway that hides Bee's error body** the search cannot tell "not there"
+  from a failure (`isChunkAbsent`), and the context does not write: the upload fails with
+  "published state could not be read" for as long as the gateway answers that way.
 - **`readFailed` degradation.** When the resume point exists but can't be read (transient
   network error, or a published chunk evicted from the reserve), acquire degrades to
   read-only and retries rather than resuming from zero — never re-issuing used slots.

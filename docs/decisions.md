@@ -7,6 +7,117 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-11 A context that joins says what it knows, and a holder that hears of a newer entry starts over
+
+**Context.** A context that claims a lane in an empty room takes it at once and reads the
+lane's state from Swarm. A context that knows a newer entry and joins afterwards, during
+that read or later, had no way to say so: what a context knows travelled only in a
+`lane-free` answer to a claim, and only a holder sent `lane-seq` (#1172). The usual way
+there is a holder whose connection drops for longer than the server keeps a silent member,
+while another device opens and takes the lane.
+
+**Decision.** Every context sends `lane-seq` for the newest entry it knows of each lane,
+once on each connection, when the server first confirms it. A holder that receives a
+`lane-seq` naming an entry newer than any it has read, written, heard or been named stops
+holding. Its next write claims the lane again, is answered by the context that knows the
+entry, and resumes from it.
+
+**Why.** No new message and nothing for the server to keep: the announcement a holder
+already makes says the same thing. Giving the lane up reuses the path a lost lane already
+takes, so an upload in flight fails unacknowledged and nothing more is stamped from the
+lower counter.
+
+- **Not covered:** uploads the holder already stamped from the lower entry before the
+  other context joined have reused those slots.
+- **Not covered:** a page that was reloaded knows its lanes' entries only in the stamper's
+  store, and announces nothing until it has taken a lane again.
+- **Not covered:** the announcement is sent once. A holder that misses it learns of the
+  entry when it next claims.
+
+## 2026-12-11 Why a Bee node misses a pointer entry that is there
+
+**Context.** Follow-up to the two entries around this one, measured on a Bee 2.8.3 light
+node. A lane was written every five seconds and read by a context that had never seen it
+after each write. The reader found entries 1 to 5, then went on finding 5 in under 100 ms
+while entries 6 to 10 were written. Left alone, it was refused after 20 seconds
+(unsettled reads) and found entry 10 after 47.
+
+**Finding.** Bee's retrieval keeps a peer that failed to deliver a chunk off the list for
+that chunk for a minute (`skiplistDur`, `pkg/retrieval/retrieval.go`). The pointer search
+asks for the next entries' addresses on every resume, each ask fails at a few more peers,
+and once every peer near an address is skipped the node answers `500 read chunk failed`
+without asking anyone, whether or not the chunk has been uploaded since.
+
+**Decision.** None here: the search is unchanged in this PR. What follows from it is in
+`Postage-Batch-Partitioning.md` §12, and the number in the entry below ("26 to 36
+seconds") is one case of this minute.
+
+## 2026-12-11 The room names an entry's state, not only its number
+
+**Context.** Measured against Bee 2.8.3 (a light node and the public gateway): a newly
+published pointer entry is served on the first read, by the node that took the write or by
+another one (50 entries, slowest 0.84 s). An address that was asked for about five times
+while absent is different: Bee answers `500 read chunk failed` at once, and went on doing
+so for 26 to 36 seconds after the entry was uploaded, in both runs. The pointer search
+asks ahead of the newest entry on every resume, so the next entries' addresses are asked
+for before they exist. `isChunkAbsent` reads that answer as "absent", and a claimant that
+was told the entry's number found the lane one entry short and refused to resume for that
+long. The public gateway returns the same error without Bee's message, which the search
+cannot classify at all.
+
+**Decision.** `lane-seq` and `lane-free` carry the state the entry points at
+(`referenceHex`) next to its number. A claimant told both reads the state from the
+reference and does not read the entry itself (`LaneState.resume`); it still searches for
+entries after it.
+
+**Why.** The state is content-addressed and nobody has asked for it before, so it is
+read at once, and a handover between two contexts in the room no longer waits on the entry
+being served. The search after the named entry stays because the last holder may have
+written an entry it never announced: skipping it would let the next holder write that
+entry's number a second time.
+
+- **Not covered:** a context that finds nobody who knows the entry still searches Swarm
+  from what it remembers, and can find the lane one entry short for those seconds. The
+  search asking ahead is what sets that up.
+- **Not covered:** through the public gateway the search after the named entry is still
+  inconclusive while the gateway hides Bee's message.
+- **The model** (`LanePointer.tla`) has the reference as `Named`.
+
+## 2026-12-10 An upload is acknowledged once the room knows its entry
+
+**Context.** The entry below closed the handover. A lane taken **unanswered** still
+depended on Swarm serving an acknowledged entry within two seconds: a holder whose socket
+has died may acknowledge uploads for `LEASE_STOP_MS`, a claimant takes the lane after
+`LEASE_WAIT_MS` of absence, and nobody could tell it the entry's number. The signaling
+server is already required for any write, and it only relays.
+
+**Decision.** After each publish the holder sends the entry's number to the room
+(`lane-seq`), and every context keeps the highest number it heard per lane and answers
+(`lane-seq-known`). The upload is acknowledged only when a round trip with the server,
+begun after the entry was written, has completed and every context then in the room has
+answered (`BusLane.settle`). No context resumes a lane below what it heard, and it names
+that number in its `lane-free` answers. In the model this is `RoomKnows`
+(`LanePointer.tla`); `PointerNoRoomKnows.cfg` is the fault.
+
+**Why.** A holder cut off from the server gets no round trip and acknowledges nothing, so
+the two-second window is gone, and a context that was in the room knows the number
+however it comes by the lane. The server keeps no state: the contexts in the room are the
+memory. Considered and not done: the server storing each lane's newest entry. It would
+also cover the case below, and it would make the server something whose loss or restart
+loses state, where today a room is only a set of open sockets.
+
+- **Left to Swarm:** a context that joins after the last acknowledgment and finds nobody
+  who knows the number. The entry has then been on Swarm for at least `LEASE_WAIT_MS`
+  (eight seconds, not two) before that context reads. A reload in one browser is not this
+  case: the browser remembers its own last entry. `PointerLongLag.cfg` is this case.
+  Eight seconds is not always enough: see the entry above.
+- **The cost** is one round trip with the server and one answer per context for every
+  acknowledged upload, and a context that stays in the room without answering holds every
+  acknowledgment up until the server drops it (four ticks), as it already held up every
+  claim.
+- What a context heard is kept in memory, for as long as the page lives.
+- The late entry of the entry below is unchanged.
+
 ## 2026-12-10 A lane that is handed over is resumed from the entry its holder names
 
 **Context.** A context that takes a lane finds the lane's newest state-pointer entry by

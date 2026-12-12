@@ -62,7 +62,17 @@ if [ "${FULL:-}" = 1 ]; then expect pass Pointer tlc Pointer LanePointer; fi
 expect fail PointerReachable tlc PointerReachable LanePointer
 expect fail PointerNoFreeSeq tlc PointerNoFreeSeq LanePointer
 expect fail PointerLongLag tlc PointerLongLag LanePointer
+expect fail PointerNoRoomKnows tlc PointerNoRoomKnows LanePointer
+if [ "${FULL:-}" = 1 ]; then expect pass PointerRoomKnows tlc PointerRoomKnows LanePointer; fi
 expect fail PointerSkew tlc PointerSkew LanePointer
+
+# The pointer's bookkeeping, by induction (ApaPointer.tla): what devices name,
+# hear and resume from is on Swarm, and so is every acknowledged entry.
+pointer() { "$APALACHE" check --out-dir="$out/apa" --no-deadlock --cinit=PTwo \
+  --init="$1" --next=PNext --inv="$2" --length="$3" ApaPointer.tla; }
+expect pass pointer-base-case pointer PInit0 PInv 0
+expect pass pointer-induction pointer PIndInit PInv 1
+expect fail pointer-non-vacuous pointer PIndInit NothingAcked 1
 
 # Liveness (BusLeaseLive.tla): a lane somebody keeps asking for is taken.
 expect pass Live tlc Live BusLeaseLive
