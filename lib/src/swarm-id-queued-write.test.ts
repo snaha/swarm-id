@@ -108,6 +108,7 @@ describe("a write across the bridge", () => {
   describe("queued behind another write to the same drive", () => {
     const BATCH_ID = "cd".repeat(32)
     const SIGNER_KEY = "ef".repeat(32)
+    const DEPTH = 22
     const QUEUED_TIMEOUT_MS = 10_000
     /** Longer than the queued write's own timeout, shorter than the holder's. */
     const HELD_MS = 3 * QUEUED_TIMEOUT_MS
@@ -119,7 +120,12 @@ describe("a write across the bridge", () => {
       vi.stubGlobal("navigator", { locks: new FakeLockManager() })
       // A drive whose writes queue on its cross-tab lock, as a coordinator's
       // do, and land on the stand-in node.
-      const drive = new DriveWritePath(BATCH_ID, SIGNER_KEY, { createdAt: 0 })
+      const drive = new DriveWritePath(
+        BATCH_ID,
+        SIGNER_KEY,
+        { createdAt: 0 },
+        DEPTH,
+      )
       const coordinator = {
         withWrite: <T>(
           op: (target: UploadTarget) => Promise<T>,

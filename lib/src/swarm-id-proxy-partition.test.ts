@@ -1614,6 +1614,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             .mockImplementation(async (_rpc, _bee, batchId) => ({
               batchTTL: 3600,
               source: "chain",
+              gone: false,
               ...(batchId === BATCH_ID_HEX ? { depth } : {}),
             }))
         const stamperDepthsFor = (batchId: string) =>
