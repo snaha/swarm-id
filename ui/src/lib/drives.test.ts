@@ -97,7 +97,7 @@ describe('remainingLifespanSeconds', () => {
   })
 
   it('passes an unknown TTL through', () => {
-    expect(remainingLifespanSeconds(makeDrive({ batchTTL: undefined }))).toBeUndefined()
+    expect(remainingLifespanSeconds(makeDrive({ batchTTL: undefined }), measuredAt)).toBeUndefined()
   })
 })
 
@@ -396,6 +396,8 @@ describe('soonestDriveExpiry / accountDriveAttention', () => {
 })
 
 describe('driveEffectiveBytes', () => {
+  const measuredAt = Date.UTC(2026, 8, 21)
+
   it('is what a single writer fits into a batch one depth smaller — one partition lane (#566)', () => {
     expect(driveEffectiveBytes(21)).toBe(
       Utils.getStampEffectiveBytes(20, true, RedundancyLevel.OFF),
@@ -409,7 +411,7 @@ describe('driveEffectiveBytes', () => {
     for (const [depth, bytes] of DRIVE_SIZE_BREAKPOINTS) {
       expect(bytes).toBe(driveEffectiveBytes(depth))
     }
-    expect(describeDrive(makeDrive({ depth: 21 })).sizeLabel).toBe(
+    expect(describeDrive(makeDrive({ depth: 21 }), measuredAt).sizeLabel).toBe(
       formatBytes(driveEffectiveBytes(21)),
     )
   })
@@ -433,12 +435,14 @@ describe('DRIVE_SIZE_BREAKPOINTS', () => {
 })
 
 describe('describeDrive on a scratch drive (#862)', () => {
+  const measuredAt = Date.UTC(2026, 8, 21)
+
   it('is never storage full, and so never needs attention for it', () => {
     const full = makeDrive({ utilization: 1 })
-    expect(describeDrive(full).storageFull).toBe(true)
+    expect(describeDrive(full, measuredAt).storageFull).toBe(true)
     const scratch = { ...full, kind: 'scratch' as const }
-    expect(describeDrive(scratch)).toMatchObject({ storageFull: false, scratch: true })
-    expect(driveNeedsAttention(scratch)).toBe(false)
+    expect(describeDrive(scratch, measuredAt)).toMatchObject({ storageFull: false, scratch: true })
+    expect(driveNeedsAttention(scratch, measuredAt)).toBe(false)
   })
 })
 
