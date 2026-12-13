@@ -564,7 +564,7 @@ with `requestPermissions()` when a feature needs it.
 at any time, so an app has to check `getDrives()` and ask again regardless, and a required row only
 added friction to the step that decides whether they use the app at all.
 
-## 2026-12-01 The dependency audit judges a pull request by what it adds, and stops no deploy
+## 2026-12-01 The dependency audit judges a pull request by what it adds, and gates only a release
 
 **Context.** The audit of 2026-11-11 ran on every push to `main` and on pull
 requests that touched dependency files, and stopped both production deploys
@@ -586,13 +586,16 @@ its answer:
   reported, is kept in one issue that the workflow opens, updates and closes.
   It stops nothing.
 - The release keeps the gate of 2026-11-11 (`audit.yml`), which also runs on
-  the release PR, before the tag is cut. The deploys do not wait on it.
+  the release PR, before the tag is cut. `release.yml` runs it for every
+  release, `sites`-only included, and both the npm publish and the production
+  deploys it calls wait on it. The deploy workflows have no audit of their
+  own, so a manual dispatch of one is not audited.
 
 The comparison is ours (`.github/scripts/dependency-audit.ts`) over
 `pnpm audit --json` for both sides, so all three ask the registry the same
 question and read one accepted list, `auditConfig.ignoreGhsas`.
 
-**Why.** Stopping a deploy does not take a dependency out of production, which
+**Why.** Stopping a push's deploy does not take a dependency out of production, which
 already runs that lockfile; it holds back the unrelated change, and it is
 pressure to take a fix younger than the release-age rule allows. A check whose
 answer follows from the diff blames the change that caused it and can be
