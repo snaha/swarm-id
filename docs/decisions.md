@@ -34,6 +34,9 @@ speaks HTTP/2, so the six-request queue they also reported is gone.
 
 **Decision.** The limit is 6 s, covering the worst case measured. Their other proposal, capping
 the reads in flight per gateway, is not taken: HTTP/2 removed the queue it worked around.
+The read of a lane's published state gets five read limits (30 s, was 20 s): its search takes one
+round per limit when every round has a slow miss, four rounds for a lane with 64 to 511 entries
+and five up to 4095.
 
 **Why.** A present chunk and a gateway miss both answer well before the limit, so a longer one
 costs nothing there. Only a read that would hang anyway (a slow or overloaded node) waits longer
