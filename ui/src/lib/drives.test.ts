@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { BatchId, PrivateKey, RedundancyLevel, Utils } from '@ethersphere/bee-js'
 import { MIN_USABLE_BATCH_DEPTH, type PostageStamp } from '@snaha/swarm-id/internal'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   DRIVE_SIZE_BREAKPOINTS,
@@ -23,6 +23,17 @@ import {
 } from './drives'
 
 const DAY = 24 * 60 * 60
+const CREATED_AT = Date.UTC(2026, 8, 21) // 2026-09-21 (month is 0-based)
+
+// The drive functions default to the current time, and a drive ages from
+// `createdAt`: on the real clock, these tests would depend on the day they run.
+beforeEach(() => {
+  vi.setSystemTime(CREATED_AT)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function makeDrive(overrides: Partial<PostageStamp> = {}): PostageStamp {
   return {
@@ -37,7 +48,7 @@ function makeDrive(overrides: Partial<PostageStamp> = {}): PostageStamp {
     usable: true,
     exists: true,
     batchTTL: 90 * DAY,
-    createdAt: Date.UTC(2026, 8, 21), // 2026-09-21 (month is 0-based)
+    createdAt: CREATED_AT,
     ...overrides,
   }
 }

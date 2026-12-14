@@ -466,7 +466,7 @@ describe("SwarmIdProxy auth button", () => {
       message: { type: "connect"; requestId: string },
       event: MessageEvent,
     ) => void
-    clearAuthData: () => void
+    clearAuthData: (disconnectedHere: boolean) => void
     sendToParent: (message: unknown) => void
   }
 
@@ -1684,7 +1684,7 @@ describe("SwarmIdProxy publish scheduling across sessions", () => {
   type PublishInternals = {
     schedulePublish: (reason: "acquired" | "change") => void
     runAccountStatePublish: (reason: "acquired" | "change") => Promise<void>
-    clearAuthData: () => void
+    clearAuthData: (disconnectedHere: boolean) => void
     parentOrigin?: string
   }
 
@@ -1719,7 +1719,7 @@ describe("SwarmIdProxy publish scheduling across sessions", () => {
       .mockResolvedValue(undefined)
 
     internal.schedulePublish("change")
-    internal.clearAuthData()
+    internal.clearAuthData(false)
     internal.schedulePublish("acquired")
     await vi.advanceTimersByTimeAsync(PUBLISH_DEBOUNCE_MS)
 
