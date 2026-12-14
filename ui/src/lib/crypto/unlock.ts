@@ -15,9 +15,13 @@ import type { Account } from '$lib/types'
 /**
  * Decrypt the account's seed entropy. For password accounts the caller must
  * supply the password; passkey and wallet accounts prompt the authenticator
- * or wallet.
+ * or wallet. Aborting `signal` takes the wallet app down.
  */
-export async function unlockAccount(account: Account, password?: string): Promise<Uint8Array> {
+export async function unlockAccount(
+  account: Account,
+  password?: string,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   // The vault survives a sign-out, so this works for signed-out accounts too —
   // that IS the sign-back-in ceremony.
   const { access, encryptedSeed } = account.vault
@@ -37,7 +41,7 @@ export async function unlockAccount(account: Account, password?: string): Promis
   } else {
     // No wallet-address check: the wrong wallet derives a different key and
     // simply fails to decrypt below (the account id already pins the address).
-    const source = await unlockWalletKeySource()
+    const source = await unlockWalletKeySource(signal)
     key = await deriveWalletKey(source, hexToUint8Array(access.encryptionSalt))
   }
 

@@ -10,7 +10,7 @@
   error thrown from `onunlocked` is shown in the dialog for a retry.
 -->
 <script lang="ts">
-  import { type Snippet, untrack } from 'svelte'
+  import { type Snippet, onDestroy, untrack } from 'svelte'
 
   import LoaderCircle from '@lucide/svelte/icons/loader-circle'
 
@@ -62,6 +62,9 @@
     ceremony.cancel()
     onclose()
   }
+
+  // Leaving the page must not leave the wallet app on top of the next one.
+  onDestroy(() => ceremony.cancel())
 </script>
 
 {#if ceremony.pending}

@@ -1,0 +1,38 @@
+{
+  "name": "@swarm-id/wallet",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Connects an Ethereum wallet for the identity UI, on an origin of its own (docs/Wallet-Origin-Isolation.md)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "clean": "rm -rf dist",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:all": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "dependencies": {
+    "@web3-onboard/coinbase": "2.4.2",
+    "@web3-onboard/core": "2.24.1",
+    "@web3-onboard/injected-wallets": "2.11.3",
+    "@web3-onboard/walletconnect": "2.6.3",
+    "viem": "2.55.13",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "eslint": "10.9.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.69.0",
+    "vite": "8.3.8",
+    "vitest": "4.1.12"
+  },
+  "engines": {
+    "node": "24.x",
+    "pnpm": "11.x"
+  },
+  "packageManager": "pnpm@11.5.0"
+}

@@ -260,7 +260,7 @@
       setMethodDialog = 'pending'
     }
     try {
-      abortController = newMethod === 'passkey' ? new AbortController() : undefined
+      abortController = newMethod === 'password' ? undefined : new AbortController()
       const { access: newAccess, key } = await attempt.guard(
         createAccess(newMethod, {
           accountName: account.name,

@@ -40,8 +40,8 @@ pnpm --filter @swarm-id/ui test:e2e    # Playwright end-to-end tests (tests/)
 pnpm --filter @swarm-id/ui format      # prettier --write + eslint --fix
 ```
 
-`test:e2e` starts the UI (`:5500`), the demo (`:3500`) and the bus signaling server (`:5520`)
-itself and drives them with Playwright. First run locally needs the browser once:
+`test:e2e` starts the UI (`:5500`), the demo (`:3500`), the bus signaling server (`:5520`) and
+the wallet app (`:5530`) itself and drives them with Playwright. First run locally needs the browser once:
 `pnpm --filter @swarm-id/ui exec playwright install chromium` (CI installs it the same way, on a
 plain `ubuntu-latest` runner). The `chrome-popup-blocked` project runs on the installed Google
 Chrome (`channel: 'chrome'`), because the bundled Chromium never blocks a popup: without Chrome
