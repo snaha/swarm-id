@@ -3,7 +3,7 @@ name: Deploy to Digital Ocean
 # Deploys the canonical DigitalOcean domains for a release: release.yml calls
 # it once the package is on npm, so the sites always run a released version.
 #   swarm-id.snaha.net    identity UI (ui/) and the account-bus signaling
-#   wallet.swarm-id.snaha.net  wallet app (wallet/), which the identity UI embeds
+#   wallet.swarm-id.snaha.net  wallet app (wallet/) on fly.io, which the identity UI embeds
 #   swarm-demo.snaha.net  demo dApp, run against swarm-id.snaha.net
 #
 # DigitalOcean builds the newest commit of a branch, not a given commit, so the
@@ -22,7 +22,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Before the identity UI that embeds it: without it nobody can unlock an
+  # account with a wallet. The one-time setup is in wallet/README.md.
+  wallet:
+    runs-on: ubuntu-latest
+    name: Deploy the wallet app to fly.io
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
+      # One machine: a second only covers the loss of a host.
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::The FLY_API_TOKEN secret is not set (wallet/README.md)"
+            exit 1
+          fi
+          flyctl deploy . --config wallet/fly.toml --remote-only --ha=false
+
+      - name: Check it answers on its domain
+        run: |
+          if ! curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 15 --retry-all-errors https://wallet.swarm-id.snaha.net/; then
+            echo "::error::wallet.swarm-id.snaha.net does not answer. Check its DNS and certificate (wallet/README.md), then run this workflow again."
+            exit 1
+          fi
+
   deploy:
+    needs: wallet
     runs-on: ubuntu-latest
     name: Deploy to Digital Ocean App Platform
     permissions:
@@ -52,36 +86,6 @@ jobs:
         uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2.5.2
         with:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
-
-      - name: Deploy Wallet App
-        run: |
-          set -e  # Exit on any error
-
-          APP_ID=$(doctl apps list --format ID,Spec.Name --no-header | grep "swarm-wallet" | awk '{print $1}')
-
-          if [ -z "$APP_ID" ]; then
-            echo "Creating wallet app..."
-            doctl apps create --spec .do/swarm-wallet-app.yaml --wait
-            echo "✓ Wallet app created and deployed successfully"
-          else
-            echo "Updating wallet app (ID: $APP_ID)..."
-            doctl apps update $APP_ID --spec .do/swarm-wallet-app.yaml
-            echo "✓ Wallet app spec updated"
-
-            # Not --force-rebuild: see the demo app below.
-            echo "Deploying latest commit for wallet app..."
-            doctl apps create-deployment $APP_ID --wait
-            echo "✓ Wallet app deployed"
-          fi
-
-      # Before the identity UI that embeds it: without it nobody can unlock an
-      # account with a wallet.
-      - name: Check the wallet app answers on its domain
-        run: |
-          if ! curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 15 --retry-all-errors https://wallet.swarm-id.snaha.net/; then
-            echo "::error::wallet.swarm-id.snaha.net does not answer. Point its DNS at the swarm-wallet app, then run this workflow again."
-            exit 1
-          fi
 
       - name: Deploy Demo App
         run: |

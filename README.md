@@ -81,11 +81,12 @@ progress is tracked.
 Each release's build of every app deploys to root paths, once the package is on npm, and every
 PR gets previews under `…/pr-N/` (workflows: `deploy-main-pages.yml`, `deploy-preview.yml`):
 
-| Path                    | App                         |
-| ----------------------- | --------------------------- |
-| `swarm.snaha.net/id/`   | identity UI (`ui/`)         |
-| `swarm.snaha.net/demo/` | demo, running against `/id` |
-| `swarm.snaha.net/docs/` | documentation site          |
+| Path                      | App                           |
+| ------------------------- | ----------------------------- |
+| `swarm.snaha.net/id/`     | identity UI (`ui/`)           |
+| `swarm.snaha.net/demo/`   | demo, running against `/id`   |
+| `swarm.snaha.net/docs/`   | documentation site            |
+| `swarm.snaha.net/wallet/` | wallet app, embedded by `/id` |
 
 ### DigitalOcean App Platform (canonical domains)
 
@@ -107,7 +108,7 @@ Deployed with each release, from the `production` branch (workflow: `deploy-do.y
 
 **wallet.swarm-id.snaha.net** (`wallet/dist/`)
 
-- The wallet app: connects Ethereum wallets for the identity UI, which embeds it from this separate origin ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md))
+- The wallet app: connects Ethereum wallets for the identity UI, which embeds it from this separate origin. On fly.io, set up as in [wallet/README.md](wallet/README.md) ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md))
 
 ## Local Development
 

@@ -4,8 +4,8 @@ import { expect, it } from 'vitest'
 
 import { identityOrigins } from './identity-origins'
 
-it('reads a comma-separated list', () => {
-  expect(identityOrigins('https://a.example, https://b.example', false)).toEqual([
+it('reads a list separated by spaces', () => {
+  expect(identityOrigins('https://a.example https://b.example', false)).toEqual([
     'https://a.example',
     'https://b.example',
   ])

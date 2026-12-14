@@ -4,13 +4,11 @@
 const DEV_IDENTITY_ORIGIN = 'http://localhost:5500'
 
 /**
- * The origins this app takes tasks from: `PUBLIC_IDENTITY_ORIGINS`, comma
- * separated. Baked at build time; a build with none serves nobody.
+ * The origins this app takes tasks from: `PUBLIC_IDENTITY_ORIGINS`,
+ * separated by spaces, as the `frame-ancestors` made of it (Caddyfile) needs.
+ * Baked at build time; a build with none serves nobody.
  */
 export function identityOrigins(configured: string | undefined, dev: boolean): string[] {
-  const origins = (configured ?? '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin !== '')
+  const origins = (configured ?? '').split(/\s+/).filter((origin) => origin !== '')
   return origins.length === 0 && dev ? [DEV_IDENTITY_ORIGIN] : origins
 }

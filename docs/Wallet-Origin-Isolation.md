@@ -187,7 +187,8 @@ notes a case `addInitScript` does not reach, which is worth rechecking in the sp
 ## Implementation plan (2026-12-14)
 
 Option B, with the additions agreed in [#1139](https://github.com/snaha/swarm-id/issues/1139): a lockfile of its own, a small server later, and
-iframe and popup from the start.
+iframe and popup from the start. It is on fly.io from the first release, because it needs that server
+later.
 
 ### Layout
 
@@ -226,14 +227,15 @@ iframe and popup from the start.
 | Where        | Wallet app                                                                               |
 | ------------ | ---------------------------------------------------------------------------------------- |
 | `pnpm dev`   | `http://localhost:5530`, another origin than the identity UI on `:5500`                  |
-| DigitalOcean | `wallet.swarm-id.snaha.net`, an app of its own (`.do/swarm-wallet-app.yaml`)             |
+| Production   | `wallet.swarm-id.snaha.net`, on fly.io (`wallet/fly.toml`), with `frame-ancestors`       |
 | GitHub Pages | `swarm.snaha.net/wallet/` and `/wallet/pr-N/`: the identity UI's origin, so no isolation |
 
 `PUBLIC_WALLET_APP_URL` tells an identity UI build where its wallet app is, and
 `PUBLIC_IDENTITY_ORIGINS` tells a wallet app build whom to serve.
 
 Before the first release with it: DNS for `wallet.swarm-id.snaha.net`, and that origin on the Reown
-project's allowlist. `deploy-do.yml` stops before the identity UI if the domain does not answer.
+project's allowlist. The steps are in `wallet/README.md`.
+`deploy-do.yml` stops before the identity UI if the domain does not answer.
 
 ### Pull requests
 
@@ -243,8 +245,7 @@ project's allowlist. `deploy-do.yml` stops before the identity UI if the domain 
    `wallet-chain-record.ts`, `provider-events.ts` and `wallet-disconnect.ts` move. The identity UI
    reads the owner address's balances on Gnosis before it settles. `ui/` drops `@web3-onboard/*`
    and `@relayprotocol/relay-sdk`.
-3. **The app's own server** (fly.io, for example): serves the page with `frame-ancestors`, and takes
-   over the Relay quote endpoint and key from `signaling/`.
+3. **The Relay quote endpoint** and its key move from `signaling/` to the app's server on fly.io.
 4. **CSP on the identity origin** ([#1125](https://github.com/snaha/swarm-id/issues/1125)), with `frame-src` naming the wallet origin.
 
 ## Spike results (2026-12-14)

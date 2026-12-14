@@ -211,7 +211,7 @@ DigitalOcean (`deploy-do.yml`) keeps the canonical domains. Its apps build the `
 branch, which the deploy moves to the release's commit first:
 
 - **Identity UI (`ui/`)**: https://swarm-id.snaha.net
-- **Wallet app (`wallet/`)**: https://wallet.swarm-id.snaha.net, baked into the UI build as `PUBLIC_WALLET_APP_URL`
+- **Wallet app (`wallet/`)**: https://wallet.swarm-id.snaha.net, on fly.io ([setup](wallet/README.md)), deployed by the same workflow before the identity UI; baked into the UI build as `PUBLIC_WALLET_APP_URL`
 - **Demo**: https://swarm-demo.snaha.net, run against swarm-id.snaha.net
 - **Account-bus signaling (`signaling/`)**: wss://swarm-id.snaha.net/bus, the `bus-signaling` service
   of the same app; baked into the UI build as `PUBLIC_BUS_SIGNALING_URL`
