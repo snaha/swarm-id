@@ -24,6 +24,22 @@ zero. The `v1` reader and its fixture are deleted.
 drives those counters belonged to are dropped with their exposed signer keys. The reader ran a
 lock read and several pointer reads on every new partition for state that cannot be there.
 
+## 2026-12-14 bee-js 14 and core-sdk 2 move together, and the splitter seals every chunk
+
+**Context.** bee-js 14 drops `cafe-utility` and depends on core-sdk 2 (#1118). bee-js re-exports
+core-sdk's classes, whose protected fields make two copies incompatible to TypeScript. core-sdk 2
+no longer exports the erasure-batch helpers the upload pipeline was wired from; its
+`ChunkSplitter` hands on each chunk ready to send, then the root and its replicas.
+
+**Decision.** bee-js stays the Bee API client, and the two are bumped in one PR so that one copy of
+core-sdk resolves. The upload pipeline sends the chunks `ChunkSplitter` hands on as they are. The
+replicas are held back until the tree has landed and go to `/soc`. A single chunk under the
+caller's own key is sealed beside the splitter, which takes no key. `cafe-utility` is gone from
+the workspace; `multichain` keeps its own small copies of what it used.
+
+**Why.** Each chunk is hashed and encrypted once instead of twice, the cost the entry of 2026-11-25
+left to core-sdk. Its other cost stands: a whole batch is still held before any of it is sent.
+
 ## 2026-12-14 Relay quotes go through our server, which holds the API key
 
 **Context.** Relay throttles quotes without an API key since 2026-12-11 and retires `/quote/v2` on

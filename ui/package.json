@@ -57,7 +57,7 @@
     "pnpm": "11.x"
   },
   "dependencies": {
-    "@ethersphere/bee-js": "file:../vendor/bee-js-upcoming-f2fd121.tgz",
+    "@ethersphere/bee-js": "14.0.0-upcoming.g0500326",
     "@internationalized/date": "3.12.4",
     "@relayprotocol/relay-sdk": "9.2.1",
     "@scure/bip39": "1.6.0",

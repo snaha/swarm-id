@@ -67,36 +67,22 @@ async function canonicalRootHex(data: Uint8Array): Promise<string> {
 
 /**
  * Build the canonical chunk tree for a payload via bee-js and seed the store
- * with every chunk (span + written payload, trimmed of BMT zero padding).
- * Returns the root reference hex and the number of chunks in the tree.
+ * with every chunk, the root included (span + written payload, trimmed of BMT
+ * zero padding). Returns the root reference hex and the number of chunks in
+ * the tree.
  */
 async function seedCanonicalTree(
   store: MockChunkStore,
   data: Uint8Array,
 ): Promise<{ rootHex: string; chunkCount: number }> {
   let chunkCount = 0
-  // `onBatch` is handed every sealed chunk of one level and returns that
-  // level's erasure-coding parity chunks — `[]` means "no parity", the same
-  // contract as `ChunkSplitter.NOOP`. Echoing the batch back would splice
-  // bogus parity refs into the parent and change the root address.
-  const tree = new ChunkSplitter(async (batch) => {
-    for (const { chunk } of batch) {
+  const root = await ChunkSplitter.split(data, {
+    onChunk: async ({ address, data: chunkData }) => {
       chunkCount++
-      const chunkData = chunk.build().slice(0, SPAN_SIZE + chunk.writer.cursor)
-      await store.put(chunk.hash().toHex(), chunkData)
-    }
-    return []
+      await store.put(address.toHex(), chunkData)
+    },
   })
-  await tree.append(data)
-  const root = await tree.finalize()
-  // `onBatch` only sees sealed levels; the root is handed back by `finalize`
-  // instead, so store and count it here. (bee-js 11's `MerkleTree` invoked its
-  // callback for the root too — `ChunkSplitter` does not.)
-  chunkCount++
-  const rootData = root.build().slice(0, SPAN_SIZE + root.writer.cursor)
-  const rootHex = root.hash().toHex()
-  await store.put(rootHex, rootData)
-  return { rootHex, chunkCount }
+  return { rootHex: root.toHex(), chunkCount }
 }
 
 function readSpan(chunkData: Uint8Array): number {

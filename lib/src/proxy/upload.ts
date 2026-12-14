@@ -51,16 +51,14 @@ import {
   ChunkBuilder,
   ChunkSplitter,
   convertEnvelopeToMarshaledStamp,
-  encryptData,
-  encryptSpan,
-  getMaxShards,
-  makeErasureBatch,
-  makeIntermediateChunkHandler,
-  makeReplicas,
+  makeReplicasOfEncryptedChunk,
   makeSOCAddress,
   Bytes,
+  Reference,
   REPLICAS_OWNER,
+  Uint8ArrayReader,
 } from "@ethersphere/core-sdk"
+import type { SplitChunk } from "@ethersphere/core-sdk"
 import type { RedundancyLevel } from "../types"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
@@ -639,42 +637,40 @@ export class SendWindow {
 // Merkle Tree Building
 // ============================================================================
 
-const ENCRYPTION_KEY_SIZE = 32
+/** The largest content-addressed chunk; a replica, a SOC around one, is larger. */
+const MAX_CAC_SIZE = SPAN_SIZE + CHUNK_SIZE
+
+/** What {@link writeTree} needs of core-sdk's splitter. */
+type ChunkTree = Pick<ChunkSplitter, "append" | "finalize">
 
 /**
- * A sealed chunk of core-sdk's splitter as it goes on the wire: encrypted
- * with its key when it has one, otherwise trimmed to what was written into
- * it, as Bee stores a chunk. Parity is the exception and goes out whole:
- * core-sdk builds a parity chunk from its bytes without writing them, so its
- * writer cursor stays 0, and every chunk the splitter hands on with nothing
- * written is one. (The empty file's single chunk has nothing written either,
- * but it is the root, which never reaches `makeErasureBatch`.)
- *
- * ponytail: the splitter already hashed (and, for an encrypted tree,
- * encrypted) every chunk to reference it, but core-sdk 0.2's `ChunkEntry`
- * hands on neither the address nor the encrypted bytes, so each chunk is
- * hashed and encrypted a second time here. core-sdk 0.3 puts the address on
- * the entry (core-sdk#23); take it once bee-js depends on 0.3, so both share
- * one copy of core-sdk's classes.
+ * A tree of one chunk encrypted with the caller's key, which core-sdk's
+ * splitter does not take. Like the splitter, it hands on the root and then
+ * the root's replicas.
  */
-function wireChunk(
-  chunk: ChunkBuilder,
-  key?: Uint8Array,
-  isRoot = false,
-): { chunkData: Uint8Array; address: Uint8Array } {
-  const built = chunk.build()
-  const isParity = chunk.writer.cursor === 0 && !isRoot
-  const chunkData = key
-    ? Bytes.concat(
-        encryptSpan(key, built.subarray(0, SPAN_SIZE)),
-        encryptData(key, chunk.writer.buffer),
-      )
-    : isParity
-      ? built
-      : built.subarray(0, SPAN_SIZE + chunk.writer.cursor)
+function singleChunkTree(
+  key: Uint8Array,
+  level: RedundancyLevel,
+  onChunk: (chunk: SplitChunk) => Promise<void>,
+): ChunkTree {
+  const chunk = new ChunkBuilder()
   return {
-    chunkData,
-    address: calculateChunkAddress(chunkData).toUint8Array(),
+    async append(data) {
+      chunk.writer.write(new Uint8ArrayReader(data))
+      chunk.span += BigInt(data.length)
+    },
+    async finalize() {
+      const { address, data } = chunk.encryptedHash(key)
+      await onChunk({ address, data })
+      for (const replica of makeReplicasOfEncryptedChunk(
+        address,
+        data,
+        level,
+      )) {
+        await onChunk(replica)
+      }
+      return new Reference(Bytes.concat(address.toUint8Array(), key))
+    },
   }
 }
 
@@ -780,8 +776,19 @@ async function writeTree(
       reportProgress()
     },
   )
-  const submit = ({ chunkData, address }: ReturnType<typeof wireChunk>) =>
-    sends.submit(chunkData, address)
+
+  // The root's replicas are SOCs and wait for the tree to land; every other
+  // chunk goes out as it is handed on, the root last.
+  const replicas: SplitChunk[] = []
+  let rootData: Uint8Array = new Uint8Array()
+  const onChunk = async (chunk: SplitChunk) => {
+    if (chunk.data.length > MAX_CAC_SIZE) {
+      replicas.push(chunk)
+      return
+    }
+    rootData = chunk.data
+    await sends.submit(chunk.data, chunk.address.toUint8Array())
+  }
 
   // ponytail: one pipeline for every level, 0 included, built by core-sdk's
   // splitter. Its ceiling: the splitter holds a whole batch of sealed chunks
@@ -790,14 +797,9 @@ async function writeTree(
   // memory grows by that batch, and a stalled source sends nothing until a
   // batch fills. Parity needs the batch; level 0 does not, so the fix
   // belongs upstream in core-sdk: hand level-0 chunks on as they seal.
-  const tree = new ChunkSplitter(
-    makeErasureBatch(level, encrypted, (chunk, key) =>
-      submit(wireChunk(chunk, key)),
-    ),
-    getMaxShards(level, encrypted),
-    encrypted,
-    makeIntermediateChunkHandler(level),
-  )
+  const tree: ChunkTree = rootKey
+    ? singleChunkTree(rootKey, level, onChunk)
+    : new ChunkSplitter({ encrypted, redundancyLevel: level, onChunk })
 
   const payloads = rechunk(source, CHUNK_SIZE)
   let closed = false
@@ -815,12 +817,7 @@ async function writeTree(
     }
     // Zero-length content leaves the root an empty chunk (span 0): Bee's
     // canonical representation of an empty file.
-    const root = await sends.orFailure(tree.finalize())
-    const key = encrypted
-      ? (rootKey ?? crypto.getRandomValues(new Uint8Array(ENCRYPTION_KEY_SIZE)))
-      : undefined
-    const rootChunk = wireChunk(root, key, true)
-    await submit(rootChunk)
+    const reference = await sends.orFailure(tree.finalize())
     await sends.drain()
     await sender.close()
     closed = true
@@ -828,10 +825,10 @@ async function writeTree(
     // root's own neighbourhood gone. Tag 0 is no tag: a direct stream has none.
     // Counted before they go, so progress without a size keeps a total.
     submitted += replicaCount(level)
-    await uploadReplicas(
+    await postReplicas(
       target,
-      rootChunk.chunkData,
-      level,
+      replicas,
+      rootData,
       {
         tag: sender.tagUid ?? 0,
         deferred: options?.deferred,
@@ -847,9 +844,7 @@ async function writeTree(
     if (estimated !== processed) reportProgress(processed)
 
     return {
-      reference: uint8ArrayToHex(
-        key ? Bytes.concat(rootChunk.address, key) : rootChunk.address,
-      ),
+      reference: reference.toHex(),
       tagUid: sender.tagUid,
       chunkAddresses,
     }
@@ -1048,26 +1043,37 @@ export async function uploadReplicas(
   target: UploadTarget,
   chunkData: Uint8Array,
   redundancyLevel: RedundancyLevel,
-  options: Pick<
-    UploadSOCOptions,
-    "tag" | "deferred" | "pin" | "requestOptions"
-  >,
+  options: ReplicaOptions,
+): Promise<void> {
+  const replicas = makeReplicasOfEncryptedChunk(
+    calculateChunkAddress(chunkData),
+    chunkData,
+    redundancyLevel,
+  )
+  await postReplicas(target, replicas, chunkData, options)
+}
+
+type ReplicaOptions = Pick<
+  UploadSOCOptions,
+  "tag" | "deferred" | "pin" | "requestOptions"
+>
+
+/**
+ * At once: up to 16 of them, each its own request. `chunkData` goes as each
+ * one's body: core-sdk's replicas of a plain tree's root carry it padded to
+ * 4104 bytes, and the signature covers only the address, which the padding
+ * does not move.
+ */
+async function postReplicas(
+  target: UploadTarget,
+  replicas: SplitChunk[],
+  chunkData: Uint8Array,
+  options: ReplicaOptions,
   onSent?: (address: Uint8Array) => void,
 ): Promise<void> {
-  const stored = new ChunkBuilder(
-    new DataView(
-      chunkData.buffer,
-      chunkData.byteOffset,
-      SPAN_SIZE,
-    ).getBigUint64(0, true),
-  )
-  stored.writer.buffer.set(chunkData.subarray(SPAN_SIZE))
   const owner = new EthAddress(REPLICAS_OWNER)
-  // At once: up to 16 of them, each its own request. A replica wraps the chunk
-  // as stored: core-sdk's carries it padded to 4104 bytes, and
-  // the signature covers only the address, which the padding does not move.
   await Promise.all(
-    makeReplicas(stored, redundancyLevel).map(async ({ address, data }) => {
+    replicas.map(async ({ address, data }) => {
       await postSOC(
         target,
         {

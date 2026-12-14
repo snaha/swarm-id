@@ -30,6 +30,8 @@ allowBuilds:
 # and a devDependency that never ships. Delete once the release has aged out.
 minimumReleaseAgeExclude:
   - '@snaha/bee-compose@0.3.1'
+  # The last bee-js 14 pre-release on npm (#1118); 14.0.0 replaces it.
+  - '@ethersphere/bee-js@14.0.0-upcoming.g0500326'
 
 # Security fixes for transitive dependencies (`pnpm audit --prod`), each the
 # newest release at least a week old that clears the advisories. An exact target
