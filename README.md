@@ -105,6 +105,10 @@ Deployed with each release, from the `production` branch (workflow: `deploy-do.y
 
 - The account-bus signaling and relay server, as the `bus-signaling` service of the same app; the UI build points at it through `PUBLIC_BUS_SIGNALING_URL`
 
+**wallet.swarm-id.snaha.net** (`wallet/dist/`)
+
+- The wallet app: connects Ethereum wallets for the identity UI, which embeds it from this separate origin ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md))
+
 ## Local Development
 
 ```bash
@@ -116,6 +120,7 @@ Open http://localhost:3500 - that's it!
 
 - Demo app runs on port 3500
 - Identity UI runs on port 5500
+- Wallet app runs on port 5530
 - No HTTPS, certificates, or custom domains required (`localhost` is a secure context)
 
 **Note:** On Safari the proxy iframe's storage is partitioned, so the connect popup hands the session over directly. A handover carrying no account view is refused; a session whose account has no usable postage batch connects but cannot upload, and `ConnectionInfo.uploadUnavailableReason` says why. See [Safari limitations](#safari-limitations).
@@ -123,13 +128,14 @@ Open http://localhost:3500 - that's it!
 ### Development Mode (with hot reload)
 
 ```bash
-# Start the full stack (identity UI :5500 + demo :3500 + bus signaling :5520)
+# Start the full stack (identity UI :5500 + demo :3500 + bus signaling :5520 + wallet app :5530)
 pnpm dev
 
 # Or start individually
 pnpm dev:ui          # Identity UI on port 5500
 pnpm dev:demo        # Demo on port 3500, connected to the identity UI (:5500)
 pnpm dev:signaling   # Account-bus signaling server on port 5520
+pnpm dev:wallet      # Wallet app on port 5530
 pnpm dev:lib         # Library watch mode (rebuilds on changes)
 ```
 
@@ -351,6 +357,7 @@ tools would be spending real money.
 ├── ui/                   # Identity UI (SvelteKit + Tailwind v4 + shadcn-svelte style)
 ├── demo/                 # Demo app (SvelteKit)
 ├── signaling/            # Account-bus signaling and relay server (ws)
+├── wallet/               # Wallet app, embedded by the identity UI (own lockfile)
 ├── multichain/           # Postage contract writes, cross-chain funding, local solver
 ├── eslint-rules/         # Shared license-header lint rules
 ├── scripts/              # One-off benchmarks (outside the pnpm workspace)

@@ -59,6 +59,7 @@ Master Key (from the account's BIP-39 seed entropy)
 - **demo/**: Demo dApp showing library integration
 - **docs-site/** ([AGENTS.md](docs-site/AGENTS.md)): Starlight (Astro) documentation website
 - **signaling/**: `@swarm-id/signaling` — account-bus signaling and relay server
+- **wallet/**: `@swarm-id/wallet` — connects Ethereum wallets for the identity UI, on an origin of its own ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md)). Outside the pnpm workspace, with its own lockfile: `pnpm install:wallet`, `pnpm --dir wallet <script>`. It compiles a few files from `ui/src/lib`, so a package it lacks breaks it there
 - **multichain/**: `@swarm-id/multichain` — postage contract writes, cross-chain funding, the local solver
 - **eslint-rules/**: `@swarm-id/eslint-rules` — the license-header lint rules every package shares
 - **scripts/**: `swarm-id-scripts` — one-off benchmarks, outside the pnpm workspace
@@ -71,7 +72,7 @@ with this file.
 
 ```bash
 pnpm install          # Install dependencies
-pnpm dev              # Identity UI (:5500) + demo (:3500) + bus signaling (:5520)
+pnpm dev              # Identity UI (:5500) + demo (:3500) + bus signaling (:5520) + wallet app (:5530)
 pnpm dev:local        # …plus the Bee cluster, both chains and the payment solver
 pnpm build            # Build everything
 pnpm check:all        # All CI checks (format, lint, typecheck, test, knip)
@@ -88,6 +89,7 @@ Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format
 - **`@swarm-id/eslint-rules`**: `typecheck`
 - **`@snaha/swarm-id`**, **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `test`
 - **`@swarm-id/ui`**, **`@swarm-id/demo`**: `lint` (includes license headers), `check`, `knip`, `test`
+- **`@swarm-id/wallet`**: `lint`, `typecheck`, `test`
 
 Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm test:fork` (needs
 `pnpm dev:chain:detach`) fails without one, naming the command; `pnpm --filter @swarm-id/ui test:e2e`
@@ -192,11 +194,12 @@ GitHub Pages (`gh-pages` branch, CNAME `swarm.snaha.net`) hosts the latest relea
 every app at root paths, plus per-PR previews under `…/pr-N/` (`deploy-main-pages.yml` /
 `deploy-preview.yml`):
 
-| Path                    | App                     |
-| ----------------------- | ----------------------- |
-| `swarm.snaha.net/id/`   | identity UI (`ui/`)     |
-| `swarm.snaha.net/demo/` | demo, run against `/id` |
-| `swarm.snaha.net/docs/` | docs site               |
+| Path                      | App                           |
+| ------------------------- | ----------------------------- |
+| `swarm.snaha.net/id/`     | identity UI (`ui/`)           |
+| `swarm.snaha.net/demo/`   | demo, run against `/id`       |
+| `swarm.snaha.net/docs/`   | docs site                     |
+| `swarm.snaha.net/wallet/` | wallet app, embedded by `/id` |
 
 The builds under `swarm.snaha.net` use production's account-bus signaling server (below),
 which admits that origin too. The exception is a PR that touches `signaling/`: its preview is
@@ -208,6 +211,7 @@ DigitalOcean (`deploy-do.yml`) keeps the canonical domains. Its apps build the `
 branch, which the deploy moves to the release's commit first:
 
 - **Identity UI (`ui/`)**: https://swarm-id.snaha.net
+- **Wallet app (`wallet/`)**: https://wallet.swarm-id.snaha.net, baked into the UI build as `PUBLIC_WALLET_APP_URL`
 - **Demo**: https://swarm-demo.snaha.net, run against swarm-id.snaha.net
 - **Account-bus signaling (`signaling/`)**: wss://swarm-id.snaha.net/bus, the `bus-signaling` service
   of the same app; baked into the UI build as `PUBLIC_BUS_SIGNALING_URL`

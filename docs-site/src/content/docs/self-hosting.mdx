@@ -21,10 +21,15 @@ embeds `swarm-id.snaha.net`, both under `snaha.net`.
    `RELAY_API_KEY` if your users should be able to pay for storage from networks other than
    Gnosis: the server asks for those prices on the site's behalf. Set `ALLOWED_ORIGINS` to the
    identity origin with it, or any site can use up your key's quota.
-2. Serve the build from a subdomain of your app's site, over HTTPS, with the same
+2. To let users secure their account with an Ethereum wallet, build the wallet app too
+   (`pnpm build:wallet`, output in `wallet/dist`) with `PUBLIC_IDENTITY_ORIGINS` set to your
+   identity origin, and build `ui/` with `PUBLIC_WALLET_APP_URL` set to its address. Serve it
+   from another subdomain of the same site: on the identity origin itself, the third-party
+   wallet code could read the vault.
+3. Serve the build from a subdomain of your app's site, over HTTPS, with the same
    registrable domain. Ports do not affect site; the scheme and the registrable domain do.
-3. Point your `SwarmIdClient` at it with `iframeOrigin`.
-4. If you use a subsidised gateway or your own Bee node, allow the **identity origin** in
+4. Point your `SwarmIdClient` at it with `iframeOrigin`.
+5. If you use a subsidised gateway or your own Bee node, allow the **identity origin** in
    its CORS configuration, not the app's: the iframe is what uploads. See
    [Using Your Own Bee Node](../own-bee-node/).
 
