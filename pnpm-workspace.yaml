@@ -63,6 +63,9 @@ overrides:
   brace-expansion@^2: 2.1.7
   brace-expansion@^5: 5.0.12
   compression@^1: 1.8.2
+  # No fix in 7.x. 8 has the same API and is ESM only, which Node 24 can
+  # require(). Under svgo, which astro loads when it builds the docs site.
+  css-what@^7: 8.1.0
   # Younger than a week when taken: the advisory is critical and every fix is.
   # The change since 7.0.6 is Windows command escaping, read in full.
   cross-spawn@^7: 7.1.2
