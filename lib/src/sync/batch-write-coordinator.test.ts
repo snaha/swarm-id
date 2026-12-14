@@ -9,6 +9,10 @@ const laneState = vi.hoisted(() => ({
   /** The counter `resume` returns; `undefined` = the state cannot be read. */
   resume: (() => new Uint32Array(8)) as () => Uint32Array | undefined,
   resumed: [] as number[],
+  /** The `floor` each `resume` was called with. */
+  floors: [] as number[],
+  /** What each context's lane state says it published. */
+  publishedSeq: undefined as number | undefined,
   published: [] as number[],
   publishError: undefined as Error | undefined,
   /** Runs inside `resume`, before it returns. */
@@ -22,8 +26,12 @@ const laneState = vi.hoisted(() => ({
 vi.mock("./lane-state", () => ({
   LaneState: class {
     constructor(private readonly opts: { partition: number }) {}
-    async resume(): Promise<Uint32Array | undefined> {
+    get publishedSeq(): number | undefined {
+      return laneState.publishedSeq
+    }
+    async resume(floor: number): Promise<Uint32Array | undefined> {
       laneState.resumed.push(this.opts.partition)
+      laneState.floors.push(floor)
       await laneState.duringResume?.()
       return laneState.resume()
     }
@@ -133,6 +141,8 @@ beforeEach(() => {
   join = makeRoom().join
   laneState.resume = () => new Uint32Array(8)
   laneState.resumed = []
+  laneState.floors = []
+  laneState.publishedSeq = undefined
   laneState.published = []
   laneState.publishError = undefined
   laneState.duringResume = undefined
@@ -300,6 +310,22 @@ describe("BatchWriteCoordinator — two contexts", () => {
       currentPartition: undefined,
       isReadOnly: false,
     })
+  })
+
+  it("resumes a lane handed over from the entry its holder named, and no lower (#1169)", async () => {
+    const a = makeContext("a")
+    const b = makeContext("b")
+    const c = makeContext("c")
+    await a.coordinator.withWrite(async () => "x")
+    await b.coordinator.withWrite(async () => "y")
+    await advance(PEER_YIELD_MIN_IDLE_MS)
+    expect(laneState.floors).toEqual([0, 0])
+
+    laneState.publishedSeq = 7
+    await c.coordinator.withWrite(async () => "z")
+
+    expect(c.coordinator.currentPartition).toBe(HOME)
+    expect(laneState.floors).toEqual([0, 0, 7])
   })
 
   it("asks the next lane's holder when the home lane's holder is writing", async () => {
@@ -507,6 +533,20 @@ describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
     laneState.resume = () => new Uint32Array(8)
     expect(await b.coordinator.withWrite(async () => "y")).toBe("y")
     expect(b.coordinator.currentPartition).toBe(HOME)
+  })
+
+  // Giving the lane back must not cost this context its next write (#1169).
+  it("writes on its next attempt, once the state can be read", async () => {
+    const a = makeContext("a")
+    laneState.resume = () => undefined
+    await expect(a.coordinator.withWrite(async () => "x")).rejects.toThrow(
+      /could not be read/,
+    )
+
+    laneState.resume = () => new Uint32Array(8)
+    expect(await a.coordinator.withWrite(async () => "x")).toBe("x")
+    expect(a.coordinator.currentPartition).toBe(HOME)
+    expect(a.coordinator.isReadOnly).toBe(false)
   })
 
   // A lane being read is answered "held": a read that never ends would keep

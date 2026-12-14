@@ -50,16 +50,25 @@ import {
   type BusLanes,
 } from "./bus-lease"
 import { LaneState } from "./lane-state"
+import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 import type { UploadTarget } from "../proxy/upload"
 import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
 
 /** Hard cap on getting a lane, the read of its published counter included. */
 export const LANE_ACQUIRE_TIMEOUT_MS = 45000
 /**
+ * Read limits the read of a lane's published counter may take: the search for
+ * its newest entry runs one round per limit when every round has a slow miss,
+ * and takes five rounds for a lane with up to 4095 entries.
+ */
+const LANE_RESUME_READ_LIMITS = 5
+/**
  * How long the read of a lane's published counter may take. The lane is
  * answered "held" meanwhile, so a read that never ends must not keep it.
+ * Inside `LANE_ACQUIRE_TIMEOUT_MS`.
  */
-export const LANE_RESUME_TIMEOUT_MS = 20000
+export const LANE_RESUME_TIMEOUT_MS =
+  LANE_RESUME_READ_LIMITS * SYNC_READ_TIMEOUT_MS
 /** How long a blocking write waits for a lane to be handed over. */
 export const SLOT_WAIT_TIMEOUT_MS = 30000
 /**
@@ -428,6 +437,7 @@ export class BatchWriteCoordinator {
             (gentle ||
               this.activeUploadCount > 0 ||
               Date.now() - this.lastActivityAt < PEER_YIELD_MIN_IDLE_MS)),
+        publishedSeq: () => this.states.get(partition)?.publishedSeq,
         onAcquired: () => this.wakeClaim?.(),
         onLost: () => {
           if (this.held === partition) {
@@ -656,7 +666,7 @@ export class BatchWriteCoordinator {
       this.resuming = partition
       try {
         localCounter = await withTimeout(
-          this.state(partition).resume(),
+          this.state(partition).resume(lane.floorSeq),
           LANE_RESUME_TIMEOUT_MS,
           `Partition ${partition}'s published state could not be read in time`,
         )

@@ -4,8 +4,8 @@
 #
 #   TLA2TOOLS=/path/to/tla2tools.jar APALACHE=/path/to/apalache-mc ./check.sh
 #
-# Add FULL=1 for TLC's search of Safe.cfg (a few minutes); the induction
-# covers it.
+# Add FULL=1 for TLC's search of Safe.cfg (a few minutes; the induction
+# covers it) and of Pointer.cfg (the README says how long).
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -24,8 +24,10 @@ expect() {
   "$@" >"$out/$name.log" 2>&1
   local code=$?
   local got=pass
-  # 12 is a violated invariant for both tools; anything else is a broken run.
-  if [ $code -eq 12 ]; then got=fail; elif [ $code -ne 0 ]; then got=error; fi
+  # 12 is a violated invariant for both tools and 13 a violated temporal
+  # property for TLC; anything else is a broken run.
+  if [ $code -eq 12 ] || [ $code -eq 13 ]; then got=fail
+  elif [ $code -ne 0 ]; then got=error; fi
   if [ "$got" = "$want" ]; then
     printf 'ok    %-28s %s as expected (%ss)\n' "$name" "$got" $((SECONDS - start))
   else
@@ -35,8 +37,9 @@ expect() {
   fi
 }
 
+# tlc <config> [module]
 tlc() { java -XX:+UseParallelGC -cp "$TLA2TOOLS" tlc2.TLC -workers auto \
-  -metadir "$out/tlc-$1" -config "$1.cfg" BusLease.tla; }
+  -metadir "$out/tlc-$1" -config "$1.cfg" "${2:-BusLease}.tla"; }
 
 # One step from any state satisfying Inv, under the constants `$1`.
 induct() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \
@@ -52,6 +55,18 @@ expect fail NoContactReset tlc NoContactReset
 expect fail ShortWait3 tlc ShortWait3
 expect fail DriftShort tlc DriftShort
 expect fail NoAckCheck tlc NoAckCheck
+
+# The state pointer on Swarm (LanePointer.tla): the entry the next holder
+# resumes from accounts for every acknowledged upload.
+if [ "${FULL:-}" = 1 ]; then expect pass Pointer tlc Pointer LanePointer; fi
+expect fail PointerReachable tlc PointerReachable LanePointer
+expect fail PointerNoFreeSeq tlc PointerNoFreeSeq LanePointer
+expect fail PointerLongLag tlc PointerLongLag LanePointer
+expect fail PointerSkew tlc PointerSkew LanePointer
+
+# Liveness (BusLeaseLive.tla): a lane somebody keeps asking for is taken.
+expect pass Live tlc Live BusLeaseLive
+expect fail LiveWeak tlc LiveWeak BusLeaseLive
 
 # Does Inv imply the goals (Exclusion, AckedExclusive) under `$1`?
 goals() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \
