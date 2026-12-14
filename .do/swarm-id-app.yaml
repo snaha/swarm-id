@@ -84,6 +84,10 @@ envs:
   - key: PUBLIC_BUS_SIGNALING_URL
     value: 'wss://swarm-id.snaha.net/bus'
 
+  # Baked into the UI build: the wallet app (swarm-wallet-app.yaml).
+  - key: PUBLIC_WALLET_APP_URL
+    value: 'https://wallet.swarm-id.snaha.net/'
+
   - key: NODE_ENV
     value: production
 

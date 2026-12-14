@@ -11,6 +11,7 @@ on:
       - 'lib/**'
       - 'demo/**'
       - 'ui/**'
+      - 'wallet/**'
       - 'docs-site/**'
       - 'signaling/**'
       - '.github/workflows/deploy-preview.yml'
@@ -45,6 +46,8 @@ jobs:
           filters: |
             id:
               - 'ui/**'
+              # Built in the same job: every UI preview embeds its own.
+              - 'wallet/**'
               - 'lib/**'
               # A PR that only changes the server still needs a UI built
               # against the server it deployed.
@@ -157,6 +160,7 @@ jobs:
           # bus change on `main` that is not released yet is not on either,
           # so previews of later PRs meet the released server until it ships.
           PUBLIC_BUS_SIGNALING_URL: ${{ needs.detect-changes.outputs.signaling == 'true' && vars.PREVIEW_BUS_SIGNALING_URL || 'wss://swarm-id.snaha.net/bus' }}
+          PUBLIC_WALLET_APP_URL: https://swarm.snaha.net/wallet/pr-${{ github.event.number }}/
         run: pnpm --filter @swarm-id/ui build
 
       - name: Create 404.html for SPA routing
@@ -167,6 +171,21 @@ jobs:
         with:
           name: id-build
           path: ui/build
+          retention-days: 1
+
+      # Beside the identity UI, so on its origin: no isolation on this host
+      # (docs/Wallet-Origin-Isolation.md).
+      - name: Build wallet app
+        env:
+          BASE_PATH: /wallet/pr-${{ github.event.number }}
+          PUBLIC_IDENTITY_ORIGINS: https://swarm.snaha.net
+        run: pnpm build:wallet
+
+      - name: Upload wallet app artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wallet-build
+          path: wallet/dist
           retention-days: 1
 
   # Build demo at /demo/pr-N, pointed at the new UI (/id/pr-N).
@@ -279,6 +298,13 @@ jobs:
           name: id-build
           path: preview-build/id/pr-${{ github.event.number }}
 
+      - name: Download wallet app artifact
+        if: needs.build-id.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wallet-build
+          path: preview-build/wallet/pr-${{ github.event.number }}
+
       - name: Download demo artifact
         if: needs.build-demo.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -361,6 +387,7 @@ jobs:
       - name: Remove preview directories
         run: |
           rm -rf id/pr-${{ github.event.number }} || true
+          rm -rf wallet/pr-${{ github.event.number }} || true
           rm -rf demo/pr-${{ github.event.number }} || true
           rm -rf docs/pr-${{ github.event.number }} || true
 

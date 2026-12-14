@@ -3,6 +3,7 @@ name: Deploy to Digital Ocean
 # Deploys the canonical DigitalOcean domains for a release: release.yml calls
 # it once the package is on npm, so the sites always run a released version.
 #   swarm-id.snaha.net    identity UI (ui/) and the account-bus signaling
+#   wallet.swarm-id.snaha.net  wallet app (wallet/), which the identity UI embeds
 #   swarm-demo.snaha.net  demo dApp, run against swarm-id.snaha.net
 #
 # DigitalOcean builds the newest commit of a branch, not a given commit, so the
@@ -51,6 +52,36 @@ jobs:
         uses: digitalocean/action-doctl@3cb3953159719656269e044e0e24ca16dd2a690f # v2.5.2
         with:
           token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Deploy Wallet App
+        run: |
+          set -e  # Exit on any error
+
+          APP_ID=$(doctl apps list --format ID,Spec.Name --no-header | grep "swarm-wallet" | awk '{print $1}')
+
+          if [ -z "$APP_ID" ]; then
+            echo "Creating wallet app..."
+            doctl apps create --spec .do/swarm-wallet-app.yaml --wait
+            echo "✓ Wallet app created and deployed successfully"
+          else
+            echo "Updating wallet app (ID: $APP_ID)..."
+            doctl apps update $APP_ID --spec .do/swarm-wallet-app.yaml
+            echo "✓ Wallet app spec updated"
+
+            # Not --force-rebuild: see the demo app below.
+            echo "Deploying latest commit for wallet app..."
+            doctl apps create-deployment $APP_ID --wait
+            echo "✓ Wallet app deployed"
+          fi
+
+      # Before the identity UI that embeds it: without it nobody can unlock an
+      # account with a wallet.
+      - name: Check the wallet app answers on its domain
+        run: |
+          if ! curl --fail --silent --show-error --output /dev/null --retry 10 --retry-delay 15 --retry-all-errors https://wallet.swarm-id.snaha.net/; then
+            echo "::error::wallet.swarm-id.snaha.net does not answer. Point its DNS at the swarm-wallet app, then run this workflow again."
+            exit 1
+          fi
 
       - name: Deploy Demo App
         run: |
