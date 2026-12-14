@@ -17,6 +17,12 @@ export class FakeLiveness implements LaneLiveness {
   absentFor = Infinity
   /** Devices in the room right now. */
   present = new Set<string>()
+  /** How often a round trip with the server was asked for. */
+  confirmationsRequested = 0
+  private confirmationsAnswered = 0
+  /** Whether a round trip that is asked for completes at once, as with a
+   *  server that answers within the task. A test of the wait turns it off. */
+  answersAtOnce = true
   private handlers = new Set<(unconfirmedForMs: number) => void>()
 
   constructor(public id: string | undefined) {}
@@ -41,8 +47,21 @@ export class FakeLiveness implements LaneLiveness {
     return () => this.handlers.delete(handler)
   }
 
-  /** A round trip with the server completes after `gapMs` without one. */
+  requestConfirmation(): () => boolean {
+    this.confirmationsRequested += 1
+    const asked = this.confirmationsRequested
+    if (this.answersAtOnce) this.confirmationsAnswered = asked
+    return () => this.confirmationsAnswered >= asked
+  }
+
+  /** Every round trip asked for so far completes, after `gapMs` without one. */
   confirm(gapMs = 0): void {
+    this.confirmationsAnswered = this.confirmationsRequested
+    this.confirmEarlier(gapMs)
+  }
+
+  /** A round trip begun before the last one asked for completes. */
+  confirmEarlier(gapMs = 0): void {
     this.confirmedAgo = 0
     for (const handler of this.handlers) handler(gapMs)
   }
@@ -80,6 +99,7 @@ export function makeRoom() {
       confirmedAgoMs: () => liveness.confirmedAgoMs(),
       absentExceptMs: (ids) => liveness.absentExceptMs(ids),
       onConfirmed: (handler) => liveness.onConfirmed(handler),
+      requestConfirmation: () => liveness.requestConfirmation(),
       publish: (message, options) => {
         for (const member of members) {
           if (member.id === id) continue
