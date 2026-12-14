@@ -74,11 +74,11 @@ pnpm --filter @swarm-id/signaling test
 
 Three environment variables:
 
-| Variable          | Default | Effect                                                                                                                         |
-| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `PORT`            | `8080`  | Listen port. `pnpm dev` sets `5520`; the DigitalOcean app spec sets its `http_port` to the default.                            |
-| `ALLOWED_ORIGINS` | unset   | Comma-separated origin allowlist. When set, a WebSocket upgrade whose `Origin` is not listed is refused. Unset means no check. |
-| `RELAY_API_KEY`   | unset   | Relay's API key, for the quotes below. Unset, they answer `503` and everything else works.                                     |
+| Variable          | Default | Effect                                                                                                                                                                                   |
+| ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`            | `8080`  | Listen port. `pnpm dev` sets `5520`; the DigitalOcean app spec sets its `http_port` to the default.                                                                                      |
+| `ALLOWED_ORIGINS` | unset   | Comma-separated origin allowlist. When set, a WebSocket upgrade or a quote request whose `Origin` is not listed is refused. Unset means no check, so set it wherever `RELAY_API_KEY` is. |
+| `RELAY_API_KEY`   | unset   | Relay's API key, for the quotes below. Unset, they answer `503` and everything else works.                                                                                               |
 
 Production sets `ALLOWED_ORIGINS` to `https://swarm-id.snaha.net` and `https://swarm.snaha.net`
 (the GitHub Pages builds, per-PR previews included) in `.do/swarm-id-app.yaml`.

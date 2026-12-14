@@ -25,6 +25,10 @@ const server = await createSignalingServer({
 console.log(`[signaling] listening on :${server.port}`)
 if (!process.env.RELAY_API_KEY) {
   console.warn('[signaling] RELAY_API_KEY is not set: payments from other networks have no price')
+} else if (!allowedOrigins?.length) {
+  console.warn(
+    '[signaling] ALLOWED_ORIGINS is not set: any site can ask for Relay quotes with your API key',
+  )
 }
 
 // The platform starts the next instance before it stops this one. A context
