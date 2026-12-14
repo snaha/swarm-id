@@ -7,7 +7,8 @@
  * `models/bus-lease` (`BusLease.tla`), and a name in backticks in a comment
  * is the model's action. The "held" answer, gentle claims and `insist()` are
  * not in the model. They add no way to take a lane: a "held" answer and a
- * gentle claim only ever leave a holder where it is.
+ * gentle claim only ever leave a holder where it is. Nor is the `seq` on a
+ * "free" answer: no lane rule reads it.
  *
  * A participant (the model's "device") is one context's connection: a tab or
  * an iframe, for as long as its socket lasts. Two tabs of one browser are two
@@ -27,7 +28,10 @@
  * Messages may be lost, late, repeated or reordered. Nothing here stores or
  * reads Swarm. The holder publishes the lane's counter after each upload
  * (`lane-state.ts`), so a handover has nothing left to write: `BusLanes.open`
- * passes no `beforeHandover`.
+ * passes no `beforeHandover`. What a handover does carry is the number of the
+ * newest entry the holder published (`seq`), so the next holder knows what it
+ * must be able to read before it writes, however long the entry takes to
+ * become readable (#1169).
  */
 
 import type { BusMessage, BusMessageInput } from "../bus/messages"
@@ -40,10 +44,13 @@ export const LEASE_STOP_MS = 6000
  * How long everyone else must have been absent before a lane is taken without
  * their answer (`Wait`). The model needs `Wait >= TStop` when clocks keep
  * time, and `3 * Wait >= 4 * TStop` when one may run up to a third faster than
- * another: 8000 / 6000 meets that exactly, with no slack. The same margin is
- * all the time a pointer entry stamped just before `LEASE_STOP_MS` has to land
- * in. Nothing enforces the second (`docs/decisions.md`, 2026-11-18, "An upload is
- * acknowledged under the hold it began with").
+ * another: 8000 / 6000 meets that exactly, with no slack.
+ *
+ * The same margin is all the time an acknowledged pointer entry has to become
+ * readable for a context that takes the lane unanswered, and nothing enforces
+ * it. A lane that is handed over does not depend on it: the "free" answer
+ * names the entry (`models/bus-lease`, `LanePointer.tla`; `docs/decisions.md`,
+ * 2026-12-10).
  */
 export const LEASE_WAIT_MS = 8000
 
@@ -73,7 +80,7 @@ export interface LaneLiveness {
 
 export type LaneMessage =
   | { kind: "claim"; from: string; round: string; gentle?: boolean }
-  | { kind: "free"; from: string; to: string; round: string }
+  | { kind: "free"; from: string; to: string; round: string; seq?: number }
   | { kind: "held"; from: string; to: string; round: string }
 
 export interface BusLaneOptions {
@@ -91,6 +98,12 @@ export interface BusLaneOptions {
    * what the next holder reads. A rejection keeps the lane.
    */
   beforeHandover?(): Promise<void>
+  /**
+   * The newest entry of the lane's state pointer this context has read or
+   * written, sent along with every "free" answer. Undefined when it knows of
+   * none.
+   */
+  publishedSeq?(): number | undefined
   onAcquired?(): void
   /** The lane was held and no longer is: handed over, or the connection went
    *  unconfirmed for too long. Not called for `release()`. */
@@ -117,6 +130,8 @@ export class BusLane {
   private acks = new Set<string>()
   /** Who answered the current claim "held". */
   private refusals = new Set<string>()
+  /** The highest `seq` a "free" answer to the current claim carried. */
+  private floor = 0
   /** Stood down for a lower id: no new claim before the next confirmation.
    *  Asking again at once knocks the winner's other rivals down in turn. */
   private stoodDown = false
@@ -170,6 +185,15 @@ export class BusLane {
   }
 
   /**
+   * The newest state-pointer entry anyone who answered the last claim knows
+   * of; 0 when nobody named one. Whoever takes the lane must not resume below
+   * it.
+   */
+  get floorSeq(): number {
+    return this.floor
+  }
+
+  /**
    * Ask for the lane (`StartClaim`). False when it cannot be asked for now.
    * A `gentle` claim leaves a holder where it is; `insist()` turns it into
    * one a holder that is not writing hands over for.
@@ -190,6 +214,7 @@ export class BusLane {
     this.mode = "claiming"
     this.round = (this.opts.newRound ?? randomRound)()
     this.acks.clear()
+    this.floor = 0
     this.sendClaim()
     this.tryAcquire()
     return true
@@ -247,6 +272,7 @@ export class BusLane {
     // `HandleFree`
     this.refusals.delete(message.from)
     this.acks.add(message.from)
+    this.floor = Math.max(this.floor, message.seq ?? 0)
     this.tryAcquire()
   }
 
@@ -270,7 +296,15 @@ export class BusLane {
 
   private sendFree(to: string, round: string): void {
     const from = this.opts.liveness.selfId()
-    if (from !== undefined) this.opts.send({ kind: "free", from, to, round })
+    if (from === undefined) return
+    const seq = this.opts.publishedSeq?.()
+    this.opts.send({
+      kind: "free",
+      from,
+      to,
+      round,
+      ...(seq ? { seq } : {}),
+    })
   }
 
   /** `Acquire`: everybody but the devices that answered has been gone long
@@ -386,12 +420,20 @@ export class BusLanes {
                 round: message.round,
                 gentle: message.gentle,
               }
-            : {
-                kind: message.type === "lane-free" ? "free" : "held",
-                from: message.from,
-                to: message.to,
-                round: message.round,
-              },
+            : message.type === "lane-free"
+              ? {
+                  kind: "free",
+                  from: message.from,
+                  to: message.to,
+                  round: message.round,
+                  seq: message.seq,
+                }
+              : {
+                  kind: "held",
+                  from: message.from,
+                  to: message.to,
+                  round: message.round,
+                },
         )
         return
       }
@@ -425,7 +467,10 @@ export class BusLanes {
   /** Take part in a lane. One per lane; `close` it to stop. */
   open(
     key: LaneKey,
-    hooks: Pick<BusLaneOptions, "isBusy" | "onAcquired" | "onLost">,
+    hooks: Pick<
+      BusLaneOptions,
+      "isBusy" | "publishedSeq" | "onAcquired" | "onLost"
+    >,
   ): BusLane {
     const name = laneName(key)
     if (this.lanes.has(name)) throw new Error(`Lane ${name} is already open`)
@@ -452,6 +497,9 @@ export class BusLanes {
             from: message.from,
             to: message.to,
             round: message.round,
+            ...(message.kind === "free" && message.seq
+              ? { seq: message.seq }
+              : {}),
           },
           { to: message.to },
         )

@@ -81,12 +81,25 @@ export class LaneState {
   }
 
   /**
+   * The newest entry this context has read or written itself; undefined when
+   * it knows of none. A context that hands the lane over tells the next
+   * holder (`bus-lease.ts`).
+   */
+  get publishedSeq(): number | undefined {
+    return this.published?.seq || undefined
+  }
+
+  /**
    * Read the lane's published counter, for a context that has just taken the
    * lane. Returns the counter to stamp from, or `undefined` when the lane may
    * have a published state that could not be read: stamping from a guess
    * would re-issue used slots, so the caller must not write.
+   *
+   * `floor` is the newest entry whoever let the lane go said it published. An
+   * entry can be on Swarm before this context's node can read it, and that
+   * one is acknowledged: the lane is not resumed until it is found.
    */
-  async resume(): Promise<Uint32Array | undefined> {
+  async resume(floor = 0): Promise<Uint32Array | undefined> {
     const { bee, batchId, partition, swarmEncryptionKey, stamper } = this.opts
     const cached = stamper instanceof UtilizationAwareStamper
     const trusted = this.known
@@ -121,9 +134,10 @@ export class LaneState {
     // failed some other way too, so a lookup that ends below is a misread,
     // not news. Ending at or above it is fine with the entry itself gone: a
     // later entry can replace one that is off its search path.
-    if (remembered && (lookup.pointer?.seq ?? 0) < remembered.seq) {
+    const publishedSeq = Math.max(remembered?.seq ?? 0, floor)
+    if ((lookup.pointer?.seq ?? 0) < publishedSeq) {
       console.warn(
-        `[LaneState] partition ${partition}: entry ${remembered.seq} was ` +
+        `[LaneState] partition ${partition}: entry ${publishedSeq} was ` +
           `published, and the newest found is ${lookup.pointer?.seq ?? 0}; ` +
           "not resuming below it.",
       )

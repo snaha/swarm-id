@@ -437,6 +437,7 @@ export class BatchWriteCoordinator {
             (gentle ||
               this.activeUploadCount > 0 ||
               Date.now() - this.lastActivityAt < PEER_YIELD_MIN_IDLE_MS)),
+        publishedSeq: () => this.states.get(partition)?.publishedSeq,
         onAcquired: () => this.wakeClaim?.(),
         onLost: () => {
           if (this.held === partition) {
@@ -665,7 +666,7 @@ export class BatchWriteCoordinator {
       this.resuming = partition
       try {
         localCounter = await withTimeout(
-          this.state(partition).resume(),
+          this.state(partition).resume(lane.floorSeq),
           LANE_RESUME_TIMEOUT_MS,
           `Partition ${partition}'s published state could not be read in time`,
         )

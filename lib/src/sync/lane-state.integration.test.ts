@@ -712,6 +712,34 @@ describe("LaneState — a holder's resume and publish", () => {
   // (a deadline, no peer to ask), and for a while it keeps doing so.
   const notFound = () => Object.assign(new Error("Not Found"), { status: 404 })
 
+  // The holder that handed the lane over names its newest entry (#1169): it
+  // is acknowledged, and can be on Swarm before this node can read it.
+  describe("an entry the last holder named, not readable yet", () => {
+    it("is not resumed below, and is resumed once it can be read", async () => {
+      const holder = makeLaneState()
+      const counter = (await holder.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      counter[100] = 5
+      await holder.publish(counter)
+      expect(holder.publishedSeq).toBe(1)
+
+      const next = makeLaneState()
+      const spy = vi
+        .spyOn(downloadData, "downloadEncryptedSOC")
+        .mockRejectedValue(notFound())
+      expect(await next.resume(1)).toBeUndefined()
+
+      spy.mockRestore()
+      expect(await next.resume(1)).toEqual(counter)
+    })
+
+    it("knows of no entry on a lane nothing was published on", async () => {
+      const state = makeLaneState()
+      expect(state.publishedSeq).toBeUndefined()
+      await state.resume()
+      expect(state.publishedSeq).toBeUndefined()
+    })
+  })
+
   describe("an entry it read or wrote itself, reported absent", () => {
     it("is not resumed below", async () => {
       const state = makeLaneState()
