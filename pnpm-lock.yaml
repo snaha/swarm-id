@@ -71,8 +71,8 @@ importers:
         specifier: 10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
       '@ethersphere/bee-js':
-        specifier: 14.0.0-upcoming.g0500326
-        version: 14.0.0-upcoming.g0500326
+        specifier: 14.0.0
+        version: 14.0.0
       '@snaha/swarm-id':
         specifier: workspace:*
         version: link:../lib
@@ -170,11 +170,11 @@ importers:
   lib:
     dependencies:
       '@ethersphere/bee-js':
-        specifier: 14.0.0-upcoming.g0500326
-        version: 14.0.0-upcoming.g0500326
+        specifier: 14.0.0
+        version: 14.0.0
       '@ethersphere/core-sdk':
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 2.1.0
+        version: 2.1.0
       '@noble/curves':
         specifier: 1.2.0
         version: 1.2.0
@@ -320,8 +320,8 @@ importers:
   ui:
     dependencies:
       '@ethersphere/bee-js':
-        specifier: 14.0.0-upcoming.g0500326
-        version: 14.0.0-upcoming.g0500326
+        specifier: 14.0.0
+        version: 14.0.0
       '@internationalized/date':
         specifier: 3.12.4
         version: 3.12.4
@@ -1162,13 +1162,13 @@ packages:
     resolution: {integrity: sha512-+CNAzxglkrpNf/kKywqQfk74QjtceuOE7Qm+AF8miRvPF/wmmK5+OJOgVh3AVTT3RP2mH3+FOaxlE5v72owk0A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@ethersphere/bee-js@14.0.0-upcoming.g0500326':
-    resolution: {integrity: sha512-lQwRevgMjvcXqmgtqzk9doDO6l+61G+U1E3WJGT8IkgxjejvR0tvdEAH40g6JXWFHplT4BlAPoyh/LuUZ15Vkg==}
-    engines: {bee: 2.8.3, beeApiVersion: 8.2.0}
+  '@ethersphere/bee-js@14.0.0':
+    resolution: {integrity: sha512-SzzuhREgsOshii4lwarfZ2f+9KlgCyc87NXU9uoobf1OgfXBrBM4sbB/iqEtF2U30HpkKeeZ7wBXMPyzzCysyg==}
+    engines: {bee: 2.8.4-1e2944ec, beeApiVersion: 9.3.0, node: '>=22'}
     hasBin: true
 
-  '@ethersphere/core-sdk@2.0.0':
-    resolution: {integrity: sha512-OFQYxFqZkjG+y3pYprRjvC+k92YdPwi8JV3CZKFQ/ktMd9iG4OTroykcS+5bkbgJx5hUNVSKydlZCfYM6kGiwA==}
+  '@ethersphere/core-sdk@2.1.0':
+    resolution: {integrity: sha512-+skzYSkKseSXAhw+Ufnh6Q1Su+UeXp3YZ9qHRxcdFiSjMlzydAEmoeP9ArabxQVE5ec0Imk2vPBhWdyvWFurgA==}
     engines: {node: '>=22'}
 
   '@expressive-code/core@0.44.0':
@@ -6588,18 +6588,15 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@ethersphere/bee-js@14.0.0-upcoming.g0500326':
+  '@ethersphere/bee-js@14.0.0':
     dependencies:
-      '@ethersphere/core-sdk': 2.0.0
+      '@ethersphere/core-sdk': 2.1.0
       debug: 4.4.3
-      ws: 8.23.0
       zod: 4.6.7
     transitivePeerDependencies:
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
-  '@ethersphere/core-sdk@2.0.0':
+  '@ethersphere/core-sdk@2.1.0':
     dependencies:
       '@noble/curves': 1.9.7
 
@@ -7571,7 +7568,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.1
+      '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 

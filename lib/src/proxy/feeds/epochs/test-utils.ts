@@ -117,6 +117,7 @@ export class MockBee extends Bee {
     return {
       reference: new Reference(reference),
       historyAddress: Optional.empty(),
+      encryptionForced: false,
     }
   }
 
