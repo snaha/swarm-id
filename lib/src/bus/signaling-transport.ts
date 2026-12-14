@@ -131,6 +131,8 @@ export class SignalingTransport implements BusTransport {
    *  counted this socket a room member no earlier than that. */
   private confirmedAt: Instant | undefined
   private pingNonce = 0
+  /** The nonce of the newest ping the server has answered. */
+  private pongNonce = 0
   private pingsSentAt = new Map<number, Instant>()
   /** When the server last sent anything on the current socket. */
   private serverHeardAt: Instant | undefined
@@ -188,6 +190,13 @@ export class SignalingTransport implements BusTransport {
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void {
     this.confirmedHandlers.add(handler)
     return () => this.confirmedHandlers.delete(handler)
+  }
+
+  requestConfirmation(): (() => boolean) | undefined {
+    const session = this.selfPeerId
+    if (session === undefined) return undefined
+    const nonce = this.ping()
+    return () => this.selfPeerId === session && this.pongNonce >= nonce
   }
 
   /** This context's name in the room for the current connection; a new one
@@ -274,10 +283,11 @@ export class SignalingTransport implements BusTransport {
   }
 
   /** One round trip with the server; the answer is handled in `pong`. */
-  private ping(): void {
+  private ping(): number {
     this.pingNonce += 1
     this.pingsSentAt.set(this.pingNonce, now())
     this.sendToServer({ type: "ping", nonce: this.pingNonce })
+    return this.pingNonce
   }
 
   // ==========================================================================
@@ -493,6 +503,7 @@ export class SignalingTransport implements BusTransport {
         if (sentAt === undefined) return
         const unconfirmedForMs = this.confirmedAgoMs()
         this.confirmedAt = sentAt
+        this.pongNonce = message.nonce
         for (const nonce of this.pingsSentAt.keys()) {
           if (nonce <= message.nonce) this.pingsSentAt.delete(nonce)
         }

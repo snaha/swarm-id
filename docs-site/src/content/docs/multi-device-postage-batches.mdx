@@ -203,8 +203,11 @@ context that reconnects is a new participant and holds nothing.
 4. **Answering a claim.**
    - Not holding and not claiming the lane: answer `lane-free`.
    - Every `lane-free` names the newest state-pointer entry its sender has read or
-     written, as `seq`, when it knows of one. A claimant that takes the lane does not
-     resume it from a lower entry: it gives the lane back, and asks again on its next write.
+     written, as `seq`, when it knows of one, and the state that entry points at, as
+     `referenceHex`. A claimant that takes the lane does not resume it from a lower entry:
+     it gives the lane back, and asks again on its next write. Given the reference, it
+     reads the state from there and does not have to find that entry on Swarm; it still
+     looks for entries after it.
    - Claiming it too: the lower peer id keeps its claim; the higher one drops its own and
      answers `lane-free`.
    - Holding it: stop stamping, then answer `lane-free` (a handover), or keep the lane and
@@ -213,14 +216,30 @@ context that reconnects is a new participant and holds nothing.
      reads it, and the lane is just as safe if it is lost.
 5. **Every context answers**, also for lanes of batches it never writes. A claimant waits
    for everyone present.
+6. **Acknowledging an upload.** Once the entry that stands for an upload is on Swarm, the
+   holder sends `lane-seq` with the entry's number and the state it points at to everyone.
+   A context that receives it keeps the newest one it has heard for that lane, answers
+   `lane-seq-known`, names it in its own `lane-free` answers, and does not resume the lane
+   below it. The
+   holder reports the upload as stored only when a round trip with the server that it
+   began after writing the entry has completed, and every context then in the room has
+   answered. It sends `lane-seq` again with every tick until then.
+7. **Joining.** A context sends `lane-seq` for the newest entry it knows of each lane, once
+   on each connection, when the server first confirms it. A holder that receives a
+   `lane-seq` naming an entry newer than any it has read, written or been told of stops
+   holding the lane and claims it again before its next write.
 
 ```json
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "round": "<16 hex>", "gentle": true }
 { "type": "lane-free",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12 }
+  "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12, "referenceHex": "<hex>" }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>" }
+{ "type": "lane-seq",   "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
+  "from": "<peer id>", "seq": 12, "referenceHex": "<hex>" }
+{ "type": "lane-seq-known", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
+  "from": "<peer id>", "to": "<peer id>", "seq": 12 }
 ```
 
 Messages may be lost, late, repeated or reordered; the rules hold regardless. A message
@@ -391,6 +410,20 @@ A context that has taken a lane reads the partition state before it stamps:
   past its last publish loses only uploads that were never reported complete.
 - **A state that may exist but cannot be read**: do not write. Give the lane back and try
   again later.
+
+What this leaves open:
+
+- A context that finds nobody in the room who knows the lane's newest entry has only
+  Swarm to ask. A Bee node does not ask a peer again for a chunk it failed to deliver
+  for a minute, so an address that was asked for before its entry was uploaded can go on
+  answering "not there" for up to a minute after, and a search asks ahead of the newest
+  entry. A context alone in the room in that window can resume several entries short.
+- A context that knows the entry and joins later tells the room once (rule 7). The holder
+  starts over from that entry; what it stamped before is not undone.
+- An implementation that keeps its lanes' entries only in memory has nothing to tell after
+  a restart.
+- A gateway that replaces Bee's error body makes "not there" unreadable. Treat it as
+  unsettled and do not write.
 
 A context that takes a lane it held before, with nothing published since, may keep the
 counter it has in memory. It must not trust a counter cached by another context of the

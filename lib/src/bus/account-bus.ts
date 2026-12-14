@@ -71,6 +71,12 @@ export interface BusTransport {
   confirmedAgoMs?(): number
   absentExceptMs?(peerIds: ReadonlySet<string>): number
   onConfirmed?(handler: (unconfirmedForMs: number) => void): () => void
+  /**
+   * Start a round trip with the service now, without waiting for its beat.
+   * Returns a check of whether that round trip has completed on the
+   * connection it began on; undefined without a connection.
+   */
+  requestConfirmation?(): (() => boolean) | undefined
   /** A message from `peerId` arrived, on whatever path. */
   notePeer?(peerId: string): void
   close(): void
@@ -140,7 +146,9 @@ export class BroadcastChannelTransport implements BusTransport {
 function laneSender(message: BusMessage): string | undefined {
   return message.type === "lane-claim" ||
     message.type === "lane-free" ||
-    message.type === "lane-held"
+    message.type === "lane-held" ||
+    message.type === "lane-seq" ||
+    message.type === "lane-seq-known"
     ? message.from
     : undefined
 }
@@ -303,6 +311,16 @@ export class AccountBus {
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void {
     this.confirmedHandlers.add(handler)
     return () => this.confirmedHandlers.delete(handler)
+  }
+
+  /** Start a round trip on every transport that crosses devices. The check
+   *  it returns holds once all of them have completed theirs. */
+  requestConfirmation(): () => boolean {
+    const answered = this.transports.flatMap((transport) =>
+      transport.requestConfirmation ? [transport.requestConfirmation()] : [],
+    )
+    return () =>
+      answered.length > 0 && answered.every((check) => check?.() === true)
   }
 
   /** Idempotent, and terminal: a closed bus neither publishes nor attaches. */

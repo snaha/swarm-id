@@ -741,6 +741,31 @@ describe("SignalingTransport — liveness", () => {
     }
   })
 
+  it("confirms again when asked, without waiting for the server's beat", async () => {
+    const silent = await createSignalingServer({
+      port: 0,
+      tickIntervalMs: SILENT_TICK_MS,
+    })
+    const transport = makeTransport({ url: `ws://127.0.0.1:${silent.port}` })
+    try {
+      await vi.waitFor(() =>
+        expect(transport.confirmedAgoMs()).toBeLessThan(SETTLE_MS),
+      )
+      await settle()
+      await settle()
+      expect(transport.confirmedAgoMs()).toBeGreaterThan(SETTLE_MS)
+
+      const answered = transport.requestConfirmation()
+      // The round trip asked for, not one the clocks would have to tell apart.
+      expect(answered?.()).toBe(false)
+      await vi.waitFor(() => expect(answered?.()).toBe(true))
+      expect(transport.confirmedAgoMs()).toBeLessThan(SETTLE_MS)
+    } finally {
+      transport.close()
+      await silent.close()
+    }
+  })
+
   // A socket the server dropped while the network was away: the server's
   // close never arrived, and a context alone in its room has nothing to send
   // that would show the socket is dead.

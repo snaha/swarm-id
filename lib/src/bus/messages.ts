@@ -93,6 +93,9 @@ export const LaneFreeMessageSchema = z.object({
   /** The newest entry of the lane's state pointer the sender has read or
    *  written: the claimant does not resume the lane below it. */
   seq: z.number().int().positive().optional(),
+  /** The state that entry points at, for a claimant that cannot read the
+   *  entry itself yet. */
+  referenceHex: z.string().optional(),
 })
 
 /**
@@ -103,6 +106,40 @@ export const LaneFreeMessageSchema = z.object({
 export const LaneHeldMessageSchema = z.object({
   type: z.literal("lane-held"),
   ...laneFields,
+  to: PeerIdSchema,
+})
+
+const laneEntryFields = {
+  accountId: laneFields.accountId,
+  batchId: laneFields.batchId,
+  partition: laneFields.partition,
+  from: laneFields.from,
+  /** An entry of the lane's state pointer. */
+  seq: z.number().int().positive(),
+}
+
+/**
+ * "Entry `seq` of this lane's state is on Swarm", to everyone in the room:
+ * from the lane's holder after it published the entry, and from any context
+ * once on each connection, for the newest entry it knows (#1172). The holder
+ * acknowledges the upload its entry stands for only once every context in
+ * the room has answered `lane-seq-known`. A holder told of an entry newer
+ * than any it knows stops holding.
+ */
+export const LaneSeqMessageSchema = z.object({
+  type: z.literal("lane-seq"),
+  ...laneEntryFields,
+  /** The state the entry points at. */
+  referenceHex: z.string(),
+})
+
+/**
+ * "I know of entry `seq`, and will not resume this lane below it", to the
+ * holder that announced it.
+ */
+export const LaneSeqKnownMessageSchema = z.object({
+  type: z.literal("lane-seq-known"),
+  ...laneEntryFields,
   to: PeerIdSchema,
 })
 
@@ -125,6 +162,8 @@ export const BusMessageSchema = z.discriminatedUnion("type", [
   LaneClaimMessageSchema,
   LaneFreeMessageSchema,
   LaneHeldMessageSchema,
+  LaneSeqMessageSchema,
+  LaneSeqKnownMessageSchema,
   PresenceMessageSchema,
 ])
 
