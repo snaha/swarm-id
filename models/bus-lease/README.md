@@ -231,8 +231,8 @@ satisfies them. `BusLeaseLive.tla` adds fairness (time passes, heartbeats
 complete on a working socket, a dead socket is noticed, a sent message is
 delivered, a claimant that may take the lane again and again does) and checks
 `LaneTaken`: either the claims stop for good, or somebody holds the lane again
-and again. It assumes no socket stays up, no holder hands over, and nobody
-starts a claim.
+and again. It does not assume that a socket stays up, that a holder hands over,
+or that anybody starts a claim.
 
 | Config         | What it changes                                              | Result                                            |
 | -------------- | ------------------------------------------------------------ | ------------------------------------------------- |
