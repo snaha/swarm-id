@@ -10,8 +10,9 @@
  * surface as a broken pay screen in production only.
  *
  * So this quotes for real and asserts what we depend on. It is a **read**:
- * `getQuote` prices a route, it does not move money, needs no wallet and no
- * key — nor any funds at the addresses it names.
+ * a quote prices a route, it does not move money, needs no wallet — nor any
+ * funds at the addresses it names. It does need Relay's API key, as
+ * `RELAY_API_KEY` in the environment.
  *
  * Two layers. The wire shape is pinned on ONE canonical pair (Base ETH), in
  * enough depth to catch a field being renamed or its precision changing. Then
@@ -19,20 +20,26 @@
  * the table is contract-tested against Relay by that alone — the pairs are
  * derived from `PAYMENT_TOKENS`, not listed again here.
  *
- * Kept out of `pnpm test` because it needs the internet. It SKIPS when the API
- * cannot be reached — an outage is not our bug — and FAILS when the API answers
+ * Kept out of `pnpm test` because it needs the internet. It SKIPS without a key
+ * or when the API cannot be reached — an outage is not our bug — and FAILS when the API answers
  * with a shape we do not handle, or refuses a route we offer, which is. Skips,
  * never silent passes: an unreached check must not report the colour of one
  * that ran. In CI the reachability test is enforced, so an outage still turns
  * the job red rather than quietly halving what was verified.
  */
 import { TimeoutError } from '@snaha/swarm-id'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { type SignalingServer, createSignalingServer } from '@swarm-id/signaling'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { WALLET_CHAINS, displayAmount, displayUsd } from './payment-rail'
 import { PAYMENT_TOKENS, relayRail } from './relay'
 
-const RELAY_QUOTE_URL = 'https://api.relay.link/quote'
+/** Where the rail asks for its quote: a server of this suite's own, holding the key. */
+const signalingUrl = vi.hoisted(() => ({ value: undefined as string | undefined }))
+vi.mock('$lib/bus-signaling-url', () => ({ busSignalingUrl: () => signalingUrl.value }))
+
+const RELAY_API_KEY = process.env.RELAY_API_KEY
+const RELAY_QUOTE_URL = 'https://api.relay.link/quote/v3'
 const GNOSIS_CHAIN_ID = 100
 const BASE_CHAIN_ID = 8453
 const NATIVE = '0x0000000000000000000000000000000000000000'
@@ -105,7 +112,7 @@ interface RelayQuote {
 /**
  * What one quote attempt came back as. A union rather than an optional quote,
  * because the two failures mean opposite things: unreachable is the internet
- * and skips, refused is a route we offer that Relay will not serve — the defect
+ * (or no key to ask with) and skips, refused is a route we offer that Relay will not serve — the defect
  * this suite exists to find.
  */
 type QuoteOutcome =
@@ -141,11 +148,14 @@ const PAIRS: Pair[] = WALLET_CHAINS.flatMap((chain) =>
  * `relay.ts` goes through the SDK, and pinning the wire shape is the point.
  */
 async function quote(chainId: number, currency: string): Promise<QuoteOutcome> {
+  if (!RELAY_API_KEY) {
+    return { status: 'unreachable' }
+  }
   let response: Response
   try {
     response = await fetch(RELAY_QUOTE_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-api-key': RELAY_API_KEY },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
         user: PAYER_ADDRESS,
@@ -171,6 +181,7 @@ describe('Relay quote contract', () => {
   /** Keyed by `Pair.key`, filled once — one quote per pair, not per assertion. */
   const outcomes = new Map<string, QuoteOutcome>()
   let quoted: RelayQuote | undefined
+  let server: SignalingServer | undefined
 
   /**
    * Quote the refused pairs again, up to `REFUSED_RETRIES` rounds, until the
@@ -202,14 +213,16 @@ describe('Relay quote contract', () => {
   }
 
   beforeAll(async () => {
+    server = await createSignalingServer({ port: 0, relayApiKey: RELAY_API_KEY })
+    signalingUrl.value = `ws://localhost:${server.port}`
     const sweepDeadline = Date.now() + SWEEP_BUDGET_MS
     // ONE attempt per pair first, retrying nothing. The first pass therefore
     // always completes, so every refused route is named even when the budget
     // below never reaches it — which is the whole report this suite exists to
     // produce, and what a per-pair retry budget could swallow.
     //
-    // Sequential on purpose: a dozen simultaneous POSTs to a public API with no
-    // key is how a contract test turns into a rate-limited one.
+    // Sequential on purpose: the key is allowed 50 quotes a minute, production's
+    // included, and a dozen at once is how a contract test rate-limits a payment.
     for (const pair of PAIRS) {
       outcomes.set(pair.key, await quote(pair.chainId, pair.currency))
     }
@@ -227,10 +240,13 @@ describe('Relay quote contract', () => {
     quoted = canonical?.status === 'quoted' ? canonical.quote : undefined
   })
 
+  afterAll(() => server?.close())
+
   it.skipIf(!process.env.CI)('is reachable, or the rest of this suite is moot', () => {
     // Only enforced in CI. Locally an offline developer should see skips, not a
     // red suite; in CI an unreachable Relay is worth knowing about even though
     // the checks below skip themselves.
+    expect(RELAY_API_KEY, 'the RELAY_API_KEY secret is not set').toBeTruthy()
     expect(quoted, 'Relay did not answer — the contract below went unchecked').toBeDefined()
   })
 
@@ -297,23 +313,19 @@ describe('Relay quote contract', () => {
 
   /**
    * The same route once more, quoted the way the APP quotes it — through the
-   * rail, so through the SDK.
+   * rail, so through our server.
    *
    * Everything above builds the request itself, which is what lets it pin the
-   * wire shape; the blind spot that leaves is the SDK adding something of its
-   * own. It does: `createClient`'s source travels as `referrer`, and Relay
-   * answers a quote naming one with 401 "Please provide an api key". Every pair
-   * here was green while no payment in the app could be priced at all.
+   * wire shape; the blind spot that leaves is what our own two halves do to it.
+   * The server accepts one exact request (`signaling/src/relay-quote.ts`), so a
+   * field the rail gains and the server does not know is every payment refused.
    *
    * Gated on the sweep, like the checks above it: Relay answered the raw
-   * request, so it is up, so a refusal of this one is ours. `unreachable`
-   * cannot be read off the error instead — the SDK turns a dead connection into
-   * the same `APIError`, status 500, that it gives a 401 whose body carries no
-   * status of its own.
+   * request, so it is up, so a refusal of this one is ours.
    */
   it('quotes through the rail, the request the app actually sends', async (context) => {
     if (!quoted) {
-      return
+      return context.skip()
     }
     let priced
     try {

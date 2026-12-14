@@ -15,8 +15,8 @@
  * inventory on real Gnosis. See `payment-rail.ts` for what stands in locally.
  */
 import {
-  type Execute,
   MAINNET_RELAY_API,
+  type Quote,
   convertViemChainToRelayChain,
   createClient,
   getClient,
@@ -26,6 +26,7 @@ import { withIdleTimeout } from '@snaha/swarm-id/internal'
 import { createWalletClient, custom } from 'viem'
 import { arbitrum, base, gnosis, mainnet, optimism, polygon } from 'viem/chains'
 
+import { busSignalingUrl } from '$lib/bus-signaling-url'
 import { isGnosisMainnetGenesis } from '$lib/payment/chain'
 import {
   type EthereumProvider,
@@ -71,22 +72,17 @@ const PAYMENT_CHAINS = WALLET_CHAINS
 let initialized = false
 
 /**
- * The shared Relay client (public mainnet API — no key, as in the widget).
- *
- * **It must send no referrer.** `/quote/v2` refuses any request that names one
- * without a key — `401 UNAUTHORIZED_QUOTE`, message "Please provide an api
- * key" — and the SDK puts `client.source` in the body of every quote, so a
- * source here is every payment failing at the price screen. A key is not the
- * way out: it would have to ship in the client bundle, which the SDK's own docs
- * tell you not to do (they ask for a proxy instead).
- *
- * So the source is set and then cleared, rather than never passed: left unset,
- * the SDK invents one from `location.hostname` and warns that we should have
- * supplied one — the same 401, with a console warning on top. Any non-empty
- * string does; ours names us, for the day attribution is worth a key. Two SDK
- * internals hold the shape up, and a major bump is where to re-read them:
- * `getQuote` sends `client.source` as the referrer, and `configure()` replaces
- * it only with a truthy value — so a second `createClient` would put it back.
+ * Our own server's path for a quote, under the account-bus server's address.
+ * Relay prices nothing without an API key, and a key in this bundle would be a
+ * published one, so the server holds it (`signaling/src/relay-quote.ts`, which
+ * has the other copy of this path and the exact request it accepts).
+ */
+const RELAY_QUOTE_PATH = '/relay/quote/v3'
+
+/**
+ * The shared Relay client, which executes a quote and does not ask for one.
+ * Everything execution calls (status polling, transaction indexing) is open to
+ * a browser without a key, so it talks to Relay itself.
  *
  * **The chains are ours because the SDK's own list is Ethereum alone.** That is
  * not a slow path, it is a wall: `executeSteps` looks the source chain up there
@@ -96,12 +92,11 @@ let initialized = false
  */
 function relayClient() {
   if (!initialized) {
-    const client = createClient({
+    createClient({
       baseApiUrl: MAINNET_RELAY_API,
       source: 'swarm-id',
       chains: PAYMENT_CHAINS.map(convertViemChainToRelayChain),
     })
-    client.source = undefined
     initialized = true
   }
   return getClient()
@@ -174,6 +169,46 @@ export const PAYMENT_TOKENS: Record<number, PaymentToken[]> = {
   ],
 }
 
+/** Where to ask for a quote, or undefined in a build with no server of ours. */
+function relayQuoteUrl(): string | undefined {
+  // `ws` to `http` and `wss` to `https`: the same server, asked over HTTP.
+  return busSignalingUrl()?.replace(/^ws/, 'http').replace(/\/$/, '').concat(RELAY_QUOTE_PATH)
+}
+
+/** What a refusal says for itself, from Relay or from our server. */
+async function refusalMessage(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => undefined)
+  if (typeof body === 'object' && body !== null && 'message' in body) {
+    return String(body.message)
+  }
+  return `Relay did not answer with a price (HTTP ${response.status}).`
+}
+
+async function fetchQuote(request: QuoteRequest): Promise<Quote> {
+  const url = relayQuoteUrl()
+  if (!url) {
+    throw new Error('Payments from other networks are not set up on this site.')
+  }
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      user: request.user,
+      recipient: request.recipient,
+      originChainId: request.chainId,
+      originCurrency: request.currency,
+      destinationChainId: GNOSIS_CHAIN_ID,
+      destinationCurrency: NATIVE_CURRENCY,
+      tradeType: 'EXACT_OUTPUT',
+      amount: request.xdaiWei.toString(),
+    }),
+  })
+  if (!response.ok) {
+    throw new Error(await refusalMessage(response))
+  }
+  return (await response.json()) as Quote
+}
+
 /**
  * Quote a payment that delivers exactly `xdaiWei` to `recipient` on Gnosis.
  * EXACT_OUTPUT so the delivered amount is the one the operation needs — any
@@ -181,16 +216,7 @@ export const PAYMENT_TOKENS: Record<number, PaymentToken[]> = {
  */
 async function quotePayment(request: QuoteRequest): Promise<PaymentQuote> {
   const quote = await withTimeout(
-    relayClient().actions.getQuote({
-      chainId: request.chainId,
-      currency: request.currency,
-      toChainId: GNOSIS_CHAIN_ID,
-      toCurrency: NATIVE_CURRENCY,
-      tradeType: 'EXACT_OUTPUT',
-      amount: request.xdaiWei.toString(),
-      user: request.user,
-      recipient: request.recipient,
-    }),
+    fetchQuote(request),
     QUOTE_TIMEOUT_MS,
     'Relay did not answer with a price. Check your connection and try again.',
   )
@@ -202,6 +228,7 @@ async function quotePayment(request: QuoteRequest): Promise<PaymentQuote> {
   return {
     handle: quote,
     amountFormatted: displayAmount(currencyIn?.amountFormatted ?? ''),
+    // Null when Relay has no dollar price for the token, which is not a price of zero.
     amountUsd: displayUsd(currencyIn?.amountUsd ?? ''),
     // A bridged rail delivers native xDAI and nothing else — carrying the
     // user's own token across would mean holding inventory in it. The gas
@@ -314,7 +341,7 @@ async function executePayment(options: ExecutePaymentOptions): Promise<void> {
   await withIdleTimeout(
     (keepAlive) =>
       relayClient().actions.execute({
-        quote: options.quote.handle as Execute,
+        quote: options.quote.handle as Quote,
         wallet: walletClientFor(options.provider, options.chainId, options.address),
         onProgress: ({ currentStep, currentStepItem }) => {
           // Every report, whether or not it changes what the card says: the

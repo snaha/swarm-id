@@ -9,7 +9,7 @@
 import { TimeoutError } from '@snaha/swarm-id'
 import { gnosisMainnetSettings } from '@swarm-id/multichain'
 import { gnosis } from 'viem/chains'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { type EthereumProvider, NATIVE_CURRENCY, WALLET_CHAINS } from '$lib/payment/payment-rail'
 
@@ -26,36 +26,13 @@ interface ExecuteOptions {
 
 /** An `execute` that accepts the payment and then goes quiet forever. */
 const execute = vi.fn((_options: ExecuteOptions) => new Promise<void>(() => undefined))
-/** As much of the SDK's quote as this rail reads. */
-interface Quoted {
-  details?: {
-    currencyIn?: { amount?: string; amountFormatted?: string; amountUsd?: string }
-  }
-}
-/** A `getQuote` that never prices anything. */
-const getQuote = vi.fn((): Promise<Quoted> => new Promise(() => undefined))
-
 /** As much of the SDK's client as the rail configures. */
 interface Client {
+  baseApiUrl?: string
   source?: string
   chains?: { id: number }[]
 }
-/** The one client the SDK hands out, so what the rail left on it can be read. */
-const client: Client & { actions: { execute: typeof execute; getQuote: typeof getQuote } } = {
-  actions: { execute, getQuote },
-}
-/**
- * The SDK's own fallback, mirrored: given no source it takes the page's
- * hostname — which is a referrer like any other, and the same 401. Without this
- * a rail that simply omitted the source would pass the test below while failing
- * in a browser.
- */
-const HOSTNAME_SOURCE = 'localhost'
-const createClient = vi.fn((options: Client) => {
-  client.source = options.source || HOSTNAME_SOURCE
-  client.chains = options.chains
-  return client
-})
+const createClient = vi.fn((_options: Client) => undefined)
 
 // Every value here is reached through a closure: the factory is hoisted above
 // the declarations above it, so naming one directly reads it before it exists.
@@ -63,8 +40,12 @@ vi.mock('@relayprotocol/relay-sdk', () => ({
   MAINNET_RELAY_API: 'https://api.relay.link',
   convertViemChainToRelayChain: (chain: { id: number }) => ({ id: chain.id }),
   createClient: (options: Client) => createClient(options),
-  getClient: () => client,
+  getClient: () => ({ actions: { execute } }),
 }))
+
+/** The account-bus server, which is also where a quote is asked for. */
+const signalingUrl = vi.hoisted(() => ({ value: undefined as string | undefined }))
+vi.mock('$lib/bus-signaling-url', () => ({ busSignalingUrl: () => signalingUrl.value }))
 
 const TEN_MINUTES_MS = 600_000
 const THIRTY_SECONDS_MS = 30_000
@@ -274,21 +255,37 @@ describe('a Gnosis source', () => {
 })
 
 describe('relay quote', () => {
-  afterEach(() => {
-    vi.useRealTimers()
+  const PAYER = '0xbF3d1536C5B236014469BdB72F790ac94F70F803'
+  const OWNER = '0xDFcE2df0456C90ec8699e46518a3E4DE85282029'
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(() => {
+    signalingUrl.value = 'wss://id.example/bus'
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
   })
 
-  it('gives up on a price rather than leaving the pay screen spinning', async () => {
-    vi.useFakeTimers()
-    const priced = relayRail.quote({
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  function askForQuote() {
+    return relayRail.quote({
       chainId: 8453,
       currency: NATIVE_CURRENCY,
-      user: '0xpayer',
-      recipient: '0xowner',
+      user: PAYER,
+      recipient: OWNER,
       xdaiWei: 60_000_000_000_000_000n,
       bzzPlur: 1_000_000_000n,
       gasXdaiWei: 1_000_000_000_000_000n,
     })
+  }
+
+  it('gives up on a price rather than leaving the pay screen spinning', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockReturnValue(new Promise(() => undefined))
+    const priced = askForQuote()
     const rejected = expect(priced).rejects.toBeInstanceOf(TimeoutError)
     await vi.advanceTimersByTimeAsync(THIRTY_SECONDS_MS)
     await rejected
@@ -297,17 +294,51 @@ describe('relay quote', () => {
     await expect(priced).rejects.toThrow(/try again/)
   })
 
-  function quoteAnswering(currencyIn: NonNullable<Quoted['details']>['currencyIn']) {
-    getQuote.mockResolvedValueOnce({ details: { currencyIn } })
-    return relayRail.quote({
-      chainId: 8453,
-      currency: NATIVE_CURRENCY,
-      user: '0xpayer',
-      recipient: '0xowner',
-      xdaiWei: 60_000_000_000_000_000n,
-      bzzPlur: 1_000_000_000n,
-      gasXdaiWei: 1_000_000_000_000_000n,
+  /** Relay itself refuses a quote without an API key, and the key is the server's. */
+  it.each([
+    ['wss://id.example/bus', 'https://id.example/bus/relay/quote/v3'],
+    ['ws://localhost:5520', 'http://localhost:5520/relay/quote/v3'],
+    ['wss://bus.example/', 'https://bus.example/relay/quote/v3'],
+  ])('asks the account-bus server at %s, not Relay', async (server, expected) => {
+    signalingUrl.value = server
+    fetchMock.mockResolvedValue(Response.json({ steps: [] }))
+    await askForQuote()
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(expected)
+  })
+
+  /** Exactly this: `signaling/src/relay-quote.ts` refuses a request with more or less in it. */
+  it('asks for the exact amount the operation needs, as native xDAI', async () => {
+    fetchMock.mockResolvedValue(Response.json({ steps: [] }))
+    await askForQuote()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      user: PAYER,
+      recipient: OWNER,
+      originChainId: 8453,
+      originCurrency: NATIVE_CURRENCY,
+      destinationChainId: 100,
+      destinationCurrency: NATIVE_CURRENCY,
+      tradeType: 'EXACT_OUTPUT',
+      amount: '60000000000000000',
     })
+  })
+
+  it('refuses in the words it was refused with', async () => {
+    fetchMock.mockResolvedValue(Response.json({ message: 'No routes found' }, { status: 400 }))
+    await expect(askForQuote()).rejects.toThrow('No routes found')
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 504 }))
+    await expect(askForQuote()).rejects.toThrow(/504/)
+  })
+
+  it('says so on a site with no server to ask', async () => {
+    signalingUrl.value = undefined
+    await expect(askForQuote()).rejects.toThrow(/not set up on this site/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  function quoteAnswering(currencyIn: object) {
+    fetchMock.mockResolvedValue(Response.json({ steps: [], details: { currencyIn } }))
+    return askForQuote()
   }
 
   it('charges the wallet what Relay says the deposit takes', async () => {
@@ -319,56 +350,33 @@ describe('relay quote', () => {
     expect((await quoteAnswering({ amountFormatted: '0.0001' })).charges).toEqual([])
     expect((await quoteAnswering({ amount: '0.000043' })).charges).toEqual([])
   })
+
+  it('shows no dollar figure where Relay has none, rather than zero', async () => {
+    const quote = await quoteAnswering({ amount: '1', amountFormatted: '0.0001', amountUsd: null })
+    expect(quote.amountUsd).toBe('')
+  })
 })
 
-/**
- * What the rail leaves on the SDK's client, which is what every request it
- * makes carries.
- */
+/** What the rail sets on the SDK's client, which carries out the payment. */
 describe('the relay client', () => {
-  /** Ask for a price, to make the rail build its client. The quote itself never
-   * comes back (the mock above), and is not what this is about. */
-  function configureClient() {
-    void relayRail
-      .quote({
-        chainId: 8453,
-        currency: NATIVE_CURRENCY,
-        user: '0xpayer',
-        recipient: '0xowner',
-        xdaiWei: 60_000_000_000_000_000n,
-        bzzPlur: 1_000_000_000n,
-        gasXdaiWei: 1_000_000_000_000_000n,
-      })
-      .catch(() => undefined)
+  /** Built once per module, so the first payment of this file made it. */
+  function configured(): Client {
+    void pay().catch(() => undefined)
+    expect(createClient).toHaveBeenCalledOnce()
+    return createClient.mock.calls[0]![0]
   }
-
-  /**
-   * The regression: Relay answers a quote that names a referrer with 401
-   * "Please provide an api key", so a source left on the client is every
-   * payment failing at the price screen.
-   */
-  it('names no source, since a quote that names one needs an api key', () => {
-    configureClient()
-    expect(client.source).toBeUndefined()
-  })
 
   /** Without these the SDK knows Ethereum alone, and polls a deposit's receipt
    * through the wallet — a WalletConnect round-trip every few seconds. */
   it('declares every chain a payment can be signed on', () => {
-    configureClient()
-    expect(client.chains?.map((chain) => chain.id)).toEqual(WALLET_CHAINS.map((chain) => chain.id))
+    expect(configured().chains?.map((chain) => chain.id)).toEqual(
+      WALLET_CHAINS.map((chain) => chain.id),
+    )
   })
 
-  /** One client per page: the SDK keeps a singleton, and a second `createClient`
-   * would reconfigure it — putting the source back. Counted from wherever this
-   * test found things, since the rail builds its client once per module and
-   * whichever test ran first paid for it. */
-  it('builds no second client for a second quote', () => {
-    configureClient()
-    const built = createClient.mock.calls.length
-    configureClient()
-    configureClient()
-    expect(createClient.mock.calls.length).toBe(built)
+  /** A payment under way depends on Relay alone, not on our server staying up. */
+  it('follows a payment on Relay itself', () => {
+    expect(configured().baseApiUrl).toBe('https://api.relay.link')
   })
 })
 

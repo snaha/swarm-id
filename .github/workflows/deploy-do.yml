@@ -38,6 +38,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Before anything moves: without it the sites deploy and every payment from
+      # another network has no price.
+      - name: Check the Relay API key is set
+        env:
+          RELAY_API_KEY: ${{ secrets.RELAY_API_KEY }}
+        run: |
+          if [ -z "$RELAY_API_KEY" ]; then
+            echo "::error::The RELAY_API_KEY secret is not set (signaling/README.md)"
+            exit 1
+          fi
+
       # GITHUB_TOKEN may move a branch onto commits that change workflow
       # files when those commits are already in the repo (tested on #1142).
       - name: Point production at this commit
@@ -72,19 +83,27 @@ jobs:
           fi
 
       - name: Deploy Identity App
+        env:
+          RELAY_API_KEY: ${{ secrets.RELAY_API_KEY }}
         run: |
           set -e  # Exit on any error
+
+          # The committed spec names the key and does not hold it. Every deploy
+          # applies the whole spec, so a value set by hand in DigitalOcean's
+          # dashboard would not outlive the next release.
+          SPEC="$RUNNER_TEMP/swarm-id-app.yaml"
+          envsubst '$RELAY_API_KEY' < .do/swarm-id-app.yaml > "$SPEC"
 
           # Check if identity app exists
           APP_ID=$(doctl apps list --format ID,Spec.Name --no-header | grep "swarm-id" | grep -v "swarm-id-platform" | awk '{print $1}')
 
           if [ -z "$APP_ID" ]; then
             echo "Creating identity app..."
-            doctl apps create --spec .do/swarm-id-app.yaml --wait
+            doctl apps create --spec "$SPEC" --wait
             echo "✓ Identity app created and deployed successfully"
           else
             echo "Updating identity app (ID: $APP_ID)..."
-            doctl apps update $APP_ID --spec .do/swarm-id-app.yaml
+            doctl apps update $APP_ID --spec "$SPEC"
             echo "✓ Identity app spec updated"
 
             # Pulls and deploys the latest commit on production. Avoid --force-rebuild

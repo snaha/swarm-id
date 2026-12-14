@@ -2,7 +2,7 @@
 
 The one server the account bus needs ([`docs/Account-Bus.md`](../docs/Account-Bus.md)). Peers
 of one account meet here, upgrade to direct WebRTC DataChannels where they can, and fall back to
-relaying through this socket where they cannot. It does two things and nothing else:
+relaying through this socket where they cannot. On the bus it does two things and nothing else:
 
 - **`signal`** — forward a WebRTC offer/answer/ICE blob to one named peer in the same room.
 - **`relay`** — forward an opaque, end-to-end encrypted payload to one named peer.
@@ -47,19 +47,35 @@ timeout. The close codes and the frame schemas live in
 server and the client transport in `lib` import the same module. The capacity limits and
 timers above are the server's own, in [`src/server.ts`](./src/server.ts).
 
+## Relay quotes
+
+The same process answers one plain HTTP request that has nothing to do with the bus:
+`POST /relay/quote/v3`, which the UI's bridged payment rail (`ui/src/lib/payment/relay.ts`) prices
+a payment with. Relay requires an API key for it, and this is where the key lives so that no
+browser has it. [`src/relay-quote.ts`](./src/relay-quote.ts) accepts only the request that rail
+makes (an exact amount of native xDAI on Gnosis) from an allowed origin. Everything after the
+quote goes from the browser to Relay directly.
+
+Create the key in the [Relay Dashboard](https://dashboard.relay.link) and store it as the
+repository secret `RELAY_API_KEY`: `deploy-do.yml` hands it to production and `live-contracts.yml`
+tests with it. The Render preview instance has its own copy, set in Render's dashboard. Relay
+allows an App 50 quotes a minute by default, shared by everything that uses its keys.
+
 ## Running it
 
 ```bash
 PORT=5520 pnpm --filter @swarm-id/signaling start   # what `pnpm dev` runs alongside the UI and demo
+RELAY_API_KEY=… pnpm dev                            # the same, with payments from other networks priced
 pnpm --filter @swarm-id/signaling test
 ```
 
-Two environment variables:
+Three environment variables:
 
 | Variable          | Default | Effect                                                                                                                         |
 | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `PORT`            | `8080`  | Listen port. `pnpm dev` sets `5520`; the DigitalOcean app spec sets its `http_port` to the default.                            |
 | `ALLOWED_ORIGINS` | unset   | Comma-separated origin allowlist. When set, a WebSocket upgrade whose `Origin` is not listed is refused. Unset means no check. |
+| `RELAY_API_KEY`   | unset   | Relay's API key, for the quotes below. Unset, they answer `503` and everything else works.                                     |
 
 Production sets `ALLOWED_ORIGINS` to `https://swarm-id.snaha.net` and `https://swarm.snaha.net`
 (the GitHub Pages builds, per-PR previews included) in `.do/swarm-id-app.yaml`.

@@ -13,10 +13,11 @@
 #   - nightly on main, so a change on Relay's side is dated to a day,
 #   - on demand from the Actions tab.
 #
-# The filter is also what keeps runs from overlapping and sharing Relay's rate
-# limit (#1049). There is no concurrency group: GitHub keeps one pending run per
-# group, so a shared one would drop a PR's queued run for a later run on another
-# ref, and nothing reruns it.
+# The filter is also what keeps runs from overlapping: each spends 14 of the 50
+# quotes a minute our Relay App is allowed, which production shares (#1049).
+# There is no concurrency group: GitHub keeps one pending run per group, so a
+# shared one would drop a PR's queued run for a later run on another ref, and
+# nothing reruns it.
 name: Live Contracts
 
 on:
@@ -25,6 +26,8 @@ on:
   pull_request:
     paths:
       - 'ui/src/lib/payment/**'
+      # the server that asks Relay on the rail's behalf
+      - 'signaling/src/relay-quote.ts'
       - 'ui/vitest.live.config.ts'
       - 'ui/vite.config.ts'
       # where `$lib` resolves
@@ -71,4 +74,8 @@ jobs:
 
       - name: Run the live contract suite
         working-directory: ./ui
+        env:
+          # Absent on a fork's PR and on Dependabot's, where the suite then fails
+          # saying so rather than pass unchecked.
+          RELAY_API_KEY: ${{ secrets.RELAY_API_KEY }}
         run: pnpm test:live

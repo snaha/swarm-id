@@ -4,7 +4,8 @@
 /**
  * Entrypoint for the deployed signaling service (DigitalOcean App Platform).
  * PORT is injected by the platform; ALLOWED_ORIGINS is a comma-separated
- * allowlist (unset = allow all, for local development).
+ * allowlist (unset = allow all, for local development). RELAY_API_KEY is what
+ * the payment rail's quotes are asked with; unset, those are refused.
  */
 
 import { createSignalingServer } from './server'
@@ -16,8 +17,15 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS?.split(',')
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0)
 
-const server = await createSignalingServer({ port, allowedOrigins })
+const server = await createSignalingServer({
+  port,
+  allowedOrigins,
+  relayApiKey: process.env.RELAY_API_KEY || undefined,
+})
 console.log(`[signaling] listening on :${server.port}`)
+if (!process.env.RELAY_API_KEY) {
+  console.warn('[signaling] RELAY_API_KEY is not set: payments from other networks have no price')
+}
 
 // The platform starts the next instance before it stops this one. A context
 // still served here would go on being confirmed in a room nobody new joins,
