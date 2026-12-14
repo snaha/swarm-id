@@ -7,6 +7,22 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-09 Only a Disconnect made here is dated here
+
+**Context.** The proxy wrote `disconnectedAt: Date.now()` whenever its session ended: its own
+Disconnect, an end it read from storage, the bus or the published state, and a lapsed
+`connectedUntil`. The marker merges across the account, so a re-dated end outranked every
+sign-in the account's other devices made since and ended their sessions too (STR-08, #1149).
+
+**Decision.** The proxy dates the end only for a Disconnect made through it (the app's
+`disconnect()` or the proxy's own button). An end it adopts keeps the date it was made on, and a
+lapsed deadline ends this context only: the entry's session fields are cleared and no marker is
+written.
+
+**Why.** A session deadline belongs to the context that issued it, like `connectedUntil` itself,
+which the published form strips. An adopted end already travels with its own date; stating it
+again only moves it later than it happened.
+
 ## 2026-12-07 A batch the contract does not hold is gone
 
 **Context.** `getDrives()` and `getPostageBatch()` read a drive's lifetime from the PostageStamp
