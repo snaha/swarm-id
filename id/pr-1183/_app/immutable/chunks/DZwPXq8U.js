@@ -1,0 +1,1 @@
+import"./DYrviY11.js";import{payload as e}from"../entry/payload.DSmR2FwN.js";e.env;var t=`https://swarm.snaha.net/wallet/pr-1183/`;function n(){return`wss://swarm-id.snaha.net/bus`}export{t as n,n as t};
