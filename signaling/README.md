@@ -56,6 +56,9 @@ browser has it. [`src/relay-quote.ts`](./src/relay-quote.ts) accepts only the re
 makes (an exact amount of native xDAI on Gnosis) from an allowed origin. Everything after the
 quote goes from the browser to Relay directly.
 
+This is a temporary home. The long-term goal is to extract the payment system from Swarm ID into a
+separate service with its own hosting (fly.io, for example), and this endpoint and its key move there.
+
 Create the key in the [Relay Dashboard](https://dashboard.relay.link) and store it as the
 repository secret `RELAY_API_KEY`: `deploy-do.yml` hands it to production and `live-contracts.yml`
 tests with it. The Render preview instance has its own copy, set in Render's dashboard. Relay

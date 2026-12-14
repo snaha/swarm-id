@@ -16,6 +16,9 @@ A PR that makes or changes a decision adds the entry in the same PR.
 adds the key. It accepts only the request the payment rail makes. Status polling and transaction
 indexing need no key and go from the browser to Relay.
 
+This is temporary. The long-term goal is to extract the payment system from Swarm ID into a separate
+service with its own hosting (fly.io, for example), and the key and this endpoint move there with it.
+
 **Why.** Relay's short-lived access tokens would let the browser ask directly, but only an App with
 elevated limits can mint them, and minting needs a server too. The signaling server already runs,
 deploys with the UI and has an origin allowlist, so it costs no new service. Proxying only the quote

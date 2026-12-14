@@ -13,6 +13,9 @@
  * The key answers for the one request the UI makes and no other. The schema
  * below is that request, not Relay's: a caller cannot price routes of their own
  * on our account, add fees, or ask for anything the key alone entitles us to.
+ *
+ * Temporary here: the goal is a payment service separate from Swarm ID, which
+ * takes this endpoint and the key with it (docs/decisions.md, 2026-12-14).
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
