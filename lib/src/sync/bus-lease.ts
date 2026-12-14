@@ -90,8 +90,9 @@ export interface LaneLiveness {
   confirmedAgoMs(): number
   absentExceptMs(ids: ReadonlySet<string>): number
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void
-  /** Start a round trip with the server now, without waiting for its beat. */
-  requestConfirmation?(): void
+  /** Start a round trip with the server now, without waiting for its beat.
+   *  The check it returns holds once that round trip has completed. */
+  requestConfirmation(): (() => boolean) | undefined
 }
 
 export type LaneMessage =
@@ -118,9 +119,21 @@ export interface LanePointer {
   referenceHex?: string
 }
 
+/**
+ * The newest of the pointers. Two that do not name the same state for one
+ * entry leave its number alone: two entries can carry one number, Bee serves
+ * one of them, and which is only known by reading it. A pointer with no state
+ * wins every later tie at its number, so the state does not come back.
+ */
 const newest = (...pointers: (LanePointer | undefined)[]): LanePointer =>
   pointers.reduce<LanePointer>(
-    (best, pointer) => (pointer && pointer.seq > best.seq ? pointer : best),
+    (best, pointer) => {
+      if (!pointer || pointer.seq < best.seq) return best
+      if (pointer.seq > best.seq) return pointer
+      return pointer.referenceHex === best.referenceHex
+        ? best
+        : { seq: best.seq }
+    },
     { seq: 0 },
   )
 
@@ -128,8 +141,9 @@ const newest = (...pointers: (LanePointer | undefined)[]): LanePointer =>
 interface Settling {
   seq: number
   referenceHex: string
-  /** When the wait began, on `performance.now()`. */
-  since: number
+  /** Whether a round trip with the server begun after the entry was
+   *  announced has completed; undefined when none could begin. */
+  confirmed: (() => boolean) | undefined
   known: Set<string>
   resolve(): void
   reject(error: Error): void
@@ -273,17 +287,18 @@ export class BusLane {
    */
   settle(seq: number, referenceHex: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.settling.add({
+      const entry: Settling = {
         seq,
         referenceHex,
-        since: performance.now(),
+        confirmed: undefined,
         known: new Set(),
         resolve,
         reject,
-      })
+      }
+      this.settling.add(entry)
       if (this.mode === "holding") {
         this.sendEntry(seq, referenceHex)
-        this.opts.liveness.requestConfirmation?.()
+        entry.confirmed = this.opts.liveness.requestConfirmation()
       }
       this.trySettle()
     })
@@ -443,11 +458,9 @@ export class BusLane {
         entry.reject(new Error("The lane is no longer held"))
         continue
       }
-      // The room as the server showed it after the entry was written: a
-      // confirmation is dated by when its ping was sent.
-      const confirmedSince =
-        liveness.confirmedAgoMs() <= performance.now() - entry.since
-      if (confirmedSince && liveness.absentExceptMs(entry.known) > 0) {
+      // The room as the server showed it after the entry was announced: the
+      // round trip asked for then, not one the clocks would have to place.
+      if (entry.confirmed?.() && liveness.absentExceptMs(entry.known) > 0) {
         this.settling.delete(entry)
         entry.resolve()
       }

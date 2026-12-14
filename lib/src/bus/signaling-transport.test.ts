@@ -755,10 +755,11 @@ describe("SignalingTransport — liveness", () => {
       await settle()
       expect(transport.confirmedAgoMs()).toBeGreaterThan(SETTLE_MS)
 
-      transport.requestConfirmation()
-      await vi.waitFor(() =>
-        expect(transport.confirmedAgoMs()).toBeLessThan(SETTLE_MS),
-      )
+      const answered = transport.requestConfirmation()
+      // The round trip asked for, not one the clocks would have to tell apart.
+      expect(answered?.()).toBe(false)
+      await vi.waitFor(() => expect(answered?.()).toBe(true))
+      expect(transport.confirmedAgoMs()).toBeLessThan(SETTLE_MS)
     } finally {
       transport.close()
       await silent.close()

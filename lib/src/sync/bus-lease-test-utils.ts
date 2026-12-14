@@ -19,6 +19,10 @@ export class FakeLiveness implements LaneLiveness {
   present = new Set<string>()
   /** How often a round trip with the server was asked for. */
   confirmationsRequested = 0
+  private confirmationsAnswered = 0
+  /** Whether a round trip that is asked for completes at once, as with a
+   *  server that answers within the task. A test of the wait turns it off. */
+  answersAtOnce = true
   private handlers = new Set<(unconfirmedForMs: number) => void>()
 
   constructor(public id: string | undefined) {}
@@ -43,12 +47,21 @@ export class FakeLiveness implements LaneLiveness {
     return () => this.handlers.delete(handler)
   }
 
-  requestConfirmation(): void {
+  requestConfirmation(): () => boolean {
     this.confirmationsRequested += 1
+    const asked = this.confirmationsRequested
+    if (this.answersAtOnce) this.confirmationsAnswered = asked
+    return () => this.confirmationsAnswered >= asked
   }
 
-  /** A round trip with the server completes after `gapMs` without one. */
+  /** Every round trip asked for so far completes, after `gapMs` without one. */
   confirm(gapMs = 0): void {
+    this.confirmationsAnswered = this.confirmationsRequested
+    this.confirmEarlier(gapMs)
+  }
+
+  /** A round trip begun before the last one asked for completes. */
+  confirmEarlier(gapMs = 0): void {
     this.confirmedAgo = 0
     for (const handler of this.handlers) handler(gapMs)
   }

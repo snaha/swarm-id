@@ -134,7 +134,7 @@ describe("BusLane — an entry everyone in the room knows of (#1169)", () => {
   const holder = () => {
     const a = makeDevice("a")
     holdAlone(a)
-    a.liveness.confirmedAgo = 1000
+    a.liveness.answersAtOnce = false
     return a
   }
   const outcome = (settled: Promise<void>) => {
@@ -154,6 +154,18 @@ describe("BusLane — an entry everyone in the room knows of (#1169)", () => {
       { kind: "entry", from: "a", seq: 3, referenceHex: "c3" },
     ])
     expect(a.liveness.confirmationsRequested).toBe(1)
+    expect(state.value).toBe("pending")
+
+    a.liveness.confirm()
+    await flush()
+    expect(state.value).toBe("settled")
+  })
+
+  it("does not count a round trip begun before it asked", async () => {
+    const a = holder()
+    const state = outcome(a.lane.settle(3, "c3"))
+    a.liveness.confirmEarlier()
+    await flush()
     expect(state.value).toBe("pending")
 
     a.liveness.confirm()
@@ -615,13 +627,16 @@ describe("BusLanes", () => {
 
   it("a context that hears of an entry says so, and names it to whoever claims the lane", async () => {
     const { join } = makeRoom()
-    const a = new BusLanes(join("a"))
+    const holder = join("a")
+    const a = new BusLanes(holder)
     const b = new BusLanes(join("b"))
     const key = { ...LANE, partition: 0 }
     const held = a.open(key, { isBusy: () => true })
     expect(held.claim()).toBe(true)
 
-    await held.settle(5, "e5")
+    const settled = held.settle(5, "e5")
+    holder.liveness.confirm()
+    await settled
 
     // B never opened the lane; a lane it opens now starts from what it heard.
     const c = new BusLanes(join("c"))
@@ -631,6 +646,35 @@ describe("BusLanes", () => {
     expect(late.holds()).toBe(true)
     expect(late.floor).toEqual({ seq: 5, referenceHex: "e5" })
     expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+  })
+
+  // Two entries can carry one number; Bee serves one of them. Whoever is
+  // named the number alone reads the entry instead of trusting either state.
+  it("two contexts naming different states for one entry leave the number alone", () => {
+    const { join } = makeRoom()
+    const key = { ...LANE, partition: 0 }
+    const first = join("a")
+    new BusLanes(first).open(key, {
+      ...idle,
+      published: () => ({ seq: 5, referenceHex: "e5" }),
+    })
+    const lane = new BusLanes(join("b")).open(key, idle)
+    first.liveness.confirm()
+    expect(lane.floor).toEqual({ seq: 5, referenceHex: "e5" })
+
+    // Joins after the first told the room, with another state at the number.
+    const second = join("c")
+    new BusLanes(second).open(key, {
+      ...idle,
+      published: () => ({ seq: 5, referenceHex: "f5" }),
+    })
+    second.liveness.confirm()
+    expect(lane.floor).toEqual({ seq: 5 })
+
+    // Hearing the first again does not bring its state back.
+    first.liveness.id = "a2"
+    first.liveness.confirm()
+    expect(lane.floor).toEqual({ seq: 5 })
   })
 
   it("a context tells the room the newest entry it knows once per connection (#1172)", () => {

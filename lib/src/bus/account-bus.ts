@@ -71,8 +71,12 @@ export interface BusTransport {
   confirmedAgoMs?(): number
   absentExceptMs?(peerIds: ReadonlySet<string>): number
   onConfirmed?(handler: (unconfirmedForMs: number) => void): () => void
-  /** Start a round trip with the service now, without waiting for its beat. */
-  requestConfirmation?(): void
+  /**
+   * Start a round trip with the service now, without waiting for its beat.
+   * Returns a check of whether that round trip has completed on the
+   * connection it began on; undefined without a connection.
+   */
+  requestConfirmation?(): (() => boolean) | undefined
   /** A message from `peerId` arrived, on whatever path. */
   notePeer?(peerId: string): void
   close(): void
@@ -309,8 +313,14 @@ export class AccountBus {
     return () => this.confirmedHandlers.delete(handler)
   }
 
-  requestConfirmation(): void {
-    for (const transport of this.transports) transport.requestConfirmation?.()
+  /** Start a round trip on every transport that crosses devices. The check
+   *  it returns holds once all of them have completed theirs. */
+  requestConfirmation(): () => boolean {
+    const answered = this.transports.flatMap((transport) =>
+      transport.requestConfirmation ? [transport.requestConfirmation()] : [],
+    )
+    return () =>
+      answered.length > 0 && answered.every((check) => check?.() === true)
   }
 
   /** Idempotent, and terminal: a closed bus neither publishes nor attaches. */

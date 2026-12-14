@@ -7,6 +7,27 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-14 The wait for the room names its own round trip, and two states at one number name neither
+
+**Context.** Two findings in review of #1171. The wait for the room (`settle`) decided whether a
+confirmation came after the entry was announced by comparing two clocks: the transport dates a
+confirmation by the longer of a monotonic and a wall-clock reading, and the wall clock counts
+whole milliseconds, so the answer to the wait's own ping could read as up to 1 ms too old. It was
+then not counted, and the wait ran to the server's next tick, up to 2 s (109 of 400 in the
+reviewer's measurement). Separately, two entries can carry one number (#1170 leaves a late entry
+open), and a context kept the state named by whichever it heard first.
+
+**Decision.** `requestConfirmation` returns a check of whether the round trip it started has
+completed on the connection it began on, and `settle` asks that check. No clock is compared. When
+two pointers at one entry number do not name the same state, the number is kept without a state,
+and it stays that way; whoever is named the number alone reads the entry.
+
+**Why.** Which ping an answer belongs to is known exactly, by its nonce, so there is nothing to
+estimate. For the tie, Bee serves one of the two entries and only a read says which; a state taken
+from the room would be the loser's about as often as not. A context that already holds the tie
+says nothing of that entry to the room, since the message has no way to name a number alone, so
+the tie reaches a claimant through the answers to its claim.
+
 ## 2026-12-11 A context that joins says what it knows, and a holder that hears of a newer entry starts over
 
 **Context.** A context that claims a lane in an empty room takes it at once and reads the
