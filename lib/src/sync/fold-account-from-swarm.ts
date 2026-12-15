@@ -14,6 +14,7 @@ import {
   BACKUP_KEY_LABEL,
 } from "../utils/key-derivation"
 import { readRoster } from "./device-roster"
+import { ROSTER_EMPTY_CONFIRM_TIMEOUT_MS } from "./timing-constants"
 import {
   readLatestDeviceState,
   foldAccount,
@@ -129,6 +130,9 @@ async function doFoldAccountFromSwarm(opts: {
     accountId: opts.accountId,
     owner,
     encryptionKey: swarmEncryptionKey,
+    // Whether anything is published under this account is the whole question
+    // here, so a miss that comes late is waited for.
+    emptyConfirmTimeoutMs: ROSTER_EMPTY_CONFIRM_TIMEOUT_MS,
   })
   if (devices.length === 0) return undefined
 

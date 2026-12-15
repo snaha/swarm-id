@@ -25,3 +25,14 @@
  * would hang anyway waits the full bound.
  */
 export const SYNC_READ_TIMEOUT_MS = 6000
+
+/** Read limits a reader may spend on the one answer it cannot do without. */
+const ROSTER_EMPTY_CONFIRM_READ_LIMITS = 5
+
+/**
+ * How long a reader that must know whether the device roster is empty waits
+ * for a miss (`emptyConfirmTimeoutMs` of `readRoster`). The public gateway has
+ * answered such a miss with its 404 after 11.5 s: late, and still an answer.
+ */
+export const ROSTER_EMPTY_CONFIRM_TIMEOUT_MS =
+  ROSTER_EMPTY_CONFIRM_READ_LIMITS * SYNC_READ_TIMEOUT_MS

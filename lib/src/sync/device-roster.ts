@@ -225,6 +225,8 @@ async function readRosterEntry(opts: {
   owner: EthAddress
   encryptionKey: string
   index: bigint
+  /** The slot read's limit; the read limit when omitted. */
+  timeoutMs?: number
 }): Promise<RosterReadResult> {
   const identifier = rosterIdentifier(opts.topic, opts.index)
   let refBytes: Uint8Array
@@ -236,7 +238,7 @@ async function readRosterEntry(opts: {
         identifier,
         opts.encryptionKey,
       ),
-      ROSTER_READ_TIMEOUT_MS,
+      opts.timeoutMs ?? ROSTER_READ_TIMEOUT_MS,
       "roster read timed out",
     )
     refBytes = soc.payload
@@ -283,12 +285,18 @@ async function readRosterEntry(opts: {
  * Scan the roster and fold to the latest record per `deviceId` (Phase 1
  * `mergeDevicesList`: removals/resurrections converge by LWW). Returns `[]` when
  * the feed is empty (nothing published yet).
+ *
+ * A scan that has found no device cannot stop on a slot that gave no answer,
+ * and asks such a slot once more. `emptyConfirmTimeoutMs` is how long that
+ * second read may take: a caller with nothing else to go on (a sign-in) waits
+ * for the late answer, and one that holds a write lock does not.
  */
 export async function readRoster(opts: {
   bee: Bee
   accountId: string
   owner: EthAddress
   encryptionKey: string
+  emptyConfirmTimeoutMs?: number
 }): Promise<Device[]> {
   const topic = rosterTopic(opts.accountId)
   const memoKey = rosterMemoKey(opts.accountId, opts.owner)
@@ -338,6 +346,8 @@ export async function readRoster(opts: {
       !entries.some(isDevice) &&
       entries.some((entry) => entry === ROSTER_READ_INCONCLUSIVE)
     ) {
+      const timeoutMs =
+        devices.length === 0 ? opts.emptyConfirmTimeoutMs : undefined
       entries = await Promise.all(
         indices.map((index, i) =>
           entries[i] === ROSTER_READ_INCONCLUSIVE
@@ -347,6 +357,7 @@ export async function readRoster(opts: {
                 owner: opts.owner,
                 encryptionKey: opts.encryptionKey,
                 index,
+                timeoutMs,
               })
             : entries[i],
         ),
@@ -383,7 +394,10 @@ function isDevice(entry: RosterReadResult): entry is Device {
   return entry !== undefined && entry !== ROSTER_READ_INCONCLUSIVE
 }
 
-/** Append one device record at the next free index. Each device writes only its own. */
+/**
+ * Append one device record at the next free index, or at `index` when the
+ * caller knows it. Each device writes only its own.
+ */
 async function appendToRoster(opts: {
   bee: Bee
   accountKey: PrivateKey
@@ -392,13 +406,13 @@ async function appendToRoster(opts: {
   accountId: string
   device: Device
   target: UploadTarget
+  index?: bigint
 }): Promise<void> {
   const topic = rosterTopic(opts.accountId)
-  const { next } = await new SyncSequentialFinder(
-    opts.bee,
-    topic,
-    opts.owner,
-  ).findAt(0n)
+  const next =
+    opts.index ??
+    (await new SyncSequentialFinder(opts.bee, topic, opts.owner).findAt(0n))
+      .next
 
   if (!isStamperTarget(opts.target)) return
   // The record under a fresh random key; the slot, which carries its
@@ -438,6 +452,13 @@ export function rosterRetryDelayMs(attempt: number): number {
  *
  * Returns `false` when membership could not be confirmed: the roster read was
  * inconclusive, so nothing was appended and the caller must retry later (#920).
+ *
+ * `alone` says the account on this device names no other device: it was made
+ * here, or signed in to when nothing was published under it. Such a device
+ * does not need the answer, and writes the first slot, once: not after this
+ * browser has read or written a roster entry. If another device got
+ * there first, that one's entry is replaced, and it appends again on its next
+ * publish, which reads the roster and finds itself missing.
  */
 export async function ensureInRoster(opts: {
   bee: Bee
@@ -447,6 +468,7 @@ export async function ensureInRoster(opts: {
   accountId: string
   device: Device
   target: UploadTarget
+  alone?: boolean
 }): Promise<boolean> {
   // If the roster read is inconclusive we cannot tell "device absent" from "read
   // failed" — skip rather than append on a guess (an append would compute its
@@ -459,8 +481,19 @@ export async function ensureInRoster(opts: {
       owner: opts.owner,
       encryptionKey: opts.encryptionKey,
     })
-  } catch {
-    return false
+  } catch (error) {
+    // The local device list lags the roster, so `alone` is not enough: only
+    // a browser that has never read or written a roster entry writes blind.
+    const seen = getKnownRosterLength(rosterMemoKey(opts.accountId, opts.owner))
+    if (
+      !(error instanceof RosterScanInconclusiveError) ||
+      !opts.alone ||
+      seen > 0
+    ) {
+      return false
+    }
+    await appendToRoster({ ...opts, index: 0n })
+    return true
   }
   const existing = roster.find((d) => d.deviceId === opts.device.deviceId)
 
