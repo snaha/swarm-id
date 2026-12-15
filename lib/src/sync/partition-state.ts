@@ -227,8 +227,18 @@ export function makePartitionStateTopic(
   return new Topic(hash)
 }
 
-/** Bound a single pointer read so an absent SOC doesn't block on peer exhaustion. */
-const STATE_POINTER_READ_TIMEOUT_MS = SYNC_READ_TIMEOUT_MS
+/** Read limits one read of a state-pointer entry may take. */
+const STATE_POINTER_READ_LIMITS = 10
+
+/**
+ * How long one read of a state-pointer entry may take. A search has to know
+ * that the entries past the newest are not there, and Bee says so only after
+ * 32 peers failed to deliver, asked one second apart: the public gateway has
+ * taken 33 s over it. An entry that is there answers at once, so only a miss
+ * waits. The caller's own limit bounds the search as a whole.
+ */
+const STATE_POINTER_READ_TIMEOUT_MS =
+  STATE_POINTER_READ_LIMITS * SYNC_READ_TIMEOUT_MS
 
 /** A published state: its place in the sequence and its reference chunk. */
 export interface StatePointer {
