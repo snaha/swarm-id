@@ -3517,6 +3517,9 @@ export class SwarmIdProxy {
           encryptionKey,
           view,
           target,
+          alone: snapshot.metadata.devices.every(
+            (d) => d.deviceId === deviceId,
+          ),
         }),
       )
       if (published.status === "partial") {

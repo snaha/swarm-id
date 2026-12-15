@@ -351,6 +351,9 @@ export function createSyncAccount(
               encryptionKey,
               view,
               target,
+              alone: state.metadata.devices.every(
+                (d) => d.deviceId === deviceId,
+              ),
               onChunksUploaded: (addresses) =>
                 handleUtilizationUpdate(accountId, addresses),
             }),

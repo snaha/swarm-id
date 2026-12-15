@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
 import type { Device } from "../schemas"
+import { ROSTER_EMPTY_CONFIRM_TIMEOUT_MS } from "./timing-constants"
 
 // Mock the Swarm-touching reads so the fold runs without a network, and we can
 // count how many roster scans two concurrent folds trigger.
@@ -63,6 +64,22 @@ describe("foldAccountFromSwarm — concurrent coalescing", () => {
     // One roster scan served both callers, and they share the same result.
     expect(readRoster).toHaveBeenCalledTimes(1)
     expect(r1).toBe(r2)
+  })
+
+  it("waits for a late miss before calling the roster empty", async () => {
+    readRoster.mockResolvedValue([])
+
+    await foldAccountFromSwarm({
+      bee: {} as Bee,
+      derivationKey: DERIVATION_KEY,
+      accountId: ACCOUNT_ID,
+    })
+
+    expect(readRoster).toHaveBeenCalledWith(
+      expect.objectContaining({
+        emptyConfirmTimeoutMs: ROSTER_EMPTY_CONFIRM_TIMEOUT_MS,
+      }),
+    )
   })
 
   it("re-reads after the in-flight fold settles (no stale cache)", async () => {

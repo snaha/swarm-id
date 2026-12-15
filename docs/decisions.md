@@ -7,6 +7,31 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 A device that knows of no other writes the first roster slot, and a sign-in waits for a late miss
+
+**Context.** On 2026-12-15 the public gateway answered one absent roster slot with its 404 after
+11.5 s, past the 6 s read limit (2026-12-09), while fifteen others took 1.3 to 2.9 s. A scan that
+has found no device cannot tell an empty roster from an outage on a slot that gave no answer, so
+it threw. The first device of a new account therefore never wrote its roster entry, and a sign-in
+from scratch on a second device failed with "roster scan inconclusive". The `GET /soc` probe that
+follows a failed read does not help there: the gateway does not serve it, and it would be as slow.
+
+**Decision.** `ensureInRoster` takes `alone`: the account on this device names no other device.
+Such a device writes slot 0 when the scan gives no answer. `readRoster` takes
+`emptyConfirmTimeoutMs`, the limit of the second read of a slot in a scan that has found nothing;
+`foldAccountFromSwarm` passes 30 s (`ROSTER_EMPTY_CONFIRM_TIMEOUT_MS`), and a publish keeps the
+read limit. The read limit itself stays at 6 s.
+
+**Why.** An account made on this device has nothing published under it, so the answer the scan
+waits for is known. If another device wrote slot 0 first (the same phrase entered on two devices
+before either had a drive), its entry is replaced, and it appends again on its next publish,
+which reads the roster and finds itself missing. With slot 0 written, a second device's scan
+finds a device and no longer needs a miss to be conclusive. A sign-in to an account with nothing
+published has only the miss to go on, and a late 404 is still an answer; the wait is paid only
+there and not under a write lock. Measured against the gateway with this change: a sign-in to
+the never-published account said "No account found" after 25 s where it had failed after 13 s,
+the first device published without a skipped append, and a second device restored the account
+and its drive in 21 s.
 ## 2026-12-15 A nightly suite that fails keeps an issue open and is posted to Discord
 
 **Context.** The nightly suites date a regression to a day only if someone sees the red run, and

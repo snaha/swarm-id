@@ -312,6 +312,8 @@ export async function publishDeviceState(opts: {
   encryptionKey: string
   view: DeviceStateView
   target: UploadTarget
+  /** The account names no device but this one (`ensureInRoster`). */
+  alone?: boolean
   /** Per-chunk utilisation hook. */
   onChunksUploaded?: (chunkAddresses: Uint8Array[]) => Promise<void>
 }): Promise<SyncResult> {
@@ -339,6 +341,7 @@ export async function publishDeviceState(opts: {
     accountId: opts.accountId,
     device: opts.device,
     target: opts.target,
+    alone: opts.alone,
   })
 
   const base = {
