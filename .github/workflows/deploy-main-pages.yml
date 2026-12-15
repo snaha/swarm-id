@@ -24,12 +24,6 @@ permissions:
   contents: write
 
 jobs:
-  # Known advisories in the lockfile stop the deploy (`audit.yml`).
-  audit:
-    uses: ./.github/workflows/audit.yml
-    permissions:
-      contents: read
-
   # Shared setup: build lib once for the apps that depend on it.
   setup:
     runs-on: ubuntu-latest
@@ -194,7 +188,7 @@ jobs:
   # Assemble all built apps and publish to GitHub Pages in a single push.
   deploy:
     runs-on: ubuntu-latest
-    needs: [audit, build-id, build-demo, build-docs]
+    needs: [build-id, build-demo, build-docs]
     # Serialise gh-pages pushes with deploy-preview.yml's deploy job. A group
     # keeps one pending run by default and a newer one replaces it, so a PR
     # preview could cancel a waiting release deploy, and no later push to main

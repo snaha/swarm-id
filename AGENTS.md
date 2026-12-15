@@ -82,8 +82,8 @@ pnpm clean            # Clean build outputs
 
 ## IMPORTANT: Pre-commit Requirements
 
-Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format:check` and
-`check:versions`, then each package's own `check:all` in order:
+Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format:check`,
+`check:versions` and `test:audit`, then each package's own `check:all` in order:
 
 - **`@swarm-id/eslint-rules`**: `typecheck`
 - **`@snaha/swarm-id`**, **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `test`
@@ -111,6 +111,12 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
   complies; a bump is a deliberate edit of the version plus `pnpm install`, with the lockfile diff
   read. A release younger than pnpm's `minimumReleaseAge` needs a `minimumReleaseAgeExclude`
   entry in the same PR. `pnpm check:versions` enforces it, in CI and in `check:all`
+- **Advisories**: a pull request fails `audit-diff` on an advisory it introduces, or on an entry
+  of `auditConfig.ignoreGhsas` it leaves with nothing reporting it, never on one its base has too
+  (`node .github/scripts/check-audit-diff.ts origin/main` runs it locally). Override the package
+  to a fixed release in `pnpm-workspace.yaml`, or accept the advisory there with the reason it
+  does not reach what ships. What upstream publishes against `main` lands in one tracking issue
+  (`audit-drift.yml`) and stops nothing but the next release
 - **Monorepo version pinning**: toolchain versions are pinned across the monorepo (eslint 10,
   vite 8, svelte 5.57, vite-plugin-svelte 7, typescript 6) — do NOT bump these in one package independently
   of the rest of the monorepo

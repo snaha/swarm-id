@@ -12,8 +12,8 @@ name: Release & Publish
 #      run against a real cluster and the dependency audit runs → publish runs
 #      and publishes to npm only if all three passed → the sites deploy
 #      (deploy-main-pages.yml, deploy-do.yml): nothing else deploys them. A
-#      release of only the `sites` package skips the suites and the publish
-#      and deploys at once
+#      release of only the `sites` package skips the suites and the publish:
+#      the audit runs, and the sites deploy once it passed
 #   3. Manual workflow_dispatch → release-please and the suites are skipped,
 #      and the package is built and published without them (the override for a
 #      release whose suite runs were judged and found wanting for reasons that
@@ -73,13 +73,15 @@ jobs:
       contents: read
 
   # Known advisories in the lockfile (`audit.yml`). Unlike the suites it also
-  # runs on a manual dispatch: it is quick, and a red run is the release's own.
+  # runs on a manual dispatch and on a `sites`-only release: it is quick, a red
+  # run is the release's own, and every production deploy from here waits on
+  # it.
   audit:
     needs: release-please
     if: |
       !failure() &&
       (github.event_name == 'workflow_dispatch' ||
-      needs.release-please.outputs.release_created == 'true')
+      needs.release-please.outputs.any_release_created == 'true')
     uses: ./.github/workflows/audit.yml
     permissions:
       contents: read
@@ -157,12 +159,14 @@ jobs:
   # The sites deploy with a release, never from a plain push to main, so
   # swarm.snaha.net and the DO domains always run a released version. A
   # release that includes the library waits for it to be on npm; a sites-only
-  # release (publish skipped, as the library was not released) deploys
-  # straight away.
+  # release (publish skipped, as the library was not released) waits for the
+  # audit alone. A failed audit stops both: !failure() sees it, and on the
+  # library path it already kept build and publish from running.
   deploy-pages:
-    needs: [release-please, publish]
+    needs: [release-please, audit, publish]
     if: |
       !failure() && !cancelled() &&
+      needs.audit.result == 'success' &&
       (needs.publish.result == 'success' ||
       (needs.release-please.outputs.release_created != 'true' &&
       needs.release-please.outputs.any_release_created == 'true'))
@@ -171,9 +175,10 @@ jobs:
       contents: write
 
   deploy-do:
-    needs: [release-please, publish]
+    needs: [release-please, audit, publish]
     if: |
       !failure() && !cancelled() &&
+      needs.audit.result == 'success' &&
       (needs.publish.result == 'success' ||
       (needs.release-please.outputs.release_created != 'true' &&
       needs.release-please.outputs.any_release_created == 'true'))

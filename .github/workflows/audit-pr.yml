@@ -1,0 +1,38 @@
+name: Dependency audit (pull request)
+
+# Fails only on an advisory, or a stale `auditConfig.ignoreGhsas` entry, that
+# the pull request itself introduces compared with its base: one reported and
+# not accepted, or accepted and not reported. One that both sides have comes
+# from the advisory database, which changes without a commit here, and is the
+# daily audit's (`audit-drift.yml`). No path filter: the result follows from
+# the diff, so the check can be required.
+#
+# The two sides are the merge commit GitHub builds for the pull request and
+# its first parent, the commit of the base branch it was built on. The event's
+# `pull_request.base.sha` can be an older one, and what the base branch gained
+# since would then count as the pull request's.
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  audit-diff:
+    runs-on: ubuntu-latest
+    steps:
+      # Depth 2: the merge commit and its parents.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      # No install: the audit reads the lockfile of each side.
+      - name: Audit what the pull request adds
+        run: node .github/scripts/check-audit-diff.ts HEAD^1
