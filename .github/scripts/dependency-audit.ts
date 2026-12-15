@@ -22,6 +22,8 @@ export type IssueUpdate =
   | { action: 'none' }
   | { action: 'create'; body: string }
   | { action: 'update'; body: string; comment: string }
+  // The same advisories with other details, such as a fix now released: no comment.
+  | { action: 'refresh'; body: string }
   | { action: 'close'; comment: string }
 
 export const TRACKING_ISSUE_TITLE = 'Dependency audit: advisories to review'
@@ -224,6 +226,12 @@ function sameIds(left: string[], right: string[]): boolean {
   return sorted(left) === sorted(right)
 }
 
+/** GitHub may hand a body back with other line endings and no final newline. */
+function sameText(left: string, right: string): boolean {
+  const normalized = (body: string) => body.replaceAll('\r\n', '\n').trim()
+  return normalized(left) === normalized(right)
+}
+
 function changeComment(state: AuditState, marked: { unaccepted: string[]; stale: string[] }) {
   const reportedIds = state.unaccepted.map((entry) => entry.id)
   const newlyReported = state.unaccepted
@@ -265,23 +273,22 @@ export function trackingIssueUpdate(
   const body = trackingIssueBody(state)
   if (existingBody === undefined) return { action: 'create', body }
   const marked = markedIds(existingBody)
-  const unchanged =
+  const sameAdvisories =
     sameIds(
       marked.unaccepted,
       state.unaccepted.map((entry) => entry.id),
     ) && sameIds(marked.stale, state.stale)
-  return unchanged
-    ? { action: 'none' }
-    : { action: 'update', body, comment: changeComment(state, marked) }
+  if (!sameAdvisories) return { action: 'update', body, comment: changeComment(state, marked) }
+  return sameText(existingBody, body) ? { action: 'none' } : { action: 'refresh', body }
 }
 
-/** The Discord message for a change to the tracking issue; none when nothing changed. */
+/** The Discord message for a change to what the tracking issue lists; none without one. */
 export function discordMessage(
   state: AuditState,
   update: IssueUpdate,
   issueUrl: string,
 ): string | undefined {
-  if (update.action === 'none') return undefined
+  if (update.action === 'none' || update.action === 'refresh') return undefined
   const summary =
     update.action === 'create'
       ? changeComment(state, { unaccepted: [], stale: [] })

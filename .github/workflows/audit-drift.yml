@@ -8,7 +8,10 @@ name: Dependency audit drift
 # nothing: only the release waits on the audit (`audit.yml`).
 #
 # It also runs when the lockfile or the workspace file changes on main, so a
-# fix that lands closes the issue without waiting a day.
+# fix that lands closes the issue without waiting a day. A manual run audits
+# `main` as well, whichever branch it is started from: the issue is about
+# `main`, and a branch that fixes an advisory must not close it before it
+# merges.
 #
 # Each change to the issue is also posted to Discord, through the webhook in
 # the repository secret DISCORD_WEBHOOK_URL. Without the secret only the issue
@@ -39,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:

@@ -5,6 +5,8 @@
 // opens it when something is reported and not on `auditConfig.ignoreGhsas`, or listed
 // there and not reported; rewrites it with a comment when that changes; closes it when
 // the two match. Each of those is also posted to Discord when DISCORD_WEBHOOK_URL is set.
+// A detail that changes for an advisory already listed, such as the release that patches
+// it, rewrites the issue and says nothing.
 // Run locally without touching GitHub beyond a read, or Discord at all:
 //
 //   node .github/scripts/report-audit-drift.ts --dry-run [--ref <git-ref>]
@@ -129,10 +131,20 @@ switch (update.action) {
     if (issue === undefined) throw new Error('An update needs an open tracking issue')
     if (options.dryRun) console.log(`${update.body}\n---\n${update.comment}`)
     else {
-      ghWithBodyFile(['issue', 'edit', String(issue.number), '--repo', repo], update.body)
+      // The body last: its marker is what the next run compares, so a run that fails
+      // before it is repeated whole, and at worst comments twice.
       ghWithBodyFile(['issue', 'comment', String(issue.number), '--repo', repo], update.comment)
+      ghWithBodyFile(['issue', 'edit', String(issue.number), '--repo', repo], update.body)
     }
     console.log(`${said('update', 'Updated')} tracking issue #${issue.number} with a comment.`)
+    break
+  case 'refresh':
+    if (issue === undefined) throw new Error('A refresh needs an open tracking issue')
+    if (options.dryRun) console.log(update.body)
+    else ghWithBodyFile(['issue', 'edit', String(issue.number), '--repo', repo], update.body)
+    console.log(
+      `${said('rewrite', 'Rewrote')} tracking issue #${issue.number}: the details of what it lists changed.`,
+    )
     break
   case 'close':
     if (issue === undefined) throw new Error('Closing needs an open tracking issue')

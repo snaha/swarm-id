@@ -229,9 +229,19 @@ describe('trackingIssueUpdate', () => {
     assert.match(update.body, new RegExp(ID_C))
     assert.ok(update.body.startsWith(`<!-- dependency-audit unaccepted=${ID_A} stale=${ID_C} -->`))
   })
-  it('does nothing when the open issue carries the same ids', () => {
-    const cosmetic = `${trackingIssueBody(dirty)}\n\nEdited by hand.`
-    assert.deepEqual(trackingIssueUpdate(dirty, cosmetic), { action: 'none' })
+  it('does nothing when the open issue says the same', () => {
+    assert.deepEqual(trackingIssueUpdate(dirty, trackingIssueBody(dirty)), { action: 'none' })
+  })
+  it('does nothing when the open issue differs only in line endings', () => {
+    const stored = trackingIssueBody(dirty).trimEnd().replaceAll('\n', '\r\n')
+    assert.deepEqual(trackingIssueUpdate(dirty, stored), { action: 'none' })
+  })
+  it('rewrites the body without a comment when only the details of a listed advisory change', () => {
+    const patched = state([{ ...dirty.unaccepted[0], patchedVersions: '>=7.0.7' }], dirty.stale)
+    assert.deepEqual(trackingIssueUpdate(patched, trackingIssueBody(dirty)), {
+      action: 'refresh',
+      body: trackingIssueBody(patched),
+    })
   })
   it('updates the open issue with a comment naming what is new and what is gone', () => {
     const before = state([advisory(ID_B)], [ID_D])
@@ -264,6 +274,12 @@ describe('discordMessage', () => {
 
   it('is none when the issue does not change', () => {
     assert.equal(discordMessage(CLEAN, { action: 'none' }, ISSUE_URL), undefined)
+  })
+  it('is none when only the details in the issue change', () => {
+    const patched = state([{ ...advisory(ID_A), patchedVersions: '>=2.0.0' }], [ID_C])
+    const update = trackingIssueUpdate(patched, trackingIssueBody(dirty))
+    assert.equal(update.action, 'refresh')
+    assert.equal(discordMessage(patched, update, ISSUE_URL), undefined)
   })
   it('links a new issue and names what it lists', () => {
     const message = discordMessage(dirty, trackingIssueUpdate(dirty, undefined), ISSUE_URL) ?? ''
