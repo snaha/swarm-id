@@ -7,6 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
+
+**Context.** A round of the search read up to eleven entries and was settled only when every read
+above the highest entry found had answered. On the public gateway each of those misses can be the
+slow one (the entry above this one), so a round waited for the slowest of about ten.
+
+**Decision.** A round is settled by the two entries right above the highest one found reading as
+absent, and ends then. Reads still out are left to finish unheard.
+
+**Why.** Entries on a search path stay stored, so the first absent entry of a round says that every
+later one is absent: the reads past it carry nothing. The second miss is kept because Bee answers
+"not found" for an entry it failed to fetch, and one such answer would otherwise hide a newer
+state. What is given up is the check by the reads further up, which caught two such answers in a
+row. A lane whose two deciding entries are slow to miss is as slow as before.
+
 ## 2026-12-15 A state-pointer read waits ten read limits for a miss
 
 **Context.** Finding a lane's newest state entry needs a definite "not there" for every entry past

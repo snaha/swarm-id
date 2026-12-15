@@ -428,7 +428,7 @@ export async function readStatePointer(opts: {
       return false
     }
   }
-  const read = (seqs: number[]) => Promise.all(seqs.map(readEntry))
+  const read = (seqs: number[]) => seqs.map(readEntry)
   // The remembered entry is read too, alongside the search that starts from
   // it: what a browser remembers can outlive what it describes (a format
   // change moves every entry, a local chain is reset). Not there: search
