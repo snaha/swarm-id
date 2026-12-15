@@ -1,0 +1,48 @@
+# Posts to Discord when a nightly run of a suite does not succeed. GitHub tells
+# only the last editor of a `cron` line about one, so without this a red night
+# is seen by whoever opens the Actions tab (#1060).
+#
+# It watches the runs from outside rather than as a last step in each suite, so
+# a run that times out or never starts a job is posted too. Only scheduled runs
+# count: a pull request, a push and a release each have someone looking.
+# `workflow_run` takes this file from main, whichever branch the run was on.
+#
+# The webhook is the repository secret DISCORD_WEBHOOK_URL. Without it nothing
+# is posted. A suite renamed here or there must be renamed in both: GitHub
+# matches `workflows` by name and says nothing when none does.
+name: Nightly failure
+
+on:
+  workflow_run:
+    workflows: ['Live Contracts', 'Streaming Transfer', 'Three Devices']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    name: Post to Discord
+    if: |
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post the failed run
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          SUITE: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo 'DISCORD_WEBHOOK_URL is not set: nothing posted to Discord.'
+            exit 0
+          fi
+          jq --null-input '{
+            content: "**Nightly \(env.SUITE): \(env.CONCLUSION)** \(env.RUN_URL)",
+            allowed_mentions: { parse: [] }
+          }' |
+            curl --fail --silent --show-error --max-time 15 \
+              --header 'content-type: application/json' \
+              --data @- "$DISCORD_WEBHOOK_URL"
