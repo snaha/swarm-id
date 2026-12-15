@@ -173,8 +173,8 @@ importers:
         specifier: 14.0.0
         version: 14.0.0
       '@ethersphere/core-sdk':
-        specifier: 2.1.0
-        version: 2.1.0
+        specifier: 2.1.1
+        version: 2.1.1
       '@noble/curves':
         specifier: 1.2.0
         version: 1.2.0
@@ -1167,8 +1167,8 @@ packages:
     engines: {bee: 2.8.4-1e2944ec, beeApiVersion: 9.3.0, node: '>=22'}
     hasBin: true
 
-  '@ethersphere/core-sdk@2.1.0':
-    resolution: {integrity: sha512-+skzYSkKseSXAhw+Ufnh6Q1Su+UeXp3YZ9qHRxcdFiSjMlzydAEmoeP9ArabxQVE5ec0Imk2vPBhWdyvWFurgA==}
+  '@ethersphere/core-sdk@2.1.1':
+    resolution: {integrity: sha512-dtV25hdi4K4ogd35CPEPlzD9YcqvPsoM7MRlJcbZTUSea8Y0u8LzaN/YrTVSI7svJkGGnJZGBUKVoGA7cJuBnQ==}
     engines: {node: '>=22'}
 
   '@expressive-code/core@0.44.0':
@@ -6590,13 +6590,13 @@ snapshots:
 
   '@ethersphere/bee-js@14.0.0':
     dependencies:
-      '@ethersphere/core-sdk': 2.1.0
+      '@ethersphere/core-sdk': 2.1.1
       debug: 4.4.3
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
 
-  '@ethersphere/core-sdk@2.1.0':
+  '@ethersphere/core-sdk@2.1.1':
     dependencies:
       '@noble/curves': 1.9.7
 
