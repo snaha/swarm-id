@@ -175,7 +175,6 @@ describe("erasure-coded uploads against live cluster", () => {
       const data = randomPayload(ONE_BATCH)
 
       const ours = await uploadData(target, data, {
-        ...DEFERRED,
         redundancyLevel: 1,
         webSocket: {},
       })

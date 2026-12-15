@@ -62,7 +62,7 @@ import type { SplitChunk } from "@ethersphere/core-sdk"
 import type { RedundancyLevel } from "../types"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
-import { yieldToEventLoop } from "../utils/promise"
+import { CPU_SLICE_MS, yieldToEventLoop } from "../utils/promise"
 import { tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
@@ -692,15 +692,6 @@ export async function uploadDataStream(
   return writeTree(target, source, options, { size: options?.size })
 }
 
-/**
- * How long chunk preparation runs before it gives way. Encrypting and
- * addressing a chunk is over a millisecond of CPU, so a large payload in one
- * stretch keeps the thread from answering anything for seconds: a write-path
- * holder that cannot confirm its connection for six may not stamp until it is
- * confirmed again.
- */
-const PREPARE_SLICE_MS = 30
-
 async function writeTree(
   target: UploadTarget,
   source: AsyncIterable<Uint8Array>,
@@ -772,7 +763,11 @@ async function writeTree(
   try {
     let sliceStartedAt = performance.now()
     while (true) {
-      if (performance.now() - sliceStartedAt >= PREPARE_SLICE_MS) {
+      // Encrypting and addressing a chunk is over a millisecond of CPU, so a
+      // large payload in one stretch keeps the thread from answering anything
+      // for seconds: a write-path holder that cannot confirm its connection
+      // for six may not stamp until it is confirmed again.
+      if (performance.now() - sliceStartedAt >= CPU_SLICE_MS) {
         await yieldToEventLoop()
         sliceStartedAt = performance.now()
       }

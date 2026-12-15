@@ -39,6 +39,7 @@ import {
 } from "../types"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import { abortedError } from "../errors"
+import { inCpuSlices } from "../utils/promise"
 
 /**
  * The slice of a Bee client that reading chunks needs.
@@ -240,12 +241,12 @@ async function downloadAndProcessChunk(
     throw error
   }
 
-  let chunkData: Uint8Array
-  if (ref.encryptionKey) {
-    chunkData = decryptChunk(ref.encryptionKey, rawChunk)
-  } else {
-    chunkData = rawChunk
-  }
+  const { encryptionKey } = ref
+  // A batch of chunks can arrive at once, and decrypting them in one stretch
+  // would hold the thread.
+  const chunkData = encryptionKey
+    ? await inCpuSlices(() => decryptChunk(encryptionKey, rawChunk))
+    : rawChunk
 
   const decoded = decodeRedundancyLevel(
     readRawSpan(chunkData.subarray(0, SPAN_SIZE)),

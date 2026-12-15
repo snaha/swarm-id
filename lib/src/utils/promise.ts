@@ -101,3 +101,31 @@ export function yieldToEventLoop(): Promise<void> {
     channel.port2.postMessage(undefined)
   })
 }
+
+/**
+ * How long CPU work runs on the thread before it gives way. Long enough that
+ * yielding costs little, short enough that a page stays responsive and a
+ * write-path holder keeps answering the account bus.
+ */
+export const CPU_SLICE_MS = 30
+
+let sliceStartedAt = 0
+let lastInSlice: Promise<unknown> = Promise.resolve()
+
+/**
+ * Run a short piece of CPU work in turn with every other piece handed in
+ * here, letting waiting tasks run once {@link CPU_SLICE_MS} of it has gone by.
+ * For work whose inputs can all arrive at once, such as a batch of chunks to
+ * decrypt. One queue for the whole thread: two downloads share the slice.
+ */
+export function inCpuSlices<T>(work: () => T): Promise<T> {
+  const result = lastInSlice.then(async () => {
+    if (performance.now() - sliceStartedAt >= CPU_SLICE_MS) {
+      await yieldToEventLoop()
+      sliceStartedAt = performance.now()
+    }
+    return work()
+  })
+  lastInSlice = result.catch(() => {})
+  return result
+}
