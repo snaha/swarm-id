@@ -157,6 +157,28 @@ describe("findLatestSeq", () => {
     QUICK_MS,
   )
 
+  it(
+    "is inconclusive when an entry turns up further above after its round ended",
+    async () => {
+      // 512 and 4096 miss though 32768 is there, and 32768 answers only once
+      // the next round is being read.
+      let answerFar: (probe: Probe) => void = () => {}
+      const read = (seqs: number[]): Promise<Probe>[] => {
+        if (seqs.includes(120)) answerFar(true)
+        return seqs.map((seq) =>
+          seq === 32768
+            ? new Promise<Probe>((resolve) => (answerFar = resolve))
+            : Promise.resolve(seq <= 100),
+        )
+      }
+      expect(await findLatestSeq({ known: 0, read })).toEqual({
+        seq: 100,
+        inconclusive: true,
+      })
+    },
+    QUICK_MS,
+  )
+
   it("is conclusive when the unsettled read is below an entry that is present", async () => {
     // 64 and 512 are read in the same round; 512 being there settles it.
     const read = (seqs: number[]): Promise<Probe>[] =>

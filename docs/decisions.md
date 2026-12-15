@@ -14,13 +14,14 @@ above the highest entry found had answered. On the public gateway each of those 
 slow one (the entry above this one), so a round waited for the slowest of about ten.
 
 **Decision.** A round is settled by the two entries right above the highest one found reading as
-absent, and ends then. Reads still out are left to finish unheard.
+absent, and ends then. The reads still out are not waited for, but one that answers with an entry
+before the search is over leaves the search unsettled.
 
 **Why.** Entries on a search path stay stored, so the first absent entry of a round says that every
 later one is absent: the reads past it carry nothing. The second miss is kept because Bee answers
 "not found" for an entry it failed to fetch, and one such answer would otherwise hide a newer
-state. What is given up is the check by the reads further up, which caught two such answers in a
-row. A lane whose two deciding entries are slow to miss is as slow as before.
+state. The reads further up caught two such answers in a row; they still do when they answer
+while the search goes on, and no longer when they answer after it. A lane whose two deciding entries are slow to miss is as slow as before.
 
 ## 2026-12-15 A state-pointer read waits ten read limits for a miss
 

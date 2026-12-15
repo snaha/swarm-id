@@ -113,9 +113,9 @@ export function searchPath(seq: number): number[] {
  * are issued together and the search costs one round.
  *
  * `read` starts one read per entry and never rejects. A round ends as soon as
- * it is settled, and the reads still out are left to finish unheard: a miss
- * can take Bee most of a minute, and the ones past the first two say nothing
- * more.
+ * it is settled, without waiting for the reads still out: a miss can take Bee
+ * most of a minute, and the ones past the first two say nothing more. One of
+ * them answering with an entry while the search goes on leaves it unsettled.
  */
 export async function findLatestSeq(opts: {
   known: number
@@ -162,7 +162,13 @@ export async function findLatestSeq(opts: {
   const search = rounds()
   let step = search.next()
   while (!step.done) step = search.next(await readThrough(step.value))
-  return step.value
+  const { seq, inconclusive } = step.value
+  // A read further up that answered after its round ended is still heard:
+  // an entry there means a miss that settled a round was not one.
+  const missed = [...answers].some(
+    ([above, probe]) => probe === true && above > seq,
+  )
+  return { seq, inconclusive: inconclusive || missed }
 }
 
 /**
