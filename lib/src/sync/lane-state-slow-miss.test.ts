@@ -15,6 +15,7 @@ import { LANE_RESUME_TIMEOUT_MS } from "./batch-write-coordinator"
 import { LaneState } from "./lane-state"
 import { writePartitionState } from "./partition-state"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
+import { TimeoutError } from "../utils/promise"
 
 const BATCH_ID = new BatchId("ab".repeat(32))
 const ENCRYPTION_KEY = new Uint8Array(32).fill(7)
@@ -23,6 +24,9 @@ const OWNER = BACKUP_SIGNER.publicKey().address()
 
 /** A miss of the public gateway on 2026-12-15: a 404, after 11.5 s. */
 const SLOW_MISS_MS = 11_500
+
+/** A miss that one read waits out, and two rounds of a search do not. */
+const TWO_ROUND_MISS_MS = 40_000
 
 /** A store whose misses are a 404 that takes `missMs`, or never come. */
 class SlowMissStore extends MockChunkStore {
@@ -91,6 +95,30 @@ describe("a lane's state on a gateway whose misses are slow", () => {
       seq: 1,
     })
     expect(await resumed()).toEqual(counter)
+  })
+
+  it("gives up a publish whose look for the newest entry outlasts its limit", async () => {
+    const counter = new Uint32Array(NUM_BUCKETS)
+    await writePartitionState({
+      bee,
+      stamper: createMockStamper(),
+      batchId: BATCH_ID,
+      partition: 1,
+      localCounter: counter,
+      backupSigner: BACKUP_SIGNER,
+      swarmEncryptionKey: ENCRYPTION_KEY,
+      seq: 1,
+    })
+    // Two rounds, each settled by misses inside a read's own limit.
+    store.missMs = TWO_ROUND_MISS_MS
+    const outcome = lane()
+      .publish(counter)
+      .then(
+        () => "published",
+        (error: unknown) => error,
+      )
+    await vi.advanceTimersByTimeAsync(2 * TWO_ROUND_MISS_MS)
+    expect(await outcome).toBeInstanceOf(TimeoutError)
   })
 
   it("does not resume when the misses never come", async () => {

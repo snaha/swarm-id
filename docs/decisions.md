@@ -35,7 +35,8 @@ state could not be read; not writing".
 **Decision.** One read of a state-pointer entry may take ten read limits (60 s), the order of Bee's
 own bound. A lane's resume gets fifteen (90 s) and getting a lane 120 s in all; a read of a
 published counter gets ten. An upload's waits on the account's other contexts keep their 45 s,
-under a name of their own. The dApp's request timeout still counts that read: a write that began
+under a name of their own. The look for the newest entry a publish makes after one that failed is
+capped at 60 s: it holds the drive's write, and had no limit of its own. The dApp's request timeout still counts that read: a write that began
 before the lane's state was in can time out at the dApp while the read goes on, and the next write
 finds the lane ready.
 
@@ -44,6 +45,7 @@ and no guess. An entry that is there answers in tens of milliseconds, so only a 
 read that never answers still ends unsettled and the lane is not written to. A lane with many
 entries searches in several rounds, each waiting for its slowest miss, and can still run out of the
 resume's 90 s on a slow day: that fails as before and the next write tries again.
+
 ## 2026-12-15 A device that knows of no other writes the first roster slot, and a sign-in waits for a late miss
 
 **Context.** On 2026-12-15 the public gateway answered one absent roster slot with its 404 after

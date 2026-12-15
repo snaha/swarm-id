@@ -24,6 +24,18 @@ import {
   writePartitionState,
   type StatePointer,
 } from "./partition-state"
+import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
+import { withTimeout } from "../utils/promise"
+
+/** Read limits a publish may spend looking for the lane's newest entry. */
+const PUBLISH_LOOKUP_READ_LIMITS = 10
+/**
+ * How long a publish may look for the lane's newest entry. It holds the
+ * drive's write meanwhile, so it gets what one read of an entry may take and
+ * no more: a search that needs a second slow round fails the publish.
+ */
+const PUBLISH_LOOKUP_TIMEOUT_MS =
+  PUBLISH_LOOKUP_READ_LIMITS * SYNC_READ_TIMEOUT_MS
 
 export interface LaneStateOptions {
   bee: Bee
@@ -219,14 +231,18 @@ export class LaneState {
     }
     if (this.published === undefined || this.publishUnsettled) {
       const known = this.known
-      const { pointer, inconclusive } = await readStatePointer({
-        bee,
-        owner: this.owner,
-        swarmEncryptionKey,
-        batchId,
-        partition,
-        known,
-      })
+      const { pointer, inconclusive } = await withTimeout(
+        readStatePointer({
+          bee,
+          owner: this.owner,
+          swarmEncryptionKey,
+          batchId,
+          partition,
+          known,
+        }),
+        PUBLISH_LOOKUP_TIMEOUT_MS,
+        `Partition ${partition}'s newest state entry could not be found in time`,
+      )
       if (run !== this.run) throw superseded()
       // Ending below an entry this context knows of is a misread (`resume`).
       if (inconclusive || (known && (pointer?.seq ?? 0) < known.seq)) {
