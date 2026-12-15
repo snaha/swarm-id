@@ -67,6 +67,12 @@ services:
       # under swarm.snaha.net use this server too (`deploy-preview.yml`).
       - key: ALLOWED_ORIGINS
         value: 'https://swarm-id.snaha.net,https://swarm.snaha.net'
+      # What the payment rail's quotes are asked with (signaling/README.md).
+      # `deploy-do.yml` fills it in from the repository secret.
+      - key: RELAY_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: '${RELAY_API_KEY}'
 
 # Environment variables
 envs:

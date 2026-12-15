@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-14 Relay quotes go through our server, which holds the API key
+
+**Context.** Relay throttles quotes without an API key since 2026-12-11 and retires `/quote/v2` on
+2027-02-23. `/quote/v3` requires a key, and a key in the UI's bundle is public (#1120).
+
+**Decision.** The UI asks the signaling server for a quote (`POST /relay/quote/v3`), and the server
+adds the key. It accepts only the request the payment rail makes. Status polling and transaction
+indexing need no key and go from the browser to Relay.
+
+This is temporary. The long-term goal is to extract the payment system from Swarm ID into a separate
+service with its own hosting (fly.io, for example), and the key and this endpoint move there with it.
+
+**Why.** Relay's short-lived access tokens would let the browser ask directly, but only an App with
+elevated limits can mint them, and minting needs a server too. The signaling server already runs,
+deploys with the UI and has an origin allowlist, so it costs no new service. Proxying only the quote
+keeps a payment under way independent of our server and off our rate limit, which every user shares.
+There is no per-visitor limit: the client address is a spoofable header here, so someone who forges
+an origin can spend the 50 quotes a minute and leave others without a price. If that happens, ask
+Relay for elevated limits, which also opens access tokens, limited per visitor by Relay.
+
 ## 2026-12-14 The wait for the room names its own round trip, and two states at one number name neither
 
 **Context.** Two findings in review of #1171. The wait for the room (`settle`) decided whether a

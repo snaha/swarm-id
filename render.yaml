@@ -37,3 +37,6 @@ services:
         value: '24'
       - key: ALLOWED_ORIGINS
         value: https://swarm.snaha.net
+      # Set in Render's dashboard; `sync: false` keeps the value out of here.
+      - key: RELAY_API_KEY
+        sync: false

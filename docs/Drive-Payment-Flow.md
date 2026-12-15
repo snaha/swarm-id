@@ -147,7 +147,9 @@ all of them):
   answers as Gnosis.
 
 - **Relay** (`relay.ts`) — the bridged rail, a thin wrapper over `@relayprotocol/relay-sdk` (plain TS
-  core, no React, public mainnet API, no API key). It is the same rail the widget uses, proven for
+  core, no React). Relay prices a payment only for a request with an API key, so the rail asks our own
+  server for the quote (`signaling/src/relay-quote.ts`, which holds the key) and hands it to the SDK,
+  which carries the payment out against Relay's public API with no key. It is the same rail the widget uses, proven for
   Gnosis with xDAI output. **Offered only for an endpoint proven to be Gnosis mainnet**, in a shipped
   build as much as a dev one: Relay's delivery chain is fixed, so pointing the app at a fork or a
   testnet and paying over Relay would land real money on a chain the app never reads. SDK progress

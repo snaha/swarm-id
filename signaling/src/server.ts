@@ -19,6 +19,9 @@
  * broadcast: clients fan out per peer anyway (they pick relay vs DataChannel
  * per peer), so a broadcast would only hand anyone who guesses a topic a
  * one-to-many amplifier.
+ *
+ * The same process answers one plain HTTP request that has nothing to do with
+ * the bus: the payment rail's keyed quote (`relay-quote.ts`).
  */
 
 import { createServer } from 'node:http'
@@ -32,6 +35,7 @@ import {
   WS_CLOSE_JOIN_TIMEOUT,
 } from './protocol'
 import type { ServerMessage } from './protocol'
+import { RELAY_QUOTE_PATH, handleRelayQuote } from './relay-quote'
 
 // Topics are hex secrets derived per account (64 hex chars today); accept a
 // generous range so the derivation can evolve without a server deploy.
@@ -126,6 +130,10 @@ export interface SignalingServerOptions {
   port: number
   /** Origins allowed to connect; empty/absent allows all (dev). */
   allowedOrigins?: string[]
+  /** Relay's API key, held here so no browser has it. Absent refuses quotes. */
+  relayApiKey?: string
+  /** Relay's API, for the tests to stand in for. */
+  relayApiUrl?: string
   /**
    * Overrides for the bounds above. Present so tests can drive them in
    * milliseconds and single digits; the deployed service uses the defaults —
@@ -181,6 +189,14 @@ export function createSignalingServer(options: SignalingServerOptions): Promise<
     if (request.url === '/healthz') {
       response.writeHead(HTTP_OK, { 'content-type': 'text/plain' })
       response.end('ok')
+      return
+    }
+    if (request.url === RELAY_QUOTE_PATH) {
+      void handleRelayQuote(request, response, {
+        apiKey: options.relayApiKey,
+        allowedOrigins: options.allowedOrigins,
+        apiUrl: options.relayApiUrl,
+      })
       return
     }
     response.writeHead(HTTP_NOT_FOUND)

@@ -29,6 +29,7 @@
     "@sveltejs/kit": "3.2.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@swarm-id/eslint-rules": "workspace:*",
+    "@swarm-id/signaling": "workspace:*",
     "@tailwindcss/vite": "4.3.0",
     "@trivago/prettier-plugin-sort-imports": "6.0.2",
     "@types/node": "24.10.1",
@@ -58,7 +59,7 @@
   "dependencies": {
     "@ethersphere/bee-js": "13.2.0",
     "@internationalized/date": "3.12.4",
-    "@relayprotocol/relay-sdk": "7.0.2",
+    "@relayprotocol/relay-sdk": "9.2.1",
     "@scure/bip39": "1.6.0",
     "@snaha/swarm-id": "workspace:*",
     "@swarm-id/multichain": "workspace:*",

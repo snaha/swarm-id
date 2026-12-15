@@ -17,7 +17,10 @@ embeds `swarm-id.snaha.net`, both under `snaha.net`.
    use `/id`), and `PUBLIC_BUS_SIGNALING_URL` pointing at a
    [signaling server](../account-bus/) you run. The server is required to upload: an
    account's devices agree over it who writes which part of a drive, and a build with no
-   server reports `canUpload: false` with `no-account-bus`.
+   server reports `canUpload: false` with `no-account-bus`. Give it a Relay API key as
+   `RELAY_API_KEY` if your users should be able to pay for storage from networks other than
+   Gnosis: the server asks for those prices on the site's behalf. Set `ALLOWED_ORIGINS` to the
+   identity origin with it, or any site can use up your key's quota.
 2. Serve the build from a subdomain of your app's site, over HTTPS, with the same
    registrable domain. Ports do not affect site; the scheme and the registrable domain do.
 3. Point your `SwarmIdClient` at it with `iframeOrigin`.
