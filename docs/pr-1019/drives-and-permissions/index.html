@@ -169,8 +169,8 @@ and depth from the chain halfway to its stored expiry, at least every six hours,
 <code dir="auto">client.drive.list()</code> and <code dir="auto">client.stamp.get()</code>, and again at the expiry before it refuses the drive, so a
 storage price change or a top-up made elsewhere moves the moment rather than the refusal being
 wrong in either direction. A drive resized elsewhere is reported at its new <code dir="auto">depth</code>, fills to its
-new capacity, and fires both callbacks; an upload in flight on it when the resize is noticed is
-aborted. Each drive’s <code dir="auto">batchTTL</code> comes with where it
+new capacity, and fires both callbacks; an upload in flight on it when the resize is noticed may
+be aborted. Each drive’s <code dir="auto">batchTTL</code> comes with where it
 was read from (<code dir="auto">batchTTLSource</code>) and when (<code dir="auto">batchTTLMeasuredAt</code>), so an estimate can be shown as one
 and an exact reading aged. A drive bought moments ago is held back as <code dir="auto">stamp-warming-up</code> for the
 ten blocks Bee waits before stamping with a new batch, under a minute on Gnosis; <code dir="auto">usable</code> is
