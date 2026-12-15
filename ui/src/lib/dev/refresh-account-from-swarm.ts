@@ -22,6 +22,7 @@ import {
   mergeDevices,
   mergeDevicesList,
   mergePostageStamps,
+  restoreLocalSessionFields,
 } from '@snaha/swarm-id/internal'
 
 import { forgetAccountDeletedElsewhere } from '$lib/account-deleted'
@@ -80,7 +81,12 @@ export async function refreshAccountFromSwarm(accountId: string): Promise<Refres
     // collections with the local ones using the same LWW/tombstone primitives
     // the publish side uses, so a local change can't be clobbered by an older
     // remote value (and a local tombstone survives a stale remote active copy).
-    const mergedApps = mergeConnectedApps(account.connectedApps, state.connectedApps)
+    // The feeds carry no session fields, so this device's go back (as for a
+    // bus delta) unless the merged entry ended the session.
+    const mergedApps = restoreLocalSessionFields(
+      mergeConnectedApps(account.connectedApps, state.connectedApps),
+      account.connectedApps,
+    )
     const mergedStamps = mergePostageStamps(account.postageStamps, state.postageStamps)
     // Keep *this* device first-class even if no feed lists it yet.
     const mergedDevices = mergeDevices(

@@ -34,7 +34,7 @@ vi.hoisted(() => {
   localStorageStub.setItem(
     'swarm-id-accounts',
     JSON.stringify({
-      version: 1,
+      version: 2,
       data: [
         {
           id: 'a'.repeat(40),

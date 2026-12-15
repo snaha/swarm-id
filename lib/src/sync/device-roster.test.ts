@@ -3,13 +3,38 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { EthAddress, PrivateKey } from "@ethersphere/bee-js"
+import { makeSOCAddress } from "@ethersphere/core-sdk"
+import { makeEncryptedContentAddressedChunk, socChunkKey } from "../chunk"
+import { hexToUint8Array } from "../utils/hex"
 import type { Device } from "../schemas"
 
 // readRosterEntry downloads the device blob via downloadDataWithChunkAPI; mock it
 // to decode the index we encode into the SOC reference (see fakeBee below).
 const mockDownloadData = vi.fn()
-vi.mock("../proxy/download-data", () => ({
+vi.mock("../proxy/download-data", async (importOriginal) => ({
+  // The /soc probe checks and decrypts a whole SOC on the real path.
+  encryptedSOCFromParts: (
+    await importOriginal<typeof import("../proxy/download-data")>()
+  ).encryptedSOCFromParts,
   downloadDataWithChunkAPI: (...args: unknown[]) => mockDownloadData(...args),
+  // A slot read decrypts on the real path; here it is the fake's soc reader.
+  downloadEncryptedSOC: async (
+    bee: {
+      soc: {
+        makeReader(owner: unknown): {
+          download(
+            id: unknown,
+          ): Promise<{ payload: { toUint8Array(): Uint8Array } }>
+        }
+      }
+    },
+    owner: unknown,
+    identifier: unknown,
+  ) => ({
+    payload: (
+      await bee.soc.makeReader(owner).download(identifier)
+    ).payload.toUint8Array(),
+  }),
 }))
 
 import {
@@ -25,6 +50,7 @@ import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 const OWNER = new EthAddress("a".repeat(40))
 const ACCOUNT_ID = "b".repeat(40)
+const ENCRYPTION_KEY = "e".repeat(64)
 
 // Every test shares one ACCOUNT_ID/OWNER — forget the known-length memo between
 // tests so a warm scan in one test can't change another's probing.
@@ -44,7 +70,7 @@ function makeDevice(index: number): Device {
 // A reference whose first byte carries the roster index, so the mocked blob
 // download can return the right device without a real Swarm round-trip.
 function refForIndex(index: number): Uint8Array {
-  const ref = new Uint8Array(32)
+  const ref = new Uint8Array(64)
   ref[0] = index
   return ref
 }
@@ -90,6 +116,58 @@ function fakeBee(presentIndices: Set<number>, probed?: number[]) {
   }
 }
 
+describe("readRoster — a slot whose payload is no reference", () => {
+  beforeEach(() => {
+    mockDownloadData.mockReset()
+    mockDownloadData.mockImplementation((_bee: unknown, refHex: string) => {
+      const index = parseInt(refHex.slice(0, 2), 16)
+      return new TextEncoder().encode(JSON.stringify(makeDevice(index)))
+    })
+  })
+
+  /** Slot 0 resolves to a payload of the wrong length; `present` are real. */
+  function beeWithGarbageAtZero(present: Set<number>) {
+    const real = fakeBee(present)
+    const zero = rosterIdentifier(rosterTopic(ACCOUNT_ID), 0n).toHex()
+    const GARBAGE_BYTES = 10
+    return {
+      soc: {
+        makeReader: () => ({
+          download: async (identifier: { toHex(): string }) =>
+            identifier.toHex() === zero
+              ? {
+                  payload: {
+                    toUint8Array: () => new Uint8Array(GARBAGE_BYTES),
+                  },
+                }
+              : real.soc.makeReader().download(identifier),
+        }),
+      },
+    }
+  }
+
+  it("is a hole: the scan reads past it", async () => {
+    const devices = await readRoster({
+      bee: beeWithGarbageAtZero(new Set([1])) as never,
+      accountId: ACCOUNT_ID,
+      owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
+    })
+    expect(devices.map((d) => d.deviceId)).toEqual(["dev-1"])
+  })
+
+  it("does not make an otherwise empty roster inconclusive", async () => {
+    await expect(
+      readRoster({
+        bee: beeWithGarbageAtZero(new Set()) as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
+    ).resolves.toEqual([])
+  })
+})
+
 describe("readRoster — windowed-parallel scan", () => {
   beforeEach(() => {
     mockDownloadData.mockReset()
@@ -106,6 +184,7 @@ describe("readRoster — windowed-parallel scan", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices.map((d) => d.deviceId).sort()).toEqual([
       "dev-0",
@@ -123,6 +202,7 @@ describe("readRoster — windowed-parallel scan", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices.map((d) => d.deviceId).sort()).toEqual([
       "dev-0",
@@ -140,6 +220,7 @@ describe("readRoster — windowed-parallel scan", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices).toHaveLength(18)
     expect(devices.some((d) => d.deviceId === "dev-17")).toBe(true)
@@ -151,6 +232,7 @@ describe("readRoster — windowed-parallel scan", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices).toEqual([])
   })
@@ -255,6 +337,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     await vi.advanceTimersByTimeAsync(ROSTER_READ_TIMEOUT_MS) // fire the hang
     expect((await promise).map((d) => d.deviceId)).toEqual(["dev-0"])
@@ -271,6 +354,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     promise.catch(() => {})
     await vi.advanceTimersByTimeAsync(SLOW_GATEWAY_READ_MS)
@@ -287,6 +371,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     await vi.advanceTimersByTimeAsync(ROSTER_READ_TIMEOUT_MS)
     const devices = await promise
@@ -302,6 +387,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     // Attach the rejection assertion before advancing timers so the rejection is
     // handled (no unhandled-rejection noise).
@@ -324,6 +410,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices).toHaveLength(17)
     expect(devices.some((d) => d.deviceId === "dev-16")).toBe(true)
@@ -339,6 +426,7 @@ describe("readRoster — a timed-out read is not end-of-feed", () => {
       bee: fake.bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices).toHaveLength(16)
     // 16 (window 0) + 16 (window 1, all clean miss → stop). No retry round.
@@ -364,14 +452,24 @@ describe("readRoster / ensureInRoster — inconclusive is not empty", () => {
       alwaysServerError: 0,
     })
     await expect(
-      readRoster({ bee: bee as never, accountId: ACCOUNT_ID, owner: OWNER }),
+      readRoster({
+        bee: bee as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
     ).rejects.toBeInstanceOf(RosterScanInconclusiveError)
   })
 
   it("still returns [] for a genuinely empty roster (clean 404 at index 0)", async () => {
     const bee = fakeBee(new Set())
     await expect(
-      readRoster({ bee: bee as never, accountId: ACCOUNT_ID, owner: OWNER }),
+      readRoster({
+        bee: bee as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
     ).resolves.toEqual([])
   })
 
@@ -498,8 +596,37 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
     })
   }
 
-  function socPayload200(index: number): Response {
-    return new Response(new Uint8Array(refForIndex(index)), { status: 200 })
+  /** A key that can sign, so `/soc` can serve a SOC that checks out. */
+  const SOC_SIGNER = new PrivateKey("22".repeat(32))
+  const SOC_OWNER = SOC_SIGNER.publicKey().address()
+
+  /**
+   * Bee's `/soc` answer for a present slot, asked with
+   * `Swarm-Only-Root-Chunk`: the wrapped chunk with its span, and the
+   * signature in a header. `signer` signs it, `withSignature` leaves it out.
+   */
+  function socPayload200(
+    index: number,
+    { signer = SOC_SIGNER, withSignature = true } = {},
+  ): Response {
+    const identifier = rosterIdentifier(rosterTopic(ACCOUNT_ID), BigInt(index))
+    const key = socChunkKey(
+      hexToUint8Array(ENCRYPTION_KEY),
+      makeSOCAddress(identifier, SOC_OWNER).toUint8Array(),
+    )
+    const chunk = makeEncryptedContentAddressedChunk(refForIndex(index), key)
+    const signature = signer.sign(
+      new Uint8Array([
+        ...identifier.toUint8Array(),
+        ...chunk.address.toUint8Array(),
+      ]),
+    )
+    return new Response(new Uint8Array(chunk.data), {
+      status: 200,
+      headers: withSignature
+        ? { "swarm-soc-signature": signature.toHex() }
+        : {},
+    })
   }
 
   beforeEach(() => {
@@ -519,7 +646,12 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
     // confirms every slot empty → [], so bootstrap can proceed (#457).
     const { bee } = fakeSmallClusterBee({})
     await expect(
-      readRoster({ bee: bee as never, accountId: ACCOUNT_ID, owner: OWNER }),
+      readRoster({
+        bee: bee as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
     ).resolves.toEqual([])
   })
 
@@ -539,19 +671,40 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
     expect(bee.chunk.download).toHaveBeenCalled()
   })
 
-  it("folds a device the /chunks blip hid when /soc serves the slot (200)", async () => {
-    // Slot 0 present but its /chunks read 500s; /soc returns the payload → the
-    // device is recovered, and the clean /soc 404 on the next window ends the scan.
-    const { bee } = fakeSmallClusterBee({
+  it("recovers a slot /soc serves but /chunks could not read", async () => {
+    // Slot 0 present but its /chunks read 500s. /soc returns the whole SOC.
+    const { bee, fetchSpy } = fakeSmallClusterBee({
       socResponses: new Map([[0, () => socPayload200(0)]]),
     })
     const devices = await readRoster({
       bee: bee as never,
       accountId: ACCOUNT_ID,
-      owner: OWNER,
+      owner: SOC_OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices.map((d) => d.deviceId)).toEqual(["dev-0"])
+    const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(init.headers).toEqual({ "Swarm-Only-Root-Chunk": "true" })
   })
+
+  for (const [name, options] of [
+    ["has no signature", { withSignature: false }],
+    ["is signed by another key", { signer: new PrivateKey("33".repeat(32)) }],
+  ] as const) {
+    it(`leaves a /soc slot that ${name} for the next scan`, async () => {
+      const { bee } = fakeSmallClusterBee({
+        socResponses: new Map([[0, () => socPayload200(0, options)]]),
+      })
+      await expect(
+        readRoster({
+          bee: bee as never,
+          accountId: ACCOUNT_ID,
+          owner: SOC_OWNER,
+          encryptionKey: ENCRYPTION_KEY,
+        }),
+      ).rejects.toBeInstanceOf(RosterScanInconclusiveError)
+    })
+  }
 
   it("treats a route-missing plain-text 404 as inconclusive, not absent", async () => {
     // A gateway that doesn't route GET /soc 404s EVERY probe. Trusting it would
@@ -563,7 +716,12 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
       ),
     })
     await expect(
-      readRoster({ bee: bee as never, accountId: ACCOUNT_ID, owner: OWNER }),
+      readRoster({
+        bee: bee as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
     ).rejects.toBeInstanceOf(RosterScanInconclusiveError)
   })
 
@@ -577,7 +735,12 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
       ),
     })
     await expect(
-      readRoster({ bee: bee as never, accountId: ACCOUNT_ID, owner: OWNER }),
+      readRoster({
+        bee: bee as never,
+        accountId: ACCOUNT_ID,
+        owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
+      }),
     ).rejects.toBeInstanceOf(RosterScanInconclusiveError)
   })
 
@@ -596,6 +759,7 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
         bee: bee as never,
         accountId: ACCOUNT_ID,
         owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
       })
       const assertion = expect(promise).rejects.toBeInstanceOf(
         RosterScanInconclusiveError,
@@ -619,6 +783,7 @@ describe("readRoster — /soc absence probe on an inconclusive /chunks read (#45
       bee: bee as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
     expect(devices).toHaveLength(2)
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -631,6 +796,7 @@ describe("readRoster — known-length memo (#400)", () => {
       bee: fakeBee(present, probed) as never,
       accountId: ACCOUNT_ID,
       owner: OWNER,
+      encryptionKey: ENCRYPTION_KEY,
     })
 
   beforeEach(() => {

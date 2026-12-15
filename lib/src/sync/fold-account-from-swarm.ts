@@ -128,6 +128,7 @@ async function doFoldAccountFromSwarm(opts: {
     bee: opts.bee,
     accountId: opts.accountId,
     owner,
+    encryptionKey: swarmEncryptionKey,
   })
   if (devices.length === 0) return undefined
 
@@ -148,6 +149,7 @@ async function doFoldAccountFromSwarm(opts: {
             accountId: opts.accountId,
             deviceId: device.deviceId,
             owner,
+            encryptionKey: swarmEncryptionKey,
           }).catch(() => undefined),
         ),
     )

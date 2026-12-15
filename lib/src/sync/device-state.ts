@@ -39,6 +39,7 @@ import {
   type PostageStamp,
 } from "../schemas"
 import {
+  portableConnectedApp,
   serializeConnectedApp,
   serializePostageStamp,
 } from "../utils/storage-managers"
@@ -176,7 +177,10 @@ export function serializeDeviceState(
     accountId,
     deviceId,
     timestamp: Date.now(),
-    connectedApps: view.connectedApps.map(serializeConnectedApp),
+    // Session material stays on the device (`portableConnectedApp`).
+    connectedApps: view.connectedApps.map((app) =>
+      portableConnectedApp(serializeConnectedApp(app)),
+    ),
     postageStamps: view.postageStamps.map(serializePostageStamp),
     accountName: view.accountName,
     defaultPostageStampBatchID: view.defaultPostageStampBatchID,
@@ -257,6 +261,11 @@ async function withDeviceStateFeedLock<T>(
  * (`withDeviceStateFeedLock`). Runs inside the caller's
  * `BatchWriteCoordinator.withWrite` (partition lease + the batch's Web Lock
  * already held), which supplies `target`.
+ *
+ * Two layers, both encrypted (GHSA-6fh9-7572-rmf9): the view under a fresh
+ * random key, and the feed update — which carries the view's reference, and
+ * with it that key — under the account's `encryptionKey`. The reference never
+ * reaches Swarm in the clear.
  */
 export function writeDeviceState(
   opts: WriteDeviceStateOptions,
@@ -273,7 +282,7 @@ async function writeDeviceStateLocked(
   const json = serializeDeviceState(opts.accountId, opts.deviceId, opts.view)
   const bytes = new TextEncoder().encode(JSON.stringify(json))
   const uploadResult = await uploadData(opts.target, bytes, {
-    encryptionKey: hexToUint8Array(opts.encryptionKey),
+    encryptionKey: true,
   })
   const chunkAddresses = uploadResult.chunkAddresses ?? []
   const refBytes = new Reference(uploadResult.reference).toUint8Array()
@@ -282,6 +291,7 @@ async function writeDeviceStateLocked(
     BigInt(Math.floor(Date.now() / 1000)),
     refBytes,
     opts.target,
+    hexToUint8Array(opts.encryptionKey),
   )
   chunkAddresses.push(updateResult.socAddress)
   return { reference: uploadResult.reference, chunkAddresses }
@@ -352,9 +362,15 @@ export async function readLatestDeviceState(opts: {
   accountId: string
   deviceId: string
   owner: EthAddress
+  encryptionKey: string
 }): Promise<DeviceStateSnapshot | undefined> {
   const topic = deviceStateTopic(opts.accountId, opts.deviceId)
-  const finder = new AsyncEpochFinder(opts.bee, topic, opts.owner)
+  const finder = new AsyncEpochFinder(
+    opts.bee,
+    topic,
+    opts.owner,
+    hexToUint8Array(opts.encryptionKey),
+  )
   const refBytes = await finder.findAt(BigInt(Math.floor(Date.now() / 1000)))
   if (!refBytes) return undefined
   const data = await downloadDataWithChunkAPI(

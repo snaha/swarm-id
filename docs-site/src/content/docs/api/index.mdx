@@ -1201,7 +1201,7 @@ console.log('Chunk size:', chunk.length)
 
 ## SOC (`client.soc`)
 
-SOC (Single Owner Chunk) methods provide read/write helpers for SOCs, which are signed chunks owned by an Ethereum address. Uploads via `SOCWriter.upload` are encrypted by default and return an `encryptionKey` for later decryption.
+SOC (Single Owner Chunk) methods provide read/write helpers for SOCs, which are signed chunks owned by an Ethereum address. Uploads via `SOCWriter.upload` are encrypted by default and return an `encryptionKey` for later decryption. The chunk is not encrypted with that key itself but with one derived from it and the SOC's address, see [Encrypted SOCs](#encrypted-socs).
 
 ### `client.soc.makeReader(ownerAddress, requestOptions?)`
 
@@ -1328,6 +1328,54 @@ console.log('Owner:', soc.owner)
 | `payload`    | `Uint8Array` | SOC payload data      |
 | `address`    | `string`     | SOC address/reference |
 | `owner`      | `string`     | SOC owner address     |
+
+### Encrypted SOCs
+
+What an encrypted SOC holds, for reading one without this library. Through the client nothing
+changes: `download` and `rawDownload` take the `encryptionKey` the upload returned. The same
+applies to an encrypted feed update, which is an encrypted SOC at the update's address.
+
+A SOC wraps one content-addressed chunk: `identifier (32) ‖ signature (65) ‖ span (8) ‖
+payload`. In an encrypted SOC that chunk is encrypted the way Bee encrypts chunks: the payload is
+padded to 4,096 bytes with random bytes, then span and payload are encrypted with Swarm's chunk
+cipher. The signature covers the identifier and the address of the encrypted chunk.
+
+The key the chunk is encrypted with is not the returned `encryptionKey` but the **chunk key**,
+derived from it and the SOC's address:
+
+```text
+socAddress = keccak256(identifier ‖ owner)                       // owner: 20-byte address
+chunkKey   = keccak256("swarm-id/soc-chunk-key/v1" ‖ encryptionKey ‖ socAddress)
+```
+
+The string is its UTF-8 bytes, and `‖` is concatenation. Swarm's chunk cipher XORs the data with
+a keystream that depends only on the key, so two chunks encrypted under one key share it, and
+knowing one plaintext reveals the other. Binding the key to the address gives every SOC its own
+keystream, so an app can reuse one `encryptionKey` across SOCs, or across every update of a feed,
+without that leak. A SOC rewritten at the same address keeps its keystream: avoid writing two
+secret payloads to one address under one key.
+
+Decrypting with `encryptionKey` directly gives garbage. A reader on bee-js and core-sdk derives
+the chunk key first:
+
+```typescript
+import { Bee } from '@ethersphere/bee-js'
+import { decryptChunk, keccak256, makeSOCAddress } from '@ethersphere/core-sdk'
+
+const SOC_HEADER_SIZE = 32 + 65 // identifier + signature
+
+const socAddress = makeSOCAddress(identifier, owner).toUint8Array()
+const chunkKey = keccak256(
+  new Uint8Array([
+    ...new TextEncoder().encode('swarm-id/soc-chunk-key/v1'),
+    ...encryptionKey,
+    ...socAddress,
+  ]),
+)
+const soc = await new Bee(beeUrl).chunk.download(socAddress)
+const { span, data } = decryptChunk(soc.slice(SOC_HEADER_SIZE), chunkKey)
+const payload = data.slice(0, Number(span))
+```
 
 ---
 

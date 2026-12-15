@@ -12,7 +12,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { Identifier, PrivateKey, EthAddress } from "@ethersphere/bee-js"
-import { keccak256 } from "@ethersphere/core-sdk"
+import { keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import { uploadSOC, type UploadTarget } from "./upload"
 import { downloadEncryptedSOC, downloadSOC } from "./download-data"
@@ -387,5 +387,64 @@ describe("Encrypted SOC round-trip integration", () => {
         // Expected - wrong key can cause decryption errors
       }
     })
+  })
+})
+
+// Swarm's chunk encryption XORs with a keystream fixed by the key. One key
+// over many SOCs would let a payload known in one chunk decrypt the same
+// bytes of every other (GHSA-6fh9-7572-rmf9).
+describe("SOCs encrypted under one key", () => {
+  const SOC_HEADER_BYTES = 32 + 65
+  const SPAN_BYTES = 8
+  const SECRET_BYTES = 32
+  let originalFetch: typeof global.fetch
+  let store: MockChunkStore
+  let signer: PrivateKey
+
+  beforeEach(() => {
+    originalFetch = global.fetch
+    store = new MockChunkStore()
+    signer = createTestSigner()
+    mockFetch(store, signer.publicKey().address())
+  })
+
+  afterEach(() => {
+    global.fetch = originalFetch
+  })
+
+  /** The encrypted payload bytes of the SOC at `identifier`, as stored. */
+  async function storedPayload(identifier: Identifier): Promise<Uint8Array> {
+    const address = makeSOCAddress(identifier, signer.publicKey().address())
+    const chunk = await store.get(address.toHex())
+    return chunk.slice(SOC_HEADER_BYTES + SPAN_BYTES)
+  }
+
+  it("don't share a keystream", async () => {
+    const key = crypto.getRandomValues(new Uint8Array(32))
+    const target: UploadTarget = {
+      mode: "subsidised",
+      gatewayUrl: "http://localhost:1633",
+    }
+    const known = new TextEncoder().encode(
+      '{"referenceHex":"' + "ab".repeat(32) + '"}',
+    )
+    const secret = crypto.getRandomValues(new Uint8Array(SECRET_BYTES))
+    const knownId = createTestIdentifier("known")
+    const secretId = createTestIdentifier("secret")
+    await uploadSOC(target, signer, knownId, known, { encryptionKey: key })
+    await uploadSOC(target, signer, secretId, secret, { encryptionKey: key })
+
+    const knownCipher = await storedPayload(knownId)
+    const secretCipher = await storedPayload(secretId)
+    const recovered = secretCipher
+      .slice(0, SECRET_BYTES)
+      .map((byte, i) => byte ^ knownCipher[i] ^ known[i])
+    expect(uint8ArrayToHex(recovered)).not.toBe(uint8ArrayToHex(secret))
+
+    // Each still reads back with the key the caller holds.
+    const bee = createMockBee(store)
+    const owner = signer.publicKey().address()
+    const read = await downloadEncryptedSOC(bee, owner, secretId, key)
+    expect(uint8ArrayToHex(read.payload)).toBe(uint8ArrayToHex(secret))
   })
 })

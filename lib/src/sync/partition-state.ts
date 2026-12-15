@@ -73,7 +73,6 @@ import {
   type Probe,
 } from "./state-pointer-search"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
-import { readPartitionStateV1 } from "./partition-state-v1"
 
 /** Length of a Swarm encrypted reference: 32-byte address + 32-byte key. */
 const ENCRYPTED_REFERENCE_BYTES = 64
@@ -91,8 +90,7 @@ const ZERO_CHUNK_REF = new Uint8Array(ENCRYPTED_REFERENCE_BYTES)
 
 /**
  * Domain-separation tag for partition-state-feed topics. `v2` is the SBU1
- * leaf layout; a partition with no `v2` state resumes from its `v1` state
- * (fixed-width uint16/uint32 chunks, `partition-state-v1.ts`, #1109).
+ * leaf layout.
  */
 const PARTITION_STATE_TOPIC_DOMAIN = "swarm-id-partition-state-v2"
 
@@ -444,10 +442,8 @@ export async function readStatePointer(opts: {
  * Read the latest published partition state and reconstruct the
  * `localCounter` array — the previous holder's per-bucket high-water.
  *
- * With no state in this format, resumes from the state 0.8.x published
- * (`readPartitionStateV1`), or from a zero-filled array when there is none
- * either: nothing has been published on the partition yet. We resume at exactly
- * the published
+ * With no published state, resumes from a zero-filled array: nothing has been
+ * published on the partition yet. We resume at exactly the published
  * counter: an unclean-crash window where a peer stamped past its last
  * publish is not defended against — that data was never durably persisted
  * anyway, so overwriting those slots loses nothing of value.
@@ -534,21 +530,9 @@ export async function readPartitionState(
     return { unchanged: false, readFailed: true }
   }
 
-  // Nothing published in this format: resume from what 0.8.x published, if
-  // anything (#1109), and from zero on a fresh partition.
+  // Nothing published: a fresh partition starts from zero.
   if (!pointer) {
-    const v1 = await readPartitionStateV1({
-      bee,
-      owner,
-      swarmEncryptionKey,
-      batchId,
-      partition,
-    })
-    if (v1.readFailed) return { unchanged: false, readFailed: true }
-    return {
-      localCounter: v1.localCounter ?? new Uint32Array(NUM_BUCKETS),
-      unchanged: false,
-    }
+    return { localCounter: new Uint32Array(NUM_BUCKETS), unchanged: false }
   }
 
   const { referenceHex, seq } = pointer

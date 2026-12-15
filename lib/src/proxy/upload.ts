@@ -32,6 +32,8 @@ import type {
 import {
   makeContentAddressedChunk,
   makeEncryptedContentAddressedChunk,
+  generateRandomKey,
+  socChunkKey,
   calculateChunkAddress,
   DEFAULT_UPLOAD_CONCURRENCY,
   SPAN_SIZE,
@@ -889,26 +891,29 @@ export async function uploadSOC(
     )
   }
 
-  const isEncrypted = options?.encryptionKey !== undefined
+  const owner = signer.publicKey().address()
+  const socAddressBytes = makeSOCAddress(identifier, owner).toUint8Array()
 
   // Build chunk and determine what to sign/send
   let chunkAddress: Uint8Array
   let socBody: Uint8Array
   let encryptionKeyResult: Uint8Array | undefined
 
-  if (isEncrypted) {
+  const givenKey = options?.encryptionKey
+  if (givenKey !== undefined) {
     // For encrypted SOC: use makeEncryptedContentAddressedChunk
     // This encrypts both span and payload, giving us the correct address for signing
-    const encryptionKey =
-      options.encryptionKey === true ? undefined : options.encryptionKey
+    // The caller keeps the key it gave (or was given); the chunk itself is
+    // encrypted with that key bound to this SOC (`socChunkKey`).
+    const encryptionKey = givenKey === true ? generateRandomKey() : givenKey
     const encryptedChunk = makeEncryptedContentAddressedChunk(
       data,
-      encryptionKey,
+      socChunkKey(encryptionKey, socAddressBytes),
     )
 
     chunkAddress = encryptedChunk.address.toUint8Array()
     socBody = encryptedChunk.data
-    encryptionKeyResult = encryptedChunk.encryptionKey
+    encryptionKeyResult = encryptionKey
   } else {
     // For plain SOC: use unencrypted CAC
     const cac = makeContentAddressedChunk(data)
@@ -916,15 +921,12 @@ export async function uploadSOC(
     socBody = cac.data
   }
 
-  const owner = signer.publicKey().address()
-
   // Sign: hash(identifier + chunkAddress)
   // For encrypted SOCs, this is the encrypted chunk address
   // For plain SOCs, this is the unencrypted chunk address
   const toSign = Bytes.concat(identifier.toUint8Array(), chunkAddress)
   const signature = signer.sign(toSign)
 
-  const socAddressBytes = makeSOCAddress(identifier, owner).toUint8Array()
   const tagUid = await postSOC(
     target,
     { owner, identifier, signature, socAddress: socAddressBytes, socBody },

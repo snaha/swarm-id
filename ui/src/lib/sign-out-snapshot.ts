@@ -15,6 +15,7 @@ import {
   SyncedAccountSchemaV1,
   decryptSeed,
   deriveKeyFromSecret,
+  dropExposedKeys,
   encryptSeed,
   isSignedOutAccount,
   randomSalt,
@@ -23,7 +24,9 @@ import {
 
 import type { Account } from '$lib/types'
 
-const SNAPSHOT_VERSION = 1
+const SNAPSHOT_VERSION = 2
+/** A snapshot from before the key rotation: its drives' signer keys are public. */
+const SNAPSHOT_VERSION_BEFORE_ROTATION = 1
 const SNAPSHOT_KEY_INFO = 'swarm-id-signout-state-v1'
 
 interface SnapshotEnvelope {
@@ -68,7 +71,8 @@ export async function decryptSignOutSnapshot(
   const envelope = JSON.parse(encryptedState) as SnapshotEnvelope
   if (
     envelope.format !== 'swarm-id-signout-state' ||
-    envelope.version !== SNAPSHOT_VERSION ||
+    (envelope.version !== SNAPSHOT_VERSION &&
+      envelope.version !== SNAPSHOT_VERSION_BEFORE_ROTATION) ||
     typeof envelope.salt !== 'string' ||
     typeof envelope.payload !== 'string'
   ) {
@@ -78,5 +82,6 @@ export async function decryptSignOutSnapshot(
   const key = await deriveSnapshotKey(derivationKey, hexToUint8Array(envelope.salt))
   const plaintext = await decryptSeed(envelope.payload, key)
   const raw: unknown = JSON.parse(new TextDecoder().decode(plaintext))
-  return SyncedAccountSchemaV1.parse(raw)
+  const account = SyncedAccountSchemaV1.parse(raw)
+  return envelope.version === SNAPSHOT_VERSION_BEFORE_ROTATION ? dropExposedKeys(account) : account
 }

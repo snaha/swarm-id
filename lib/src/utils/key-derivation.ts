@@ -6,8 +6,12 @@
  *
  * Every derived key is one HMAC-SHA256 of a parent key under a label:
  * `deriveSecret(parentKey, label)`. The labels below are the fixed points of
- * the derivation tree (docs-site: Key Derivation); an app secret uses the
- * app's origin as its label instead.
+ * the derivation tree (docs-site: Key Derivation); an app secret uses
+ * `APP_SECRET_LABEL_PREFIX` + the app's origin.
+ *
+ * The `-v2` labels replaced keys GHSA-6fh9-7572-rmf9 exposed: the sync feeds
+ * published the Swarm encryption key, and the account state it decrypted
+ * carried the app secrets and the postage signer.
  */
 
 import { PrivateKey } from "@ethersphere/bee-js"
@@ -18,9 +22,11 @@ import { hexToUint8Array, uint8ArrayToHex } from "./hex"
 /** Master key → the stored derivation key */
 export const DERIVATION_KEY_LABEL = "derivation-key"
 /** Derivation key → the Swarm encryption key */
-export const SWARM_ENCRYPTION_LABEL = "swarm-encryption"
+export const SWARM_ENCRYPTION_LABEL = "swarm-encryption-v2"
 /** Derivation key → the postage signer that stamps the account's uploads */
-export const POSTAGE_SIGNER_LABEL = "postage-signer"
+export const POSTAGE_SIGNER_LABEL = "postage-signer-v2"
+/** Master key → an app's secret, under this prefix followed by the app's origin */
+export const APP_SECRET_LABEL_PREFIX = "app-secret-v2:"
 /** Swarm encryption key → the backup signer that owns every feed */
 export const BACKUP_KEY_LABEL = "backup-key"
 /** Derivation key → the account-wide ACT sharing key (#519) */

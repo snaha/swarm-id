@@ -309,7 +309,7 @@ export const LocalVaultSchemaV1 = z.object({
  * The account is the single-level aggregate root (the identity tier was
  * collapsed into it). It is the app-facing identity: `id` is the address apps
  * connect to and `publicKey` is surfaced to dApps. Apps receive a per-app
- * DERIVED key (`deriveSecret(masterKey, appOrigin)` → app key) — never the
+ * DERIVED key (`deriveSecret(masterKey, APP_SECRET_LABEL_PREFIX + appOrigin)`) — never the
  * account private key, which is the mnemonic-equivalent root and is exposed only
  * after an explicit permission/signing request. The account OWNS its connected
  * apps and postage stamps as nested collections rather than via foreign-key

@@ -34,6 +34,24 @@ const blobs = new Map<string, Uint8Array>()
 let socWriteGate: () => Promise<void>
 
 vi.mock("../proxy/download-data", () => ({
+  // A slot read decrypts on the real path; here it is the fake's soc reader.
+  downloadEncryptedSOC: async (
+    bee: {
+      soc: {
+        makeReader(owner: unknown): {
+          download(
+            id: unknown,
+          ): Promise<{ payload: { toUint8Array(): Uint8Array } }>
+        }
+      }
+    },
+    owner: unknown,
+    identifier: unknown,
+  ) => ({
+    payload: (
+      await bee.soc.makeReader(owner).download(identifier)
+    ).payload.toUint8Array(),
+  }),
   downloadDataWithChunkAPI: async (_bee: unknown, refHex: string) => {
     const blob = blobs.get(refHex)
     if (!blob) throw Object.assign(new Error("not found"), { status: 404 })
@@ -46,7 +64,11 @@ vi.mock("../proxy/upload", async (importActual) => {
   return {
     ...actual,
     uploadData: vi.fn(async (_target: unknown, blob: Uint8Array) => {
-      const reference = uint8ArrayToHex(keccak256(blob)) as string
+      // An encrypted reference: address ‖ key, 64 bytes.
+      const address = keccak256(blob)
+      const reference = uint8ArrayToHex(
+        new Uint8Array([...address, ...keccak256(address)]),
+      ) as string
       blobs.set(reference, blob)
       return { reference }
     }),
@@ -76,6 +98,7 @@ import {
 
 const OWNER = new EthAddress("a".repeat(40))
 const ACCOUNT_ID = "b".repeat(40)
+const ENCRYPTION_KEY = "e".repeat(64)
 const ACCOUNT_KEY = new PrivateKey("11".repeat(32))
 const STAMPER_TARGET = { mode: "stamper" } as never
 
@@ -183,6 +206,7 @@ describe("ensureInRoster — two devices racing one fresh index", () => {
         bee: bee as never,
         accountId: ACCOUNT_ID,
         owner: OWNER,
+        encryptionKey: ENCRYPTION_KEY,
       })
     )
       .map((device) => device.deviceId)

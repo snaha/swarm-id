@@ -15,6 +15,7 @@ import type {
 import {
   calculateChunkAddress,
   decryptChunkData as decryptChunk,
+  socChunkKey,
   DEFAULT_DOWNLOAD_CONCURRENCY,
   ENCRYPTED_REF_SIZE,
   IDENTIFIER_SIZE,
@@ -95,7 +96,10 @@ function makeSingleOwnerChunkFromData(
   let rebuiltData: Uint8Array
 
   if (encryptionKey) {
-    const decrypted = decryptChunk(encryptionKey, cacData)
+    const decrypted = decryptChunk(
+      socChunkKey(encryptionKey, socAddress.toUint8Array()),
+      cacData,
+    )
 
     spanBytes = decrypted.slice(0, SPAN_SIZE)
     const span = readSpan(spanBytes)
@@ -580,6 +584,33 @@ export async function downloadSOC(
   )
 
   return makeSingleOwnerChunkFromData(data, socAddress, ownerAddress)
+}
+
+/**
+ * An encrypted SOC rebuilt from what Bee's `GET /soc` returns when asked with
+ * `Swarm-Only-Root-Chunk: true`: the wrapped chunk, span included, and the
+ * `Swarm-Soc-Signature` header. Checked as a `/chunks` read is: the signature
+ * must recover `owner`, and the address must be the SOC's.
+ */
+export function encryptedSOCFromParts(
+  owner: string | Uint8Array | EthAddress,
+  identifier: string | Uint8Array | Identifier,
+  signature: Uint8Array,
+  wrappedChunk: Uint8Array,
+  encryptionKey: string | Uint8Array,
+): SingleOwnerChunk {
+  const ownerAddress = new EthAddress(owner)
+  const id = new Identifier(identifier)
+  const keyBytes =
+    typeof encryptionKey === "string"
+      ? hexToUint8Array(encryptionKey)
+      : encryptionKey
+  return makeSingleOwnerChunkFromData(
+    Bytes.concat(id.toUint8Array(), signature, wrappedChunk),
+    makeSOCAddress(id, ownerAddress),
+    ownerAddress,
+    keyBytes,
+  )
 }
 
 export async function downloadEncryptedSOC(

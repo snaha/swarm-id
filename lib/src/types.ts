@@ -65,8 +65,11 @@ export const STORAGE_CHALLENGE_KEY = "swarm-storage-challenge"
  * (this origin, the embedding page's origin) by the browser. `parentOrigin` is
  * recorded anyway so a record can be refused rather than trusted on the strength
  * of where it was found.
+ *
+ * `-v2`: a session handed over before the key rotation of GHSA-6fh9-7572-rmf9
+ * carries the exposed app secret and signer keys, and is not read.
  */
-export const STORAGE_KEY_PARTITION_SESSION = "swarm-id-partition-session"
+export const STORAGE_KEY_PARTITION_SESSION = "swarm-id-partition-session-v2"
 
 /**
  * Where a partitioned session is stored, per dApp origin.

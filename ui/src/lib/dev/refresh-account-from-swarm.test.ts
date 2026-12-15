@@ -129,3 +129,42 @@ describe('refreshAccountFromSwarm — account deletion', () => {
     expect(accountsStore.get(ID_HEX)?.deleted).toBe(false)
   })
 })
+
+// The device-state feed carries no `appSecret` or `connectedUntil`
+// (GHSA-6fh9-7572-rmf9): a newer entry from another device must not log this
+// one out of the app.
+describe('refreshAccountFromSwarm — session fields', () => {
+  const APP_URL = 'https://app.example.com'
+  const APP_SECRET = 'a5'.repeat(32)
+  const CONNECTED_UNTIL = Number.MAX_SAFE_INTEGER
+
+  it("keeps this device's session when another device connected the app since", async () => {
+    accountsStore.add(
+      record({
+        connectedApps: [
+          {
+            appUrl: APP_URL,
+            appName: 'App',
+            lastConnectedAt: CREATED_AT,
+            appSecret: APP_SECRET,
+            connectedUntil: CONNECTED_UNTIL,
+          },
+        ],
+      }),
+    )
+    const remote = folded(false, 0)
+    remote.account.connectedApps = [
+      { appUrl: APP_URL, appName: 'App', lastConnectedAt: CREATED_AT + 1 },
+    ]
+    vi.mocked(foldAccountFromSwarm).mockResolvedValue(remote)
+
+    await refreshAccountFromSwarm(ID_HEX)
+
+    const [app] = accountsStore.get(ID_HEX)?.connectedApps ?? []
+    expect(app).toMatchObject({
+      lastConnectedAt: CREATED_AT + 1,
+      appSecret: APP_SECRET,
+      connectedUntil: CONNECTED_UNTIL,
+    })
+  })
+})

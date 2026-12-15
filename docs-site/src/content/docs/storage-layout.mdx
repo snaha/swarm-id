@@ -45,15 +45,16 @@ that runs the user's Bee node writes this once and the **Network settings** dial
 Key `swarm-id-accounts`. A versioned envelope around an array of account records:
 
 ```json
-{ "version": 1, "data": [{ "...": "one record per account" }] }
+{ "version": 2, "data": [{ "...": "one record per account" }] }
 ```
 
 The UI reads the key on load and again on every `storage` event, so a write from another window
 of the same origin is picked up live. Two behaviours a host has to write against:
 
-- The envelope must be exactly `{ "version": 1, "data": [...] }`. Anything else, non-JSON, a
+- The envelope must be exactly `{ "version": 2, "data": [...] }`. Anything else, non-JSON, a
   `data` that is not an array, or any other `version`, loads as no accounts at all, and the UI's
-  next write replaces the key with what it loaded.
+  next write replaces the key with what it loaded. Version 1 still loads, without its app secrets
+  and drives: they were derived under keys 0.9.0 replaced.
 - A record that fails validation is skipped, not fatal, with the reason on the console. Skipped
   is not kept: the UI writes back what it loaded, so a malformed record, `encryptedSeed` included,
   is gone after the user's next change to any account. Validate before writing.
@@ -122,7 +123,7 @@ checks that before attaching a batch, and refuses one the supplied key does not 
 ([#820](https://github.com/snaha/swarm-id/issues/820)). The record is synced with the account,
 `signerKey` included, so a batch under any key follows the user to their other devices. The
 recommended key is nonetheless the account's own postage signer,
-`deriveSecret(derivationKey, "postage-signer")`: every device derives it, so the UI can buy, top
+`deriveSecret(derivationKey, "postage-signer-v2")`: every device derives it, so the UI can buy, top
 up and dilute with it without a key the host chose. A host that buys batches for the account
 derives this key first, from the phrase it created the account with, and buys with it. The
 partition scheme on [Postage Batch Sharing](../multi-device-postage-batches/) then needs nothing

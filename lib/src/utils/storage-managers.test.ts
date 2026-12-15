@@ -21,6 +21,7 @@ import {
   createAccount,
   createSignedOutAccount,
   createPostageStamp,
+  createConnectedApp,
 } from "../test-fixtures"
 
 describe("deletion marker", () => {
@@ -249,5 +250,58 @@ describe("createAccountsStorageManager().load() — invalid records", () => {
     stubLocalStorage({ version: 1, data: { not: "an array" } })
 
     expect(createAccountsStorageManager().load()).toEqual([])
+  })
+})
+
+// Version 1 holds keys that GHSA-6fh9-7572-rmf9 published: the app secrets
+// and the drives' signer keys.
+describe("createAccountsStorageManager().load() — keys from before the rotation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function stubLocalStorage(document: unknown) {
+    const store = new Map<string, string>([
+      [STORAGE_KEY_ACCOUNTS, JSON.stringify(document)],
+    ])
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => void store.set(key, value),
+        removeItem: (key: string) => void store.delete(key),
+      },
+    })
+  }
+
+  const account = createAccount({
+    connectedApps: [
+      { ...createConnectedApp(), connectedUntil: Number.MAX_SAFE_INTEGER },
+    ],
+    postageStamps: [createPostageStamp()],
+    defaultPostageStampBatchID: new BatchId(TEST_BATCH_ID_HEX),
+  })
+
+  it("drops a version 1 account's app secrets and drives", () => {
+    stubLocalStorage({ version: 1, data: [serializeAccount(account)] })
+
+    const [loaded] = createAccountsStorageManager().load()
+
+    if (isSignedOutAccount(loaded)) throw new Error("signed out")
+    expect(loaded.connectedApps).toHaveLength(1)
+    expect(loaded.connectedApps[0].appSecret).toBeUndefined()
+    expect(loaded.postageStamps).toEqual([])
+    expect(loaded.defaultPostageStampBatchID).toBeUndefined()
+  })
+
+  it("keeps a version 2 account's app secrets and drives", () => {
+    stubLocalStorage({ version: 2, data: [serializeAccount(account)] })
+
+    const [loaded] = createAccountsStorageManager().load()
+
+    if (isSignedOutAccount(loaded)) throw new Error("signed out")
+    expect(loaded.connectedApps[0].appSecret).toBe(
+      account.connectedApps[0].appSecret,
+    )
+    expect(loaded.postageStamps).toHaveLength(1)
   })
 })

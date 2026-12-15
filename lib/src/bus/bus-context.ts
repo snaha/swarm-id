@@ -14,12 +14,15 @@
 import { deriveAesGcmKey, deriveSecret } from "../utils/key-derivation"
 
 /**
- * The version is the room's protocol: everyone in a room must answer lane
- * claims (`sync/bus-lease.ts`), since a claimant waits for each member. A
+ * The topic's version is the room's protocol: everyone in a room must answer
+ * lane claims (`sync/bus-lease.ts`), since a claimant waits for each member. A
  * build that speaks another protocol gets another label, and so another room.
+ * Code from before the key rotation of GHSA-6fh9-7572-rmf9 sends drives whose
+ * signer keys are public: both labels keep it in a room of its own, unable to
+ * read this one's messages.
  */
-const BUS_TOPIC_CONTEXT = "swarm-id/account-bus/topic/v2"
-const BUS_ENCRYPTION_CONTEXT = "swarm-id/account-bus/encryption/v1"
+const BUS_TOPIC_CONTEXT = "swarm-id/account-bus/topic/v3"
+const BUS_ENCRYPTION_CONTEXT = "swarm-id/account-bus/encryption/v2"
 
 export interface BusContext {
   /** 64-hex room identifier, unlinkable to the account id. */

@@ -81,6 +81,34 @@ const parseAccountsV1: VersionParser<Account> = (data: unknown) => {
   })
 }
 
+/**
+ * What GHSA-6fh9-7572-rmf9 published from an account stored before the key
+ * rotation, removed: each app secret (the next connect derives one under the
+ * new label) and every drive, whose signer key is public. Keeping either would
+ * keep the exposed key in use.
+ */
+export function dropExposedKeys<
+  T extends Pick<
+    SyncedAccount,
+    "connectedApps" | "postageStamps" | "defaultPostageStampBatchID"
+  >,
+>(account: T): T {
+  return {
+    ...account,
+    connectedApps: account.connectedApps.map(
+      ({ appSecret: _exposed, ...app }) => app,
+    ),
+    postageStamps: [],
+    defaultPostageStampBatchID: undefined,
+  }
+}
+
+/** Version 1: version 2's shape, holding keys the rotation replaced. */
+const parseAccountsBeforeRotation: VersionParser<Account> = (data, version) =>
+  parseAccountsV1(data, version).map((account) =>
+    isSignedOutAccount(account) ? account : dropExposedKeys(account),
+  )
+
 // ============================================================================
 // Serializers
 // ============================================================================
@@ -194,8 +222,9 @@ export function serializeConnectedApp(
  * `appSecret` is the app's own credential and `connectedUntil` is the deadline
  * of the session that established it — both belong to one context, and neither
  * survives leaving it. Every channel that carries an account to another
- * context strips them here: the popup handshake (`serializeSyncedAccount`)
- * and the account bus (`accountDeltaSnapshot`). The bus receive schema
+ * context strips them here: the popup handshake (`serializeSyncedAccount`),
+ * the account bus (`accountDeltaSnapshot`) and the device-state feed
+ * (`serializeDeviceState`, GHSA-6fh9-7572-rmf9). The bus receive schema
  * (`BusConnectedAppSchema` in `bus/messages.ts`) omits the same two fields
  * again, so a publisher that forgets this strip is still caught on receive.
  */
@@ -247,9 +276,10 @@ export function serializePostageStamp(
 export function createAccountsStorageManager(): VersionedStorageManager<Account> {
   return createLocalStorageManager<Account>({
     key: STORAGE_KEY_ACCOUNTS,
-    currentVersion: 1,
+    currentVersion: 2,
     parsers: {
-      1: parseAccountsV1,
+      1: parseAccountsBeforeRotation,
+      2: parseAccountsV1,
     },
     serializer: serializeAccount,
     loggerName: "AccountsStorage",

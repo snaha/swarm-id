@@ -46,6 +46,7 @@ export {
   type EncryptedChunk,
   makeEncryptedContentAddressedChunk,
   decryptEncryptedChunk,
+  socChunkKey,
   extractEncryptionKey,
   extractChunkAddress,
 } from "./encrypted-cac"

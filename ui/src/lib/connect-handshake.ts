@@ -11,9 +11,11 @@
  * `setSecret` postMessage instead.
  *
  * Key model (master key = the account wallet's private key): the per-app secret
- * derives straight from the master key (`deriveSecret(master, appOrigin)`).
+ * derives straight from the master key
+ * (`deriveSecret(master, APP_SECRET_LABEL_PREFIX + appOrigin)`).
  */
 import {
+  APP_SECRET_LABEL_PREFIX,
   type ConnectedApp,
   GRANT_CLOCKS,
   type SyncedAccount,
@@ -143,7 +145,7 @@ function sendSecretToOpener(account: Account, request: ConnectRequest, appSecret
  */
 export async function deriveAppSecret(entropy: Uint8Array, appOrigin: string): Promise<string> {
   const masterKey = strip0x(privateKeyFromEntropy(entropy))
-  return deriveSecret(masterKey, appOrigin)
+  return deriveSecret(masterKey, APP_SECRET_LABEL_PREFIX + appOrigin)
 }
 
 /**

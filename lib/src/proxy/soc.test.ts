@@ -20,15 +20,28 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { Identifier, PrivateKey } from "@ethersphere/bee-js"
-import { Bytes, keccak256 } from "@ethersphere/core-sdk"
+import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
 import { uploadSOC, type UploadTarget } from "./upload"
 import {
   makeContentAddressedChunk,
   makeEncryptedContentAddressedChunk,
   calculateChunkAddress,
   decryptEncryptedChunk,
+  socChunkKey,
 } from "../chunk"
 import { createTestSigner } from "./feeds/epochs/test-utils"
+
+/** The key the SOC's chunk is encrypted with, from the key the caller holds. */
+function chunkKeyOf(
+  key: Uint8Array,
+  identifier: Identifier,
+  signer: PrivateKey,
+): Uint8Array {
+  return socChunkKey(
+    key,
+    makeSOCAddress(identifier, signer.publicKey().address()).toUint8Array(),
+  )
+}
 
 // ============================================================================
 // Test Utilities
@@ -212,12 +225,12 @@ describe("SOC upload signature validation", () => {
       const unencryptedCAC = makeContentAddressedChunk(data)
       expect(captured!.body).not.toEqual(unencryptedCAC.data)
 
-      // Re-encrypting with the returned key reproduces the ciphertext of the
+      // Re-encrypting with the returned key, bound to this SOC, reproduces the ciphertext of the
       // data itself (padding beyond it is random, so compare only the prefix:
       // 8-byte encrypted span + data.length encrypted bytes)
       const encryptedChunk = makeEncryptedContentAddressedChunk(
         data,
-        result.encryptionKey,
+        chunkKeyOf(result.encryptionKey!, identifier, signer),
       )
       expect(captured!.body.slice(0, 8 + data.length)).toEqual(
         encryptedChunk.data.slice(0, 8 + data.length),
@@ -276,7 +289,7 @@ describe("SOC upload signature validation", () => {
       // Decrypt the body using the returned encryption key
       const decrypted = decryptEncryptedChunk(
         captured!.body,
-        result.encryptionKey!,
+        chunkKeyOf(result.encryptionKey!, identifier, signer),
       )
 
       // Extract the original payload (skip 8-byte span, data is at bytes 8+)
@@ -302,7 +315,10 @@ describe("SOC upload signature validation", () => {
 
       // Create expected encrypted chunk with the custom key; padding is
       // random, so compare only the encrypted span + data prefix
-      const encryptedChunk = makeEncryptedContentAddressedChunk(data, customKey)
+      const encryptedChunk = makeEncryptedContentAddressedChunk(
+        data,
+        chunkKeyOf(customKey, identifier, signer),
+      )
       expect(captured!.body.slice(0, 8 + data.length)).toEqual(
         encryptedChunk.data.slice(0, 8 + data.length),
       )

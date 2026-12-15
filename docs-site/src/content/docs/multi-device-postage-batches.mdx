@@ -51,7 +51,7 @@ Note the asymmetry: `key` is interpreted as a **hex string decoded to bytes**, `
 is encoded as **UTF-8**. From this:
 
 ```text
-swarmEncryptionKey = deriveSecret(derivationKey,        "swarm-encryption")   // 32 bytes
+swarmEncryptionKey = deriveSecret(derivationKey,        "swarm-encryption-v2") // 32 bytes
 backupKey          = deriveSecret(swarmEncryptionKey,   "backup-key")         // 32 bytes
 ```
 

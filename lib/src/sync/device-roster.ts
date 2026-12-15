@@ -37,11 +37,16 @@ import {
   sequentialFeedIdentifier,
 } from "../proxy/feeds/sequence"
 import { isStamperTarget, uploadData, type UploadTarget } from "../proxy/upload"
-import { downloadDataWithChunkAPI } from "../proxy/download-data"
+import {
+  downloadDataWithChunkAPI,
+  downloadEncryptedSOC,
+  encryptedSOCFromParts,
+} from "../proxy/download-data"
 import { withTimeout } from "../utils/promise"
 import { isNotFoundError } from "../utils/bee-error"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 import { mergeDevicesList } from "./merge-snapshot"
+import { ENCRYPTED_REF_SIZE } from "../chunk"
 
 export const ROSTER_TOPIC_PREFIX = "swarm-id-roster-v1"
 
@@ -151,14 +156,21 @@ export function rosterIdentifier(topic: Topic, index: bigint): Identifier {
 }
 
 const HTTP_NOT_FOUND = 404
+const ONLY_ROOT_CHUNK_HEADER = "Swarm-Only-Root-Chunk"
+const SOC_SIGNATURE_HEADER = "Swarm-Soc-Signature"
 
 /**
  * Ask Bee's `GET /soc/{owner}/{id}` (raw request — bee-js has no GET wrapper)
- * whether a roster slot is present. Used only after the `/chunks`-based read
- * failed ambiguously: a small cluster answers an ABSENT chunk on `/chunks` with
- * a persistent 500, never 404 (#457), so `/soc` is the only endpoint whose 404
- * is authoritative there. Returns the SOC payload when present, `undefined` for
- * a validated absent slot, or {@link ROSTER_READ_INCONCLUSIVE}.
+ * for a roster slot. Used only after the `/chunks`-based read failed
+ * ambiguously: a small cluster answers an ABSENT chunk on `/chunks` with a
+ * persistent 500, never 404 (#457), so `/soc` is the only endpoint whose 404 is
+ * authoritative there. Returns the slot's reference when `/soc` serves it,
+ * `undefined` for a validated absent slot, or {@link ROSTER_READ_INCONCLUSIVE}.
+ *
+ * Asked with `Swarm-Only-Root-Chunk`, `/soc` returns the wrapped chunk with its
+ * span, and the signature in `Swarm-Soc-Signature`: the whole SOC, checked and
+ * decrypted as a `/chunks` read is. A body without the signature is not
+ * trusted.
  *
  * Only Bee's OWN 404 (a JSON body with `code: 404`) confirms absence: an
  * endpoint that doesn't route `GET /soc` at all (the public gateway) 404s every
@@ -169,20 +181,33 @@ async function probeSocSlot(opts: {
   bee: Bee
   owner: EthAddress
   identifier: Identifier
+  encryptionKey: string
 }): Promise<Uint8Array | undefined | typeof ROSTER_READ_INCONCLUSIVE> {
   const url = `${opts.bee.url}/soc/${opts.owner.toHex()}/${opts.identifier.toHex()}`
   try {
     const response = await withTimeout(
-      fetch(url),
+      fetch(url, { headers: { [ONLY_ROOT_CHUNK_HEADER]: "true" } }),
       ROSTER_READ_TIMEOUT_MS,
       "roster /soc probe timed out",
     )
-    if (response.ok) return new Uint8Array(await response.arrayBuffer())
+    if (response.ok) {
+      const signature = response.headers.get(SOC_SIGNATURE_HEADER)
+      if (signature === null) return ROSTER_READ_INCONCLUSIVE
+      const soc = encryptedSOCFromParts(
+        opts.owner,
+        opts.identifier,
+        hexToUint8Array(signature),
+        new Uint8Array(await response.arrayBuffer()),
+        opts.encryptionKey,
+      )
+      return soc.payload
+    }
     if (response.status !== HTTP_NOT_FOUND) return ROSTER_READ_INCONCLUSIVE
     const body = (await response.json()) as { code?: unknown }
     return body.code === HTTP_NOT_FOUND ? undefined : ROSTER_READ_INCONCLUSIVE
   } catch {
-    // Network failure, timeout, or a non-JSON 404 body — all inconclusive.
+    // Network failure, timeout, a SOC that fails its checks, or a non-JSON
+    // 404 body — all inconclusive.
     return ROSTER_READ_INCONCLUSIVE
   }
 }
@@ -198,17 +223,23 @@ async function readRosterEntry(opts: {
   bee: Bee
   topic: Topic
   owner: EthAddress
+  encryptionKey: string
   index: bigint
 }): Promise<RosterReadResult> {
   const identifier = rosterIdentifier(opts.topic, opts.index)
   let refBytes: Uint8Array
   try {
     const soc = await withTimeout(
-      opts.bee.soc.makeReader(opts.owner).download(identifier),
+      downloadEncryptedSOC(
+        opts.bee,
+        opts.owner,
+        identifier,
+        opts.encryptionKey,
+      ),
       ROSTER_READ_TIMEOUT_MS,
       "roster read timed out",
     )
-    refBytes = soc.payload.toUint8Array()
+    refBytes = soc.payload
   } catch (error) {
     // A clean 404 from the `/chunks` read is a genuinely-absent slot
     // (end-of-feed). Anything else is ambiguous THERE — on a small cluster an
@@ -219,13 +250,15 @@ async function readRosterEntry(opts: {
       bee: opts.bee,
       owner: opts.owner,
       identifier,
+      encryptionKey: opts.encryptionKey,
     })
-    if (probe instanceof Uint8Array) {
-      refBytes = probe
-    } else {
-      return probe
-    }
+    if (!(probe instanceof Uint8Array)) return probe
+    refBytes = probe
   }
+  // A slot that resolved but whose payload is no reference (a SOC that does
+  // not decrypt under this key, or a corrupt one) is a hole to fold around,
+  // not an inconclusive read that would block every later append.
+  if (refBytes.length !== ENCRYPTED_REF_SIZE) return undefined
   // Split the blob download from the parse: a download failure is a read outcome
   // (404 = empty, else = inconclusive), whereas a parse failure is a genuinely
   // garbage blob (the SOC resolved) — a skippable hole `readRoster` folds around.
@@ -255,6 +288,7 @@ export async function readRoster(opts: {
   bee: Bee
   accountId: string
   owner: EthAddress
+  encryptionKey: string
 }): Promise<Device[]> {
   const topic = rosterTopic(opts.accountId)
   const memoKey = rosterMemoKey(opts.accountId, opts.owner)
@@ -286,7 +320,13 @@ export async function readRoster(opts: {
     const indices = Array.from({ length: width }, (_, i) => BigInt(base + i))
     let entries = await Promise.all(
       indices.map((index) =>
-        readRosterEntry({ bee: opts.bee, topic, owner: opts.owner, index }),
+        readRosterEntry({
+          bee: opts.bee,
+          topic,
+          owner: opts.owner,
+          encryptionKey: opts.encryptionKey,
+          index,
+        }),
       ),
     )
     // A window with no present entry is a stop candidate — but an inconclusive
@@ -305,6 +345,7 @@ export async function readRoster(opts: {
                 bee: opts.bee,
                 topic,
                 owner: opts.owner,
+                encryptionKey: opts.encryptionKey,
                 index,
               })
             : entries[i],
@@ -360,15 +401,19 @@ async function appendToRoster(opts: {
   ).findAt(0n)
 
   if (!isStamperTarget(opts.target)) return
+  // The record under a fresh random key; the slot, which carries its
+  // reference and so that key, under the account's (GHSA-6fh9-7572-rmf9).
   const blob = new TextEncoder().encode(JSON.stringify(opts.device))
-  const upload = await uploadData(opts.target, blob, {
-    encryptionKey: hexToUint8Array(opts.encryptionKey),
-  })
+  const upload = await uploadData(opts.target, blob, { encryptionKey: true })
   const refBytes = new Reference(upload.reference).toUint8Array()
 
   const updater = new BasicSequentialUpdater(opts.bee, topic, opts.accountKey)
   updater.setState({ nextIndex: next })
-  await updater.update(refBytes, opts.target.stamper)
+  await updater.update(
+    refBytes,
+    opts.target.stamper,
+    hexToUint8Array(opts.encryptionKey),
+  )
   // Our own append proves the roster now reaches next+1 — warm the scan memo.
   bumpKnownRosterLength(
     rosterMemoKey(opts.accountId, opts.owner),
@@ -412,6 +457,7 @@ export async function ensureInRoster(opts: {
       bee: opts.bee,
       accountId: opts.accountId,
       owner: opts.owner,
+      encryptionKey: opts.encryptionKey,
     })
   } catch {
     return false

@@ -129,6 +129,7 @@ export {
 export { hexAddress } from "./utils/hex"
 
 export {
+  APP_SECRET_LABEL_PREFIX,
   derivePostageSignerKeySync,
   deriveSecret,
   deriveSecretSync,
@@ -158,6 +159,7 @@ export {
 export {
   createAccountsStorageManager,
   createNetworkSettingsStorageManager,
+  dropExposedKeys,
   serializePostageStamp,
   serializeSyncedAccount,
 } from "./utils/storage-managers"

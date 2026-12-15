@@ -44,7 +44,7 @@ describe("deriveSecretSync", () => {
       "0840849cb37e59e129a59eaf61ea8eb36c6a53914c6d91df575744e1775eedf6",
     )
     expect(deriveSecretSync(PARENT_KEY, POSTAGE_SIGNER_LABEL)).toBe(
-      "12e8a6eec78c11c5ed44398aa3449119eabf89e72a01eec9662e230c2f5289d4",
+      "0816487a74e77dc7e1b7cb35bde95536b2875dbd4cc6503b2bfe8554032bcb68",
     )
   })
 })

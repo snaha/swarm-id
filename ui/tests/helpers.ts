@@ -508,7 +508,7 @@ export async function mintToPostageSigner(page: Page, bzzPlur: bigint) {
 
 /**
  * Where that money has to land: the account's postage signer, derived the way
- * the app derives it — HMAC-SHA256 over the label `postage-signer`, keyed by
+ * the app derives it — HMAC-SHA256 over the label `postage-signer-v2`, keyed by
  * the account's derivation key (`lib/src/utils/key-derivation.ts`).
  *
  * Derived inside the page rather than here because the lib ships one bundle and
@@ -541,7 +541,7 @@ export async function postageSignerAddress(page: Page): Promise<`0x${string}`> {
     const signature = await crypto.subtle.sign(
       'HMAC',
       key,
-      new TextEncoder().encode('postage-signer'),
+      new TextEncoder().encode('postage-signer-v2'),
     )
     return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   })

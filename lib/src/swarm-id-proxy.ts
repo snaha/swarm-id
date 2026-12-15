@@ -3210,6 +3210,7 @@ export class SwarmIdProxy {
         bee: this.nodeBee,
         accountId: account.id.toHex(),
         owner,
+        encryptionKey: uint8ArrayToHex(encryptionKey),
       })
       if (rosterDevices.length === 0) return
 
@@ -3451,6 +3452,7 @@ export class SwarmIdProxy {
           bee: this.nodeBee,
           accountId: snapshot.accountId,
           owner,
+          encryptionKey,
         }).catch(() => [])
         const rosterEntry = rosterDevices.find((d) => d.deviceId === deviceId)
         if (rosterEntry?.removedAt) {

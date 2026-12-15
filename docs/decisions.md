@@ -7,6 +7,23 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 State under `v1` is not read after the key rotation
+
+Replaces "A partition with no `v2` state resumes from its `v1` state" (2026-12-02).
+
+**Context.** That entry kept a drive used with 0.8.x from restarting at slot zero (#1109). The
+key rotation of GHSA-6fh9-7572-rmf9 (2026-12-02) ships in the same release: the owner of every
+partition-state chunk is the backup signer, which is derived from the rotated
+`swarmEncryptionKey`, an encrypted SOC's chunk key is bound to its address, and an account loads
+without the drives it held.
+
+**Decision.** `readPartitionState` reads `v2` only, and a partition with no entry starts from
+zero. The `v1` reader and its fixture are deleted.
+
+**Why.** No account can reach what 0.8.x published: the addresses differ with the owner, and the
+drives those counters belonged to are dropped with their exposed signer keys. The reader ran a
+lock read and several pointer reads on every new partition for state that cannot be there.
+
 ## 2026-12-14 Relay quotes go through our server, which holds the API key
 
 **Context.** Relay throttles quotes without an API key since 2026-12-11 and retires `/quote/v2` on
@@ -411,6 +428,65 @@ data only, not the design's "Privacy or Data sharing", until the Privacy switch 
 shape; one length and one trim rule for every description an app writes keeps the screens'
 layout predictable. The note names only switches the page can show, so it never points at a
 section that is not there.
+
+## 2026-12-02 An encrypted SOC's chunk key is the caller's key bound to the SOC's address
+
+**Context.** Swarm's chunk encryption XORs with a keystream fixed by the key. The sync feeds,
+the partition lock, its beacons and the state pointer all encrypt under `swarmEncryptionKey`,
+so they shared one keystream. A gateway knows part of a state pointer's plaintext (the address
+it points to, which it has served), which recovered the keystream and with it the content keys
+in the device-state and roster updates (review of GHSA-6fh9-7572-rmf9).
+
+**Decision.** `uploadSOC` and `downloadEncryptedSOC` encrypt and decrypt a SOC's chunk with
+`keccak256("swarm-id/soc-chunk-key/v1" ‖ key ‖ socAddress)` (`socChunkKey`). The caller still
+gives and keeps the plain key, so the API and the key returned to an app do not change.
+
+**Why.** At the one place every encrypted SOC passes, it covers the account's SOCs and the
+app-facing encrypted SOCs and feeds alike: an app that encrypts every update of a feed under one
+key had the same shared keystream. The address binds identifier and owner. Not covered: a SOC
+rewritten at the same address reuses its keystream between versions; a per-write nonce would
+cost 32 bytes of every SOC's payload.
+
+**Cost.** The app-facing encrypted SOC is no longer a chunk encrypted with the key the app holds.
+An app that reads one with other tooling (bee-js to fetch, core-sdk's `decryptChunk` with the
+returned key) gets garbage, and the lib cannot read an encrypted SOC written that way elsewhere.
+Swarm has no encrypted-SOC format of its own to keep to, and an app reading through the lib sees
+no change.
+
+## 2026-12-02 The sync feeds are encrypted at both layers, and the exposed keys are rotated
+
+**Context.** GHSA-6fh9-7572-rmf9, reported by the Solar Punk streaming team (STR-11). Since the
+first account sync (#98), the device-state feed and the device roster uploaded their content
+encrypted under `swarmEncryptionKey` and wrote the 64-byte reference into the feed's
+single-owner chunk without encrypting it. A Swarm encrypted reference is the chunk address
+followed by its decryption key, so every chunk carried the key in the clear, readable by the
+gateway the account writes through and every node that stores it. The state it decrypted
+carried each app's secret and each drive's signer key, and the backup signer that owns every
+feed and lock is derived from the same key. The epoch updater gained an encryption key in
+#172, but the sync writers never passed one, and a comment added in #346 recorded the feed
+updates as unencrypted without anyone connecting it to the key inside the reference.
+
+**Decision.** Each feed's content is encrypted under a fresh random key, and the feed update,
+which carries its reference, under `swarmEncryptionKey`. Every exposed key is rotated under a
+new label: `swarm-encryption-v2` (and with it the backup signer and every feed owner),
+`postage-signer-v2`, and `app-secret-v2:` + origin for app secrets. A new label alone does not
+reach a key already stored, so the accounts document goes to version 2, and a version 1 account
+loads without its app secrets and drives; the sign-out snapshot does the same at its version 2,
+and a partitioned session is kept under a new key. The account bus moves to a room of
+its own (topic `v3`, as #1035 took `v2` for the lease protocol) under a new envelope key
+(`v2`), since a delta from old code would carry the dropped drives back. App secrets no longer ride the
+device-state feed at all: like the popup handshake and the bus, it carries no session
+material, a device re-derives an app's secret on its next connect, and a fold keeps the
+device's own. A test publishes an account and writes a partition lease against an in-memory
+Bee, and fails if any of the account's secrets, or a payload in clear, is in a chunk sent.
+
+**Why.** The key was always meant to be secret; the bug was one missing argument, so the fix
+restores the design rather than changing it. The exposed keys cannot be trusted again, so
+they are replaced; the derivation key they came from was not exposed, so new labels give new
+keys on the same account. The change is breaking and ships with #1035: data, feeds and drives
+under the old keys are not carried over, and an app reads nothing encrypted under a key it no
+longer holds. A rule alone would not have caught this — the omission was written down and
+reviewed — so the test checks the bytes on the wire for every write path it covers.
 
 ## 2026-12-02 A device's contexts take turns on its device-state feed
 

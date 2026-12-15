@@ -557,7 +557,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     }
     localStorageFake.setItem(
       STORAGE_KEY_ACCOUNTS,
-      JSON.stringify({ version: 1, data: [serializeAccount(stored)] }),
+      JSON.stringify({ version: 2, data: [serializeAccount(stored)] }),
     )
     return synced
   }
@@ -4539,7 +4539,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       localStorageFake.setItem(
         STORAGE_KEY_ACCOUNTS,
         JSON.stringify({
-          version: 1,
+          version: 2,
           data: [
             // Still connected, but it connected FIRST.
             stored(

@@ -2,11 +2,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Bytes, Reference, Span } from "@ethersphere/bee-js"
-import { calculateChunkAddress } from "@ethersphere/core-sdk"
+import { calculateChunkAddress, keccak256 } from "@ethersphere/core-sdk"
 import { MAX_PAYLOAD_SIZE, MIN_PAYLOAD_SIZE } from "./constants"
 import { newChunkEncrypter, decryptChunkData, type Key } from "./encryption"
 
 const ENCODER = new TextEncoder()
+
+const SOC_CHUNK_KEY_DOMAIN = ENCODER.encode("swarm-id/soc-chunk-key/v1")
+
+/**
+ * The key an encrypted SOC's chunk is encrypted with: the caller's key bound to
+ * the SOC's address. Swarm's chunk encryption XORs with a keystream fixed by
+ * the key, so one key used as-is over many SOCs would let a payload known in
+ * one decrypt the same bytes of every other (GHSA-6fh9-7572-rmf9).
+ *
+ * Ceiling: a SOC rewritten at the same address reuses its keystream.
+ */
+export function socChunkKey(key: Uint8Array, socAddress: Uint8Array): Key {
+  const input = new Uint8Array(
+    SOC_CHUNK_KEY_DOMAIN.length + key.length + socAddress.length,
+  )
+  input.set(SOC_CHUNK_KEY_DOMAIN, 0)
+  input.set(key, SOC_CHUNK_KEY_DOMAIN.length)
+  input.set(socAddress, SOC_CHUNK_KEY_DOMAIN.length + key.length)
+  return keccak256(input)
+}
 
 /**
  * Encrypted chunk interface
