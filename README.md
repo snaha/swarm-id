@@ -62,16 +62,17 @@ client.destroy()
 Topics in research or planned for later, roughly in priority order. Each links to the issue where
 progress is tracked.
 
-1. **Multiple drive support** — an app granted any mix of regular and scratch drives ([#862](https://github.com/snaha/swarm-id/issues/862))
-2. **Permissions** — a permission request flow apps can open after connecting ([#711](https://github.com/snaha/swarm-id/issues/711), [#505](https://github.com/snaha/swarm-id/issues/505))
-3. **Server-side and desktop integrations** — headless Swarm ID for agents and servers ([#770](https://github.com/snaha/swarm-id/issues/770)), a CLI ([#312](https://github.com/snaha/swarm-id/issues/312))
-4. **SWIPs** — the portable batch format, the account serialization and the account bus as Swarm improvement proposals ([#865](https://github.com/snaha/swarm-id/issues/865))
-5. **Decentralize the UI** — the user chooses their identity site, not the app ([#849](https://github.com/snaha/swarm-id/issues/849), [#521](https://github.com/snaha/swarm-id/issues/521))
-6. **Privacy improvements** — batch ids hidden from apps ([#746](https://github.com/snaha/swarm-id/issues/746)), anonymous RPC ([#859](https://github.com/snaha/swarm-id/issues/859))
-7. **Integration with browser Bee** — a Bee node running in the browser ([#306](https://github.com/snaha/swarm-id/issues/306))
-8. **Ethereum wallet** — visibility and consent over the funds the account already holds ([#866](https://github.com/snaha/swarm-id/issues/866))
-9. **App stores** — listing sites for Swarm ID apps, linked from the UI ([#867](https://github.com/snaha/swarm-id/issues/867))
-10. **Credit card payment without KYC/AML** — keeping the card shop identity-free as it ships ([#875](https://github.com/snaha/swarm-id/issues/875)); the route is behind an experimental switch until its on-chain check is back ([#858](https://github.com/snaha/swarm-id/issues/858))
+1. **Permissions** — apps declare what they need in a manifest, as Freedom browser proposes ([#505](https://github.com/snaha/swarm-id/issues/505))
+2. **Server-side and desktop integrations** — headless Swarm ID for agents and servers ([#770](https://github.com/snaha/swarm-id/issues/770)), a CLI ([#312](https://github.com/snaha/swarm-id/issues/312))
+3. **SWIPs** — the portable batch format, the account serialization and the account bus as Swarm improvement proposals ([#865](https://github.com/snaha/swarm-id/issues/865))
+4. **Decentralize the SwarmID frontend** — the user chooses their identity site, not the app ([#849](https://github.com/snaha/swarm-id/issues/849), [#521](https://github.com/snaha/swarm-id/issues/521))
+5. **Privacy improvements** — batch ids hidden from apps ([#746](https://github.com/snaha/swarm-id/issues/746)), anonymous RPC ([#859](https://github.com/snaha/swarm-id/issues/859))
+6. **Integration with browser Bee** — a Bee node running in the browser ([#306](https://github.com/snaha/swarm-id/issues/306))
+7. **Ethereum wallet** — visibility and consent over the funds the account already holds ([#866](https://github.com/snaha/swarm-id/issues/866))
+8. **App stores** — listing sites for Swarm ID apps, linked from the UI ([#867](https://github.com/snaha/swarm-id/issues/867))
+9. **Credit card payment without KYC/AML** — keeping the card shop identity-free as it ships ([#875](https://github.com/snaha/swarm-id/issues/875)); the route is behind an experimental switch until its on-chain check is back ([#858](https://github.com/snaha/swarm-id/issues/858))
+10. **Pubsub support** — the account bus over Bee's pub-sub instead of our signaling server ([#1117](https://github.com/snaha/swarm-id/issues/1117))
+11. **Postage batch usability improvements** — a more accurate view of how full a drive is ([#334](https://github.com/snaha/swarm-id/issues/334)), and a notice before it expires ([#1014](https://github.com/snaha/swarm-id/issues/1014)) or fills up
 
 ## Deployment
 
