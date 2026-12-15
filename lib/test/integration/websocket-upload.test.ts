@@ -6,8 +6,7 @@
  * no request headers, so the batch id travels in each chunk's stamp.
  *
  * Node's global `WebSocket` cannot set headers either, which is what makes this
- * a faithful stand-in. Bee only accepts that upgrade from 2.8.1 on; before it
- * the batch id is a required header.
+ * a faithful stand-in. Bee speaks this stream's protocol from 2.8.4 on.
  */
 
 import { describe, it, expect, beforeAll, afterEach, inject, vi } from "vitest"
@@ -31,20 +30,15 @@ describe("WebSocket upload against live cluster", () => {
   })
 
   it.each([
-    { kind: "direct plain", options: {} },
-    { kind: "deferred plain", options: { deferred: true } },
-    { kind: "direct encrypted", options: { encryptionKey: true as const } },
-    {
-      kind: "deferred encrypted",
-      options: { encryptionKey: true as const, deferred: true },
-    },
+    { kind: "plain", options: {} },
+    { kind: "encrypted", options: { encryptionKey: true as const } },
   ])(
     "streams a $kind upload that reads back byte-identical",
     async ({ options }) => {
       const opened: string[] = []
       class RecordingWebSocket extends WebSocket {
-        constructor(url: string | URL) {
-          super(url)
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols)
           opened.push(String(url))
         }
       }

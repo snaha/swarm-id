@@ -100,7 +100,7 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox bind:checked={clientStore.deferred} id="deferred" />
+        <Checkbox bind:checked={clientStore.deferred} id="deferred" disabled={useWebSocket} />
         <div>
           <Label for="deferred" class="cursor-pointer">Deferred upload mode</Label>
           <p class="text-xs text-muted-foreground mt-1">
@@ -110,11 +110,11 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox bind:checked={useWebSocket} id="data-ws" />
+        <Checkbox bind:checked={useWebSocket} id="data-ws" disabled={clientStore.deferred} />
         <div>
           <Label for="data-ws" class="cursor-pointer">Use WebSocket upload</Label>
           <p class="text-xs text-muted-foreground mt-1">
-            Stream chunks over WebSocket instead of HTTP.
+            Stream chunks over WebSocket instead of HTTP. Needs Bee 2.8.4, and cannot be deferred.
           </p>
         </div>
       </div>

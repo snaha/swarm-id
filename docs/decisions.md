@@ -7,6 +7,22 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 `useWebSocket` is direct only, over bee-js's chunk stream
+
+**Context.** Bee 2.8.4 replaced the upload stream on `/chunks/stream` with a request and reply
+protocol (ethersphere/bee#5618). Every upload on it is direct: the stream takes no tag, which was
+what deferred it. bee-js 14 ships the client, `bee.chunk.openStream`.
+
+**Decision.** Uploads go through bee-js's client and our own one is gone, so `useWebSocket` needs
+Bee 2.8.4. `deferred: true` and any `tag` are refused with it, as `pin` is. This replaces the part
+of the 2026-11-10 entry that let a tagged stream defer; the rest of that entry stands. The local
+cluster and CI run Bee 2.8.4.
+
+**Why.** Dropping `deferred` unannounced would be the silent difference that entry rules out. Bee
+kept no way to speak the old protocol, so supporting both would mean a second client for nodes an
+operator can upgrade. bee-js takes no abort signal, its `close` waits for the node and a reply has
+no deadline, so a thin wrapper keeps those three.
+
 ## 2026-12-15 State under `v1` is not read after the key rotation
 
 Replaces "A partition with no `v2` state resumes from its `v1` state" (2026-12-02).

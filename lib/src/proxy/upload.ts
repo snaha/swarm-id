@@ -46,7 +46,7 @@ import {
   rechunk,
   replicaCount,
 } from "./chunking"
-import { ChunkUploadStream } from "./chunk-upload-stream"
+import { openChunkUploadStream } from "./chunk-upload-stream"
 import {
   ChunkBuilder,
   ChunkSplitter,
@@ -63,7 +63,7 @@ import type { RedundancyLevel } from "../types"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
 import { yieldToEventLoop } from "../utils/promise"
-import { createTagIfSupported, tryCreateTag } from "../utils/tag"
+import { tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
 
@@ -172,9 +172,8 @@ export interface UploadDataOptions {
   tag?: number
   /**
    * Send the chunks over Bee's chunk stream instead of HTTP (stamper mode only;
-   * a subsidised gateway stamps the chunks itself and takes no stream). The
-   * stream carries a tag only when `deferred` is set; see
-   * {@link refuseChunkStreamConflicts} for what it refuses.
+   * a subsidised gateway stamps the chunks itself and takes no stream). See
+   * {@link refuseChunkStreamConflicts} for what the stream refuses.
    */
   webSocket?: { concurrency?: number }
   /** HTTP concurrency for parallel uploads */
@@ -383,27 +382,6 @@ async function uploadChunkViaSubsidisedGatewayInternal(
 }
 
 // ============================================================================
-// WebSocket Transport
-// ============================================================================
-
-/**
- * Upload a single stamped chunk via WebSocket.
- */
-async function uploadStampedChunkViaWebSocket(
-  stamp: StampChunkFn,
-  stream: ChunkUploadStream,
-  chunkData: Uint8Array,
-  address: Uint8Array,
-): Promise<void> {
-  const envelope = await stamp(address)
-  const stamped = Bytes.concat(
-    convertEnvelopeToMarshaledStamp(envelope).toUint8Array(),
-    chunkData,
-  )
-  await stream.uploadChunk(stamped)
-}
-
-// ============================================================================
 // Chunk Sending
 // ============================================================================
 
@@ -415,35 +393,32 @@ function givenTag(tag: number | undefined): number | undefined {
 }
 
 /**
- * Refuse what Bee's chunk stream cannot honour. Bee has no pinning on the
- * stream, and defers a stream's chunks exactly when the stream has a tag, so a
- * tag without `deferred` would make a direct upload deferred. Either is an
- * error rather than an upload that quietly differs from the request.
+ * Refuse what Bee's chunk stream cannot honour. An upload over it is always
+ * direct, and the stream takes neither a tag nor a pin. Each is an error
+ * rather than an upload that quietly differs from the request.
  */
 export function refuseChunkStreamConflicts(
   options: Pick<UploadDataOptions, "pin" | "tag" | "deferred"> | undefined,
 ): void {
-  if (options?.pin) {
+  const conflict = options?.pin
+    ? "pin"
+    : options?.deferred
+      ? "deferred"
+      : givenTag(options?.tag) !== undefined
+        ? "tag"
+        : undefined
+  if (conflict) {
     throw new SwarmIdError(
       "invalid-request",
-      "Bee cannot pin chunks sent over WebSocket: upload without useWebSocket to pin",
-    )
-  }
-  if (givenTag(options?.tag) !== undefined && !options?.deferred) {
-    throw new SwarmIdError(
-      "invalid-request",
-      "A tag makes Bee defer the chunks it receives over WebSocket: pass deferred: true with it",
+      `Bee's chunk stream does not support \`${conflict}\`: upload without useWebSocket to use it`,
     )
   }
 }
 
 /**
- * The tag a stamper upload goes under: the caller's, or one made for it. Over
- * WebSocket the tag is what defers the stream, so a direct stream gets none,
- * and a deferred one on a node without tags is refused rather than sent
- * direct. A deferred one whose tag the node fails to make rejects with Bee's
- * own error. Also refuses what the stream cannot honour, before anything is
- * made.
+ * The tag a stamper upload goes under: the caller's, or one made for it. An
+ * upload over WebSocket has none, and is refused here when it asks for what
+ * the stream cannot honour, before anything is made.
  */
 export async function stamperUploadTag(
   bee: Bee,
@@ -451,18 +426,11 @@ export async function stamperUploadTag(
     | Pick<UploadDataOptions, "pin" | "tag" | "deferred" | "webSocket">
     | undefined,
 ): Promise<number | undefined> {
-  const given = givenTag(options?.tag)
-  if (!options?.webSocket) return given ?? (await tryCreateTag(bee))
-  refuseChunkStreamConflicts(options)
-  if (!options.deferred) return undefined
-  const tag = given ?? (await createTagIfSupported(bee))
-  if (tag === undefined) {
-    throw new SwarmIdError(
-      "invalid-request",
-      "Bee defers chunks sent over WebSocket only under a tag, and the node does not support tags: pass a tag, or upload without useWebSocket",
-    )
+  if (options?.webSocket) {
+    refuseChunkStreamConflicts(options)
+    return undefined
   }
-  return tag
+  return givenTag(options?.tag) ?? (await tryCreateTag(bee))
 }
 
 /** Where the chunks of one upload go, and how many may be on the way at once. */
@@ -474,7 +442,7 @@ interface ChunkSender {
   close: () => Promise<void>
   /**
    * End a failed upload at once: the sends still out are stopped, not waited
-   * for (the WebSocket's acks still due, the HTTP requests still open), so the
+   * for (the WebSocket's replies still due, the HTTP requests still open), so the
    * caller sees the chunk's error, not the transport's closing.
    */
   abandon: () => void
@@ -513,19 +481,17 @@ async function openChunkSender(
   const tag = await stamperUploadTag(bee, options)
 
   if (options?.webSocket) {
-    const stream = new ChunkUploadStream(bee.url, {
-      tag,
+    const stream = await openChunkUploadStream(bee, {
       concurrency: options.webSocket.concurrency,
       signal,
     })
-    await stream.open()
     return {
-      concurrency: stream.getConcurrency(),
+      concurrency: stream.concurrency,
       tagUid: tag,
-      send: (chunkData, address) =>
-        uploadStampedChunkViaWebSocket(stamp, stream, chunkData, address),
-      close: () => stream.close(),
-      abandon: () => stream.abandon(),
+      send: async (chunkData, address) =>
+        stream.send(chunkData, address, await stamp(address)),
+      close: async () => stream.end(),
+      abandon: () => stream.end(),
     }
   }
 
