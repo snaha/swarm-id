@@ -7,6 +7,8 @@
 # It watches the runs from outside rather than as a last step in each suite, so
 # a run that times out or never starts a job is reported too. Only scheduled
 # runs count: a pull request, a push and a release each have someone looking.
+# Of those only the suite's newest: a re-run keeps its `schedule` event and
+# tests its own night's commit, so an older night re-run says nothing of main.
 # `workflow_run` takes this file from main, whichever branch the run was on.
 #
 # The webhook is the repository secret DISCORD_WEBHOOK_URL. Without it only the
@@ -33,14 +35,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       issues: write
     env:
       SUITE: ${{ github.event.workflow_run.name }}
       CONCLUSION: ${{ github.event.workflow_run.conclusion }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
     steps:
+      - name: Check that this is the suite's newest night
+        id: night
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?event=schedule&per_page=1" \
+            --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $RUN_ID is not the newest scheduled run of $SUITE, $newest is: nothing to do."
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Update the suite's issue
         id: issue
+        if: steps.night.outputs.stale != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -65,9 +84,10 @@ jobs:
           fi
           echo "url=$GITHUB_SERVER_URL/$REPO/issues/$number" >> "$GITHUB_OUTPUT"
 
-      # A failed night is posted even when the issue could not be written.
+      # A failed night is posted even when the issue could not be written, or
+      # the newest night could not be looked up.
       - name: Post to Discord
-        if: ${{ !cancelled() && (steps.issue.outputs.url != '' || env.CONCLUSION != 'success') }}
+        if: ${{ !cancelled() && steps.night.outputs.stale != 'true' && (steps.issue.outputs.url != '' || env.CONCLUSION != 'success') }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           ISSUE_URL: ${{ steps.issue.outputs.url }}
