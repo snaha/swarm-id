@@ -34,7 +34,11 @@ const SLOW_MISS_MS = 11_500
 class SlowMissStore extends MockChunkStore {
   missMs: number | undefined = SLOW_MISS_MS
 
+  /** No read answers at all. */
+  down = false
+
   async get(address: string): Promise<Uint8Array> {
+    if (this.down) return new Promise(() => {})
     if (!this.has(address)) {
       const { missMs } = this
       if (missMs === undefined) return new Promise(() => {})
@@ -106,6 +110,21 @@ describe("the roster on a gateway whose misses are slow", () => {
   it("a device that knows of no other writes the first entry without the answer", async () => {
     expect(await settled(ensureInRoster(membership("first", true)))).toBe(true)
 
+    resetRosterScanCache()
+    const roster = await settled(readRoster(account()))
+    expect(roster.map((entry) => entry.deviceId)).toEqual(["first"])
+  })
+
+  it("a device that has seen a roster entry does not write the first slot again", async () => {
+    await settled(ensureInRoster(membership("first", true)))
+
+    // No read answers, and the local account still names no other device.
+    store.down = true
+    expect(await settled(ensureInRoster(membership("second", true)))).toBe(
+      false,
+    )
+
+    store.down = false
     resetRosterScanCache()
     const roster = await settled(readRoster(account()))
     expect(roster.map((entry) => entry.deviceId)).toEqual(["first"])

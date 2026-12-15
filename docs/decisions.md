@@ -17,7 +17,8 @@ from scratch on a second device failed with "roster scan inconclusive". The `GET
 follows a failed read does not help there: the gateway does not serve it, and it would be as slow.
 
 **Decision.** `ensureInRoster` takes `alone`: the account on this device names no other device.
-Such a device writes slot 0 when the scan gives no answer. `readRoster` takes
+Such a device writes slot 0 when the scan gives no answer, as long as this browser has never read
+or written a roster entry (its roster-length memo is 0). `readRoster` takes
 `emptyConfirmTimeoutMs`, the limit of the second read of a slot in a scan that has found nothing;
 `foldAccountFromSwarm` passes 30 s (`ROSTER_EMPTY_CONFIRM_TIMEOUT_MS`), and a publish keeps the
 read limit. The read limit itself stays at 6 s.
@@ -25,13 +26,18 @@ read limit. The read limit itself stays at 6 s.
 **Why.** An account made on this device has nothing published under it, so the answer the scan
 waits for is known. If another device wrote slot 0 first (the same phrase entered on two devices
 before either had a drive), its entry is replaced, and it appends again on its next publish,
-which reads the roster and finds itself missing. With slot 0 written, a second device's scan
+which reads the roster and finds itself missing. The memo keeps the write to a device's first
+publish: the local device list lags the roster, so a device that has appended at a later slot can
+still look alone, and an established account would otherwise write slot 0 again on every publish
+during a read outage. Where `localStorage` is unavailable the memo lasts only as long as the page.
+With slot 0 written, a second device's scan
 finds a device and no longer needs a miss to be conclusive. A sign-in to an account with nothing
 published has only the miss to go on, and a late 404 is still an answer; the wait is paid only
 there and not under a write lock. Measured against the gateway with this change: a sign-in to
 the never-published account said "No account found" after 25 s where it had failed after 13 s,
 the first device published without a skipped append, and a second device restored the account
 and its drive in 21 s.
+
 ## 2026-12-15 A nightly suite that fails keeps an issue open and is posted to Discord
 
 **Context.** The nightly suites date a regression to a day only if someone sees the red run, and

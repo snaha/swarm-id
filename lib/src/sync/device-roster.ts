@@ -455,7 +455,8 @@ export function rosterRetryDelayMs(attempt: number): number {
  *
  * `alone` says the account on this device names no other device: it was made
  * here, or signed in to when nothing was published under it. Such a device
- * does not need the answer, and writes the first slot. If another device got
+ * does not need the answer, and writes the first slot, once: not after this
+ * browser has read or written a roster entry. If another device got
  * there first, that one's entry is replaced, and it appends again on its next
  * publish, which reads the roster and finds itself missing.
  */
@@ -481,7 +482,14 @@ export async function ensureInRoster(opts: {
       encryptionKey: opts.encryptionKey,
     })
   } catch (error) {
-    if (!(error instanceof RosterScanInconclusiveError) || !opts.alone) {
+    // The local device list lags the roster, so `alone` is not enough: only
+    // a browser that has never read or written a roster entry writes blind.
+    const seen = getKnownRosterLength(rosterMemoKey(opts.accountId, opts.owner))
+    if (
+      !(error instanceof RosterScanInconclusiveError) ||
+      !opts.alone ||
+      seen > 0
+    ) {
       return false
     }
     await appendToRoster({ ...opts, index: 0n })
