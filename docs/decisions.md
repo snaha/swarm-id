@@ -7,20 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
-## 2026-12-15 A nightly run that fails is posted to Discord
+## 2026-12-15 A nightly suite that fails keeps an issue open and is posted to Discord
 
 **Context.** The nightly suites date a regression to a day only if someone sees the red run, and
 GitHub tells only the last editor of the `cron` line (#1060). Live Contracts was red three nights
 running from 2026-12-12, and Streaming Transfer on 8 and 10 December.
 
 **Decision.** One workflow, `nightly-failure.yml`, watches Live Contracts, Streaming Transfer and
-Three Devices, and posts each scheduled run that does not succeed to Discord.
+Three Devices. It keeps one issue per suite, opened on the first failed night, commented on for each
+further one and closed by the next that passes, and posts each of those to Discord with the links.
 
-**Why.** #1060 proposed a last step that opens an issue. A red night needs a glance and a link, and
-an issue somebody has to close is more than that. Watching from outside covers a run that times out
-or never starts a job, which a last step does not, and leaves the suites, which a release also
-calls, without the webhook secret. The cost is that the suites are matched by name, so a renamed one
-drops out silently.
+**Why.** Discord gets a failure seen, and the issue is where it is assigned and discussed and what
+shows it is still open. Watching from outside covers a run that times out or never starts a job,
+which a last step in each suite does not, and leaves the suites, which a release also calls, without
+the webhook secret and the right to write issues. The cost is that the suites are matched by name, so
+a renamed one drops out silently.
 
 ## 2026-12-15 Swarm ID supports the latest Bee only
 
