@@ -1148,7 +1148,8 @@ export class SwarmIdProxy {
    * Let the refusal, the expiry timer and the write paths follow the latest
    * chain readings. A write path built shallower than the chain now reports
    * is rebuilt on the reconcile queue, as a resize recorded in storage would
-   * be; that aborts an upload in flight on it.
+   * be; that may abort an upload in flight on it, though not one stamping on
+   * the main thread of a single-partition account (#1187).
    */
   private adoptLifetimeReadings(): void {
     const { granted } = this.lookupDrivesForApp()

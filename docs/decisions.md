@@ -1271,7 +1271,7 @@ is never written back.
 **Why.** A depth only grows on chain, so the deeper of the two is always the
 truer, and a lagging RPC cannot shrink a drive. Writing back stays the identity
 site's job: a proxy that published would have every open dApp session racing
-to publish the same reading. The rebuild aborts an upload in flight, as a
+to publish the same reading. The rebuild may abort an upload in flight, as a
 resize arriving through storage already does.
 
 ## 2026-11-11 A dependency audit gates the release and the production deploys
