@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 Swarm ID supports the latest Bee only
+
+**Context.** Bee 2.8.4 changed the protocol on `/chunks/stream` with no way to speak the old one,
+and bee-js 14 names 2.8.4 as the version it is for. Nothing said which Bee versions Swarm ID works
+with (#1153).
+
+**Decision.** The supported version is the one the local cluster and CI run, now 2.8.4 or newer. No
+code is kept for older nodes, and moving the version is a breaking change. Nothing checks a node's
+version at runtime; that stays open in #1153.
+
+**Why.** It is the only version the tests cover, and before 1.0 there is nobody to keep an older
+path for. The public gateway is not ours to upgrade, but it never took the chunk
+stream, so what works there does not change.
+
 ## 2026-12-15 `useWebSocket` is direct only, over bee-js's chunk stream
 
 **Context.** Bee 2.8.4 replaced the upload stream on `/chunks/stream` with a request and reply
