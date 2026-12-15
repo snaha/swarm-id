@@ -12,16 +12,18 @@ import {
 
 const SAMPLES = [0, 1, 2, 7, 8, 9, 63, 64, 65, 100, 511, 512, 4095, 4096, 9999]
 const MANY = 20_000
+/** A test that must not wait for a read that never answers. */
+const QUICK_MS = 1000
 
 /** A store holding entries 1..latest, minus `missing`, counting its rounds. */
 function store(latest: number, missing: ReadonlySet<number> = new Set()) {
   const rounds: number[][] = []
   return {
     rounds,
-    read: (seqs: number[]): Promise<Probe[]> => {
+    read: (seqs: number[]): Promise<Probe>[] => {
       rounds.push(seqs)
-      return Promise.resolve(
-        seqs.map((seq) => seq <= latest && !missing.has(seq)),
+      return seqs.map((seq) =>
+        Promise.resolve(seq <= latest && !missing.has(seq)),
       )
     },
   }
@@ -93,20 +95,94 @@ describe("findLatestSeq", () => {
     }
   })
 
-  it("is inconclusive when a read above the newest entry found is unsettled", async () => {
-    // 120 is the first entry read above 100 once 64 has bracketed the answer.
-    const read = (seqs: number[]): Promise<Probe[]> =>
-      Promise.resolve(seqs.map((seq) => (seq === 120 ? undefined : seq <= 100)))
+  // 120, 176 and 232 are the first entries read above 100 once 64 has
+  // bracketed the answer.
+  it.each([120, 176])(
+    "is inconclusive when the read of %i, one of the two right above the newest entry, is unsettled",
+    async (unsettled) => {
+      const read = (seqs: number[]): Promise<Probe>[] =>
+        seqs.map((seq) =>
+          Promise.resolve(seq === unsettled ? undefined : seq <= 100),
+        )
+      expect(await findLatestSeq({ known: 0, read })).toEqual({
+        seq: 100,
+        inconclusive: true,
+      })
+    },
+  )
+
+  it("is conclusive when a read further above the newest entry is unsettled", async () => {
+    const read = (seqs: number[]): Promise<Probe>[] =>
+      seqs.map((seq) => Promise.resolve(seq === 232 ? undefined : seq <= 100))
     expect(await findLatestSeq({ known: 0, read })).toEqual({
       seq: 100,
-      inconclusive: true,
+      inconclusive: false,
     })
   })
 
+  it(
+    "does not wait for reads further above than the two that settle a round",
+    async () => {
+      const read = (seqs: number[]): Promise<Probe>[] =>
+        seqs.map((seq) =>
+          seq === 232 || seq > 4096
+            ? new Promise<Probe>(() => {})
+            : Promise.resolve(seq <= 100),
+        )
+      expect(await findLatestSeq({ known: 0, read })).toEqual({
+        seq: 100,
+        inconclusive: false,
+      })
+    },
+    QUICK_MS,
+  )
+
+  it(
+    "takes an entry that turns up above two misses while the round is open",
+    async () => {
+      // 1 and 8 miss at once; 64 is there and answers before the round ends
+      // only because 1 is slower still.
+      let answerOne: (probe: Probe) => void = () => {}
+      const read = (seqs: number[]): Promise<Probe>[] =>
+        seqs.map((seq) =>
+          seq === 1
+            ? new Promise<Probe>((resolve) => (answerOne = resolve))
+            : Promise.resolve(seq === 64),
+        )
+      const search = findLatestSeq({ known: 0, read })
+      await Promise.resolve()
+      answerOne(false)
+      expect((await search).seq).toBe(64)
+    },
+    QUICK_MS,
+  )
+
+  it(
+    "is inconclusive when an entry turns up further above after its round ended",
+    async () => {
+      // 512 and 4096 miss though 32768 is there, and 32768 answers only once
+      // the next round is being read.
+      let answerFar: (probe: Probe) => void = () => {}
+      const read = (seqs: number[]): Promise<Probe>[] => {
+        if (seqs.includes(120)) answerFar(true)
+        return seqs.map((seq) =>
+          seq === 32768
+            ? new Promise<Probe>((resolve) => (answerFar = resolve))
+            : Promise.resolve(seq <= 100),
+        )
+      }
+      expect(await findLatestSeq({ known: 0, read })).toEqual({
+        seq: 100,
+        inconclusive: true,
+      })
+    },
+    QUICK_MS,
+  )
+
   it("is conclusive when the unsettled read is below an entry that is present", async () => {
     // 64 and 512 are read in the same round; 512 being there settles it.
-    const read = (seqs: number[]): Promise<Probe[]> =>
-      Promise.resolve(seqs.map((seq) => (seq === 64 ? undefined : seq <= 600)))
+    const read = (seqs: number[]): Promise<Probe>[] =>
+      seqs.map((seq) => Promise.resolve(seq === 64 ? undefined : seq <= 600))
     expect(await findLatestSeq({ known: 0, read })).toEqual({
       seq: 600,
       inconclusive: false,

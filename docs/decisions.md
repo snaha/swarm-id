@@ -7,6 +7,45 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
+
+**Context.** A round of the search read up to eleven entries and was settled only when every read
+above the highest entry found had answered. On the public gateway each of those misses can be the
+slow one (the entry above this one), so a round waited for the slowest of about ten.
+
+**Decision.** A round is settled by the two entries right above the highest one found reading as
+absent, and ends then. The reads still out are not waited for, but one that answers with an entry
+before the search is over leaves the search unsettled.
+
+**Why.** Entries on a search path stay stored, so the first absent entry of a round says that every
+later one is absent: the reads past it carry nothing. The second miss is kept because Bee answers
+"not found" for an entry it failed to fetch, and one such answer would otherwise hide a newer
+state. The reads further up caught two such answers in a row; they still do when they answer
+while the search goes on, and no longer when they answer after it. A lane whose two deciding entries are slow to miss is as slow as before.
+
+## 2026-12-15 A state-pointer read waits ten read limits for a miss
+
+**Context.** Finding a lane's newest state entry needs a definite "not there" for every entry past
+it, eleven of them at once on a lane nothing was published on. Bee answers that only after 32 peers
+failed to deliver, asked one second apart (`pkg/retrieval`, 2.8.4). On the public gateway on
+2026-12-15, of 40 absent chunks about one in eight took 6 s or more to its 404, and one entry of a
+lane took 33 s. One read past the 6 s limit left the search unsettled, and the upload failed with "published
+state could not be read; not writing".
+
+**Decision.** One read of a state-pointer entry may take ten read limits (60 s), the order of Bee's
+own bound. A lane's resume gets fifteen (90 s) and getting a lane 120 s in all; a read of a
+published counter gets ten. An upload's waits on the account's other contexts keep their 45 s,
+under a name of their own. The look for the newest entry a publish makes after one that failed is
+capped at 60 s: it holds the drive's write, and had no limit of its own. The dApp's request timeout still counts that read: a write that began
+before the lane's state was in can time out at the dApp while the read goes on, and the next write
+finds the lane ready.
+
+**Why.** The late answer is a real 404, so waiting for it settles the search with no new protocol
+and no guess. An entry that is there answers in tens of milliseconds, so only a miss waits, and a
+read that never answers still ends unsettled and the lane is not written to. A lane with many
+entries searches in several rounds, each waiting for its slowest miss, and can still run out of the
+resume's 90 s on a slow day: that fails as before and the next write tries again.
+
 ## 2026-12-15 A device that knows of no other writes the first roster slot, and a sign-in waits for a late miss
 
 **Context.** On 2026-12-15 the public gateway answered one absent roster slot with its 404 after

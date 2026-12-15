@@ -70,7 +70,7 @@ vi.mock("../utils/batch-write-lock", () => ({
 import {
   AccountBusUnavailableError,
   BatchWriteCoordinator,
-  LANE_ACQUIRE_TIMEOUT_MS,
+  ROOM_CONFIRM_TIMEOUT_MS,
   LANE_RESUME_TIMEOUT_MS,
   NEXT_LANE_AFTER_MS,
   PEER_YIELD_MIN_IDLE_MS,
@@ -350,7 +350,7 @@ describe("BatchWriteCoordinator — two contexts", () => {
     join("silent")
     const write = a.coordinator.withWrite(async () => "x")
     const failed = expect(write).rejects.toThrow(/did not confirm/)
-    await advance(60_000)
+    await advance(ROOM_CONFIRM_TIMEOUT_MS)
     await failed
   })
 
@@ -851,7 +851,7 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     await advance(0)
     expect(waiting).toBe(1)
 
-    await advance(LANE_ACQUIRE_TIMEOUT_MS)
+    await advance(ROOM_CONFIRM_TIMEOUT_MS)
     await failure
     expect(waiting).toBe(0)
   })

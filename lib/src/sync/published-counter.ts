@@ -7,10 +7,10 @@ import { readPartitionState, type StatePointer } from "./partition-state"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 /**
- * A bound for a caller's whole read: each round of the state-pointer search
- * has its own, the counter chunks' downloads do not
+ * A bound for a caller's whole read: each read of the state-pointer search
+ * has its own of the same length, the counter chunks' downloads do not
  */
-export const PUBLISHED_COUNTER_READ_TIMEOUT_MS = 4 * SYNC_READ_TIMEOUT_MS
+export const PUBLISHED_COUNTER_READ_TIMEOUT_MS = 10 * SYNC_READ_TIMEOUT_MS
 
 export interface PublishedCounter {
   dataCounters: Uint32Array

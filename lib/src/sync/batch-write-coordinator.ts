@@ -54,14 +54,21 @@ import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 import type { UploadTarget } from "../proxy/upload"
 import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
 
-/** Hard cap on getting a lane, the read of its published counter included. */
-export const LANE_ACQUIRE_TIMEOUT_MS = 45000
+/** Hard cap on getting a lane: the wait for one, then `LANE_RESUME_TIMEOUT_MS`. */
+export const LANE_ACQUIRE_TIMEOUT_MS = 120000
 /**
- * Read limits the read of a lane's published counter may take: the search for
- * its newest entry runs one round per limit when every round has a slow miss,
- * and takes five rounds for a lane with up to 4095 entries.
+ * How long an upload waits on the account's other contexts: for the
+ * connection to them to be confirmed, and for them to confirm its entry.
  */
-const LANE_RESUME_READ_LIMITS = 5
+export const ROOM_CONFIRM_TIMEOUT_MS = 45000
+/**
+ * Read limits the read of a lane's published counter may take. The search for
+ * its newest entry waits for a miss in every round, up to ten limits each
+ * (`partition-state.ts`): one round for a lane nothing was published on, five
+ * for a lane with up to 4095 entries. Fifteen limits cover a round at its
+ * slowest and the public gateway's usual misses (about 2 s) in the others.
+ */
+const LANE_RESUME_READ_LIMITS = 15
 /**
  * How long the read of a lane's published counter may take. The lane is
  * answered "held" meanwhile, so a read that never ends must not keep it.
@@ -350,7 +357,7 @@ export class BatchWriteCoordinator {
    *  3. Everyone in the room must know the entry by number, so that whoever
    *     takes the lane next waits for it however long Swarm takes to serve
    *     it (`BusLane.settle`). A context that stays in the room and does not
-   *     answer fails the upload after `LANE_ACQUIRE_TIMEOUT_MS`.
+   *     answer fails the upload after `ROOM_CONFIRM_TIMEOUT_MS`.
    *  4. The hold must still stand when all that is done: the next holder
    *     may have read the lane before the entry landed.
    * A throw propagates → the upload is reported failed, never acked (chunks
@@ -392,7 +399,7 @@ export class BatchWriteCoordinator {
     try {
       await withTimeout(
         lane.settle(published.seq, published.referenceHex),
-        LANE_ACQUIRE_TIMEOUT_MS,
+        ROOM_CONFIRM_TIMEOUT_MS,
         "The account's other devices did not confirm the upload",
       )
     } catch (error) {
@@ -628,7 +635,7 @@ export class BatchWriteCoordinator {
         this.confirmedAgain(
           signal ? AbortSignal.any([signal, ended.signal]) : ended.signal,
         ),
-        LANE_ACQUIRE_TIMEOUT_MS,
+        ROOM_CONFIRM_TIMEOUT_MS,
         "The connection to the account's other devices was not confirmed",
       )
     } finally {

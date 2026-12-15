@@ -12,6 +12,7 @@ import { BatchId, PrivateKey } from "@ethersphere/bee-js"
 import { Bytes } from "@ethersphere/core-sdk"
 import { uint8ArrayToHex } from "../utils/hex"
 
+import { LANE_RESUME_TIMEOUT_MS } from "./batch-write-coordinator"
 import { LaneState } from "./lane-state"
 import * as partitionState from "./partition-state"
 import * as downloadData from "../proxy/download-data"
@@ -155,6 +156,21 @@ async function publishAsEarlierHolder(counter: Uint32Array) {
 
 let store: MockChunkStore
 let bee: MockBee
+
+/**
+ * Runs `work` with the clock moved past every limit a pointer read has, so a
+ * read that hangs is given up on without the test waiting for it.
+ */
+async function pastEveryReadLimit<T>(work: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers()
+  try {
+    const running = work()
+    await vi.advanceTimersByTimeAsync(LANE_RESUME_TIMEOUT_MS)
+    return await running
+  } finally {
+    vi.useRealTimers()
+  }
+}
 
 beforeEach(() => {
   store = new MockChunkStore()
@@ -1054,13 +1070,15 @@ describe("readPartitionState — a state that cannot be read", () => {
       .spyOn(downloadData, "downloadEncryptedSOC")
       .mockImplementation((() => new Promise(() => {})) as never)
     try {
-      const result = await partitionState.readPartitionState({
-        bee: bee,
-        owner: OWNER,
-        swarmEncryptionKey: TEST_ENC_KEY,
-        batchId: TEST_BATCH_ID,
-        partition: 0,
-      })
+      const result = await pastEveryReadLimit(() =>
+        partitionState.readPartitionState({
+          bee: bee,
+          owner: OWNER,
+          swarmEncryptionKey: TEST_ENC_KEY,
+          batchId: TEST_BATCH_ID,
+          partition: 0,
+        }),
+      )
       expect(result.readFailed).toBe(true)
       expect(result.localCounter).toBeUndefined()
       expect(result.referenceHex).toBeUndefined()
@@ -1098,13 +1116,15 @@ describe("readPartitionState — a state that cannot be read", () => {
         ++reads === ENTRY_TWO_READ ? new Promise(() => {}) : download(...args),
       )
     try {
-      const result = await partitionState.readPartitionState({
-        bee: bee,
-        owner: OWNER,
-        swarmEncryptionKey: TEST_ENC_KEY,
-        batchId: TEST_BATCH_ID,
-        partition: 0,
-      })
+      const result = await pastEveryReadLimit(() =>
+        partitionState.readPartitionState({
+          bee: bee,
+          owner: OWNER,
+          swarmEncryptionKey: TEST_ENC_KEY,
+          batchId: TEST_BATCH_ID,
+          partition: 0,
+        }),
+      )
       expect(reads).toBeGreaterThanOrEqual(ENTRY_TWO_READ)
       expect(result.readFailed).toBe(true)
       expect(result.localCounter).toBeUndefined()
@@ -1125,15 +1145,17 @@ describe("readPartitionState — a state that cannot be read", () => {
       .spyOn(downloadData, "downloadEncryptedSOC")
       .mockImplementation((() => new Promise(() => {})) as never)
     try {
-      const result = await partitionState.readPartitionState(
-        {
-          bee: bee,
-          owner: OWNER,
-          swarmEncryptionKey: TEST_ENC_KEY,
-          batchId: TEST_BATCH_ID,
-          partition: 0,
-        },
-        { seq: 3, referenceHex: "aa".repeat(64) }, // stale local synced pointer
+      const result = await pastEveryReadLimit(() =>
+        partitionState.readPartitionState(
+          {
+            bee: bee,
+            owner: OWNER,
+            swarmEncryptionKey: TEST_ENC_KEY,
+            batchId: TEST_BATCH_ID,
+            partition: 0,
+          },
+          { seq: 3, referenceHex: "aa".repeat(64) }, // stale local synced pointer
+        ),
       )
       expect(result.readFailed).toBe(true)
       expect(result.unchanged).toBe(false)
@@ -1208,14 +1230,16 @@ describe("readPartitionState — a state that cannot be read", () => {
       .spyOn(downloadData, "downloadEncryptedSOC")
       .mockImplementationOnce((() => new Promise(() => {})) as never)
     try {
-      const lookup = await partitionState.readStatePointer({
-        bee: bee,
-        owner: OWNER,
-        swarmEncryptionKey: TEST_ENC_KEY,
-        batchId: TEST_BATCH_ID,
-        partition: 0,
-        known: { seq: 1, referenceHex },
-      })
+      const lookup = await pastEveryReadLimit(() =>
+        partitionState.readStatePointer({
+          bee: bee,
+          owner: OWNER,
+          swarmEncryptionKey: TEST_ENC_KEY,
+          batchId: TEST_BATCH_ID,
+          partition: 0,
+          known: { seq: 1, referenceHex },
+        }),
+      )
       expect(lookup.inconclusive).toBe(true)
     } finally {
       hang.mockRestore()

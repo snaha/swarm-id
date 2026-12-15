@@ -205,7 +205,7 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
   of an entry newer than any it knows gives the lane up and takes it again from that
   entry: it read the lane's state before whoever knows the entry had joined (#1172). A context that stays in the room
   and never answers holds the acknowledgment up until the server drops it, and the upload
-  fails after `LANE_ACQUIRE_TIMEOUT_MS`. What this leaves to Swarm is a context that joins
+  fails after `ROOM_CONFIRM_TIMEOUT_MS`. What this leaves to Swarm is a context that joins
   a room where nobody knows the lane's newest entry: it has at least `LEASE_WAIT_MS`
   between the entry reaching Swarm and its own read (#1169).
 - **Which lane.** A context first asks for every lane **gently**: one nobody holds is

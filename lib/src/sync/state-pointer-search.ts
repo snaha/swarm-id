@@ -24,6 +24,22 @@ const FANOUT = 8
 /** `FANOUT ** MAX_POWER` entries is more than a batch will ever see. */
 const MAX_POWER = 10
 
+/**
+ * How many entries right above the highest one found must be read as absent
+ * for a round to be settled. Entries on a search path stay stored, so the
+ * first absent one says everything above it is absent too. The second is
+ * there because Bee can answer "not found" for an entry it failed to fetch.
+ */
+const SETTLING_MISSES = 2
+
+/** Whether the misses that settle a round are in, among the `results` so far. */
+function settled(results: Probe[]): boolean {
+  const above = results.lastIndexOf(true) + 1
+  return results
+    .slice(above, above + SETTLING_MISSES)
+    .every((probe) => probe === false)
+}
+
 /** Whether an entry is stored; `undefined` when the read did not settle it. */
 export type Probe = boolean | undefined
 
@@ -31,7 +47,7 @@ export type Probe = boolean | undefined
  * The search as a sequence of rounds: yields the entry numbers to read, is
  * resumed with one `Probe` per number, and returns the highest entry present
  * (`0` for none) with whether a read that could have changed the answer was
- * left unsettled.
+ * left unsettled: one of the `SETTLING_MISSES`.
  *
  * Within a round the HIGHEST present entry wins. An absent entry below a
  * present one is an entry that was replaced or misread, and presence cannot
@@ -44,9 +60,8 @@ function* rounds(): Generator<
 > {
   let inconclusive = false
   const highestPresent = (results: Probe[]): number => {
-    const index = results.lastIndexOf(true)
-    if (results.slice(index + 1).includes(undefined)) inconclusive = true
-    return index
+    if (!settled(results)) inconclusive = true
+    return results.lastIndexOf(true)
   }
 
   const powers = Array.from({ length: MAX_POWER + 1 }, (_, k) => FANOUT ** k)
@@ -96,27 +111,64 @@ export function searchPath(seq: number): number[] {
  * `0`): entries at or below it are not read. When nothing newer exists, which
  * is the usual case, every read the search needs is known up front, so they
  * are issued together and the search costs one round.
+ *
+ * `read` starts one read per entry and never rejects. A round ends as soon as
+ * it is settled, without waiting for the reads still out: a miss can take Bee
+ * most of a minute, and the ones past the first two say nothing more. One of
+ * them answering with an entry while the search goes on leaves it unsettled.
  */
 export async function findLatestSeq(opts: {
   known: number
-  read: (seqs: number[]) => Promise<Probe[]>
+  read: (seqs: number[]) => Promise<Probe>[]
 }): Promise<{ seq: number; inconclusive: boolean }> {
-  const cache = new Map<number, Probe>()
-  const readThrough = async (seqs: number[]): Promise<Probe[]> => {
-    const missing = seqs.filter((seq) => seq > opts.known && !cache.has(seq))
-    if (missing.length > 0) {
-      const results = await opts.read(missing)
-      missing.forEach((seq, i) => cache.set(seq, results[i]))
-    }
-    return seqs.map((seq) => (seq <= opts.known ? true : cache.get(seq)))
+  const reads = new Map<number, Promise<Probe>>()
+  const answers = new Map<number, Probe>()
+  const start = (seqs: number[]): void => {
+    const missing = seqs.filter((seq) => seq > opts.known && !reads.has(seq))
+    if (missing.length === 0) return
+    opts.read(missing).forEach((reading, i) => {
+      const seq = missing[i]
+      reads.set(
+        seq,
+        reading.then((probe) => {
+          answers.set(seq, probe)
+          return probe
+        }),
+      )
+    })
+  }
+  const readThrough = (seqs: number[]): Promise<Probe[]> => {
+    start(seqs)
+    const sofar = (): Probe[] =>
+      seqs.map((seq) => (seq <= opts.known ? true : answers.get(seq)))
+    const out = seqs.filter((seq) => seq > opts.known && !answers.has(seq))
+    return new Promise((resolve) => {
+      let left = out.length
+      const check = () => {
+        if (left === 0 || settled(sofar())) resolve(sofar())
+      }
+      for (const seq of out) {
+        void reads.get(seq)?.then(() => {
+          left--
+          check()
+        })
+      }
+      check()
+    })
   }
 
-  await readThrough(probesFor(opts.known))
+  start(probesFor(opts.known))
 
   const search = rounds()
   let step = search.next()
   while (!step.done) step = search.next(await readThrough(step.value))
-  return step.value
+  const { seq, inconclusive } = step.value
+  // A read further up that answered after its round ended is still heard:
+  // an entry there means a miss that settled a round was not one.
+  const missed = [...answers].some(
+    ([above, probe]) => probe === true && above > seq,
+  )
+  return { seq, inconclusive: inconclusive || missed }
 }
 
 /**

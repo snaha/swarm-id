@@ -91,7 +91,7 @@ Methods and getters:
 | ------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | Warm-up                  | `startLease()` takes a lane in the background                                  | none                                                                  |
 | `withWrite` default wait | `"block"`                                                                      | `"skip"`                                                              |
-| No lane handed over      | keeps asking for 30 s, inside a 45 s overall cap; then the upload errors       | keeps asking for 10 s; then throws `PartitionContendedError`          |
+| No lane handed over      | keeps asking for 30 s, inside a 120 s overall cap; then the upload errors      | keeps asking for 10 s; then throws `PartitionContendedError`          |
 | End of life              | lanes given up on `teardown()` (sign-out / disconnect), or when the tab closes | `sync-account` tears the coordinator down as soon as the sync is done |
 
 The one-off wait is 10 s and not zero because a context that has just joined the room may not
@@ -120,7 +120,7 @@ take a lane nobody answers for until it has been there for 8 s.
   lane. This matters because an in-flight `withWrite` (a deferred publish, or a normal upload) can
   outlive a disconnect/sign-out.
 - **One acquisition at a time.** Writes that start together share one acquisition. It races a
-  45 s cap that cannot cancel it; an acquisition that outlived the cap binds nothing if a later
+  120 s cap that cannot cancel it; an acquisition that outlived the cap binds nothing if a later
   one has started.
 - **Error classification.** Skip mode throws `PartitionContendedError` only when no lane could be
   taken — a Bee outage while reading the counter surfaces from `sync-account` as
