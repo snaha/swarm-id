@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { TimeoutError, sleep, withIdleTimeout, withTimeout } from "./promise"
+import {
+  CPU_SLICE_MS,
+  TimeoutError,
+  inCpuSlices,
+  sleep,
+  withIdleTimeout,
+  withTimeout,
+} from "./promise"
 
 describe("withTimeout", () => {
   beforeEach(() => {
@@ -218,5 +225,39 @@ describe("withIdleTimeout", () => {
     ).resolves.toBe("ok")
     report()
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe("inCpuSlices", () => {
+  const busy = (ms: number) => {
+    const until = performance.now() + ms
+    while (performance.now() < until);
+  }
+
+  it("lets a waiting task run between pieces handed in all at once", async () => {
+    const PIECES = 4
+    let taskRan = false
+    setTimeout(() => (taskRan = true), 0)
+
+    const seen = await Promise.all(
+      Array.from({ length: PIECES }, () =>
+        inCpuSlices(() => {
+          busy(CPU_SLICE_MS)
+          return taskRan
+        }),
+      ),
+    )
+
+    expect(seen.at(-1)).toBe(true)
+  })
+
+  it("rejects only the piece that threw", async () => {
+    const failed = inCpuSlices(() => {
+      throw new Error("bad piece")
+    })
+    const next = inCpuSlices(() => "ok")
+
+    await expect(failed).rejects.toThrow("bad piece")
+    await expect(next).resolves.toBe("ok")
   })
 })

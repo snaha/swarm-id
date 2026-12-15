@@ -46,26 +46,24 @@ import {
   rechunk,
   replicaCount,
 } from "./chunking"
-import { ChunkUploadStream } from "./chunk-upload-stream"
+import { openChunkUploadStream } from "./chunk-upload-stream"
 import {
   ChunkBuilder,
   ChunkSplitter,
   convertEnvelopeToMarshaledStamp,
-  encryptData,
-  encryptSpan,
-  getMaxShards,
-  makeErasureBatch,
-  makeIntermediateChunkHandler,
-  makeReplicas,
+  makeReplicasOfEncryptedChunk,
   makeSOCAddress,
   Bytes,
+  Reference,
   REPLICAS_OWNER,
+  Uint8ArrayReader,
 } from "@ethersphere/core-sdk"
+import type { SplitChunk } from "@ethersphere/core-sdk"
 import type { RedundancyLevel } from "../types"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
-import { yieldToEventLoop } from "../utils/promise"
-import { createTagIfSupported, tryCreateTag } from "../utils/tag"
+import { CPU_SLICE_MS, yieldToEventLoop } from "../utils/promise"
+import { tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
 import { normalizeUrl } from "../utils/url"
 
@@ -174,9 +172,8 @@ export interface UploadDataOptions {
   tag?: number
   /**
    * Send the chunks over Bee's chunk stream instead of HTTP (stamper mode only;
-   * a subsidised gateway stamps the chunks itself and takes no stream). The
-   * stream carries a tag only when `deferred` is set; see
-   * {@link refuseChunkStreamConflicts} for what it refuses.
+   * a subsidised gateway stamps the chunks itself and takes no stream). See
+   * {@link refuseChunkStreamConflicts} for what the stream refuses.
    */
   webSocket?: { concurrency?: number }
   /** HTTP concurrency for parallel uploads */
@@ -385,27 +382,6 @@ async function uploadChunkViaSubsidisedGatewayInternal(
 }
 
 // ============================================================================
-// WebSocket Transport
-// ============================================================================
-
-/**
- * Upload a single stamped chunk via WebSocket.
- */
-async function uploadStampedChunkViaWebSocket(
-  stamp: StampChunkFn,
-  stream: ChunkUploadStream,
-  chunkData: Uint8Array,
-  address: Uint8Array,
-): Promise<void> {
-  const envelope = await stamp(address)
-  const stamped = Bytes.concat(
-    convertEnvelopeToMarshaledStamp(envelope).toUint8Array(),
-    chunkData,
-  )
-  await stream.uploadChunk(stamped)
-}
-
-// ============================================================================
 // Chunk Sending
 // ============================================================================
 
@@ -417,35 +393,32 @@ function givenTag(tag: number | undefined): number | undefined {
 }
 
 /**
- * Refuse what Bee's chunk stream cannot honour. Bee has no pinning on the
- * stream, and defers a stream's chunks exactly when the stream has a tag, so a
- * tag without `deferred` would make a direct upload deferred. Either is an
- * error rather than an upload that quietly differs from the request.
+ * Refuse what Bee's chunk stream cannot honour. An upload over it is always
+ * direct, and the stream takes neither a tag nor a pin. Each is an error
+ * rather than an upload that quietly differs from the request.
  */
 export function refuseChunkStreamConflicts(
   options: Pick<UploadDataOptions, "pin" | "tag" | "deferred"> | undefined,
 ): void {
-  if (options?.pin) {
+  const conflict = options?.pin
+    ? "pin"
+    : options?.deferred
+      ? "deferred"
+      : givenTag(options?.tag) !== undefined
+        ? "tag"
+        : undefined
+  if (conflict) {
     throw new SwarmIdError(
       "invalid-request",
-      "Bee cannot pin chunks sent over WebSocket: upload without useWebSocket to pin",
-    )
-  }
-  if (givenTag(options?.tag) !== undefined && !options?.deferred) {
-    throw new SwarmIdError(
-      "invalid-request",
-      "A tag makes Bee defer the chunks it receives over WebSocket: pass deferred: true with it",
+      `Bee's chunk stream does not support \`${conflict}\`: upload without useWebSocket to use it`,
     )
   }
 }
 
 /**
- * The tag a stamper upload goes under: the caller's, or one made for it. Over
- * WebSocket the tag is what defers the stream, so a direct stream gets none,
- * and a deferred one on a node without tags is refused rather than sent
- * direct. A deferred one whose tag the node fails to make rejects with Bee's
- * own error. Also refuses what the stream cannot honour, before anything is
- * made.
+ * The tag a stamper upload goes under: the caller's, or one made for it. An
+ * upload over WebSocket has none, and is refused here when it asks for what
+ * the stream cannot honour, before anything is made.
  */
 export async function stamperUploadTag(
   bee: Bee,
@@ -453,18 +426,11 @@ export async function stamperUploadTag(
     | Pick<UploadDataOptions, "pin" | "tag" | "deferred" | "webSocket">
     | undefined,
 ): Promise<number | undefined> {
-  const given = givenTag(options?.tag)
-  if (!options?.webSocket) return given ?? (await tryCreateTag(bee))
-  refuseChunkStreamConflicts(options)
-  if (!options.deferred) return undefined
-  const tag = given ?? (await createTagIfSupported(bee))
-  if (tag === undefined) {
-    throw new SwarmIdError(
-      "invalid-request",
-      "Bee defers chunks sent over WebSocket only under a tag, and the node does not support tags: pass a tag, or upload without useWebSocket",
-    )
+  if (options?.webSocket) {
+    refuseChunkStreamConflicts(options)
+    return undefined
   }
-  return tag
+  return givenTag(options?.tag) ?? (await tryCreateTag(bee))
 }
 
 /** Where the chunks of one upload go, and how many may be on the way at once. */
@@ -476,7 +442,7 @@ interface ChunkSender {
   close: () => Promise<void>
   /**
    * End a failed upload at once: the sends still out are stopped, not waited
-   * for (the WebSocket's acks still due, the HTTP requests still open), so the
+   * for (the WebSocket's replies still due, the HTTP requests still open), so the
    * caller sees the chunk's error, not the transport's closing.
    */
   abandon: () => void
@@ -515,19 +481,17 @@ async function openChunkSender(
   const tag = await stamperUploadTag(bee, options)
 
   if (options?.webSocket) {
-    const stream = new ChunkUploadStream(bee.url, {
-      tag,
+    const stream = await openChunkUploadStream(bee, {
       concurrency: options.webSocket.concurrency,
       signal,
     })
-    await stream.open()
     return {
-      concurrency: stream.getConcurrency(),
+      concurrency: stream.concurrency,
       tagUid: tag,
-      send: (chunkData, address) =>
-        uploadStampedChunkViaWebSocket(stamp, stream, chunkData, address),
-      close: () => stream.close(),
-      abandon: () => stream.abandon(),
+      send: async (chunkData, address) =>
+        stream.send(chunkData, address, await stamp(address)),
+      close: async () => stream.end(),
+      abandon: () => stream.end(),
     }
   }
 
@@ -639,42 +603,40 @@ export class SendWindow {
 // Merkle Tree Building
 // ============================================================================
 
-const ENCRYPTION_KEY_SIZE = 32
+/** The largest content-addressed chunk; a replica, a SOC around one, is larger. */
+const MAX_CAC_SIZE = SPAN_SIZE + CHUNK_SIZE
+
+/** What {@link writeTree} needs of core-sdk's splitter. */
+type ChunkTree = Pick<ChunkSplitter, "append" | "finalize">
 
 /**
- * A sealed chunk of core-sdk's splitter as it goes on the wire: encrypted
- * with its key when it has one, otherwise trimmed to what was written into
- * it, as Bee stores a chunk. Parity is the exception and goes out whole:
- * core-sdk builds a parity chunk from its bytes without writing them, so its
- * writer cursor stays 0, and every chunk the splitter hands on with nothing
- * written is one. (The empty file's single chunk has nothing written either,
- * but it is the root, which never reaches `makeErasureBatch`.)
- *
- * ponytail: the splitter already hashed (and, for an encrypted tree,
- * encrypted) every chunk to reference it, but core-sdk 0.2's `ChunkEntry`
- * hands on neither the address nor the encrypted bytes, so each chunk is
- * hashed and encrypted a second time here. core-sdk 0.3 puts the address on
- * the entry (core-sdk#23); take it once bee-js depends on 0.3, so both share
- * one copy of core-sdk's classes.
+ * A tree of one chunk encrypted with the caller's key, which core-sdk's
+ * splitter does not take. Like the splitter, it hands on the root and then
+ * the root's replicas.
  */
-function wireChunk(
-  chunk: ChunkBuilder,
-  key?: Uint8Array,
-  isRoot = false,
-): { chunkData: Uint8Array; address: Uint8Array } {
-  const built = chunk.build()
-  const isParity = chunk.writer.cursor === 0 && !isRoot
-  const chunkData = key
-    ? Bytes.concat(
-        encryptSpan(key, built.subarray(0, SPAN_SIZE)),
-        encryptData(key, chunk.writer.buffer),
-      )
-    : isParity
-      ? built
-      : built.subarray(0, SPAN_SIZE + chunk.writer.cursor)
+function singleChunkTree(
+  key: Uint8Array,
+  level: RedundancyLevel,
+  onChunk: (chunk: SplitChunk) => Promise<void>,
+): ChunkTree {
+  const chunk = new ChunkBuilder()
   return {
-    chunkData,
-    address: calculateChunkAddress(chunkData).toUint8Array(),
+    async append(data) {
+      chunk.writer.write(new Uint8ArrayReader(data))
+      chunk.span += BigInt(data.length)
+    },
+    async finalize() {
+      const { address, data } = chunk.encryptedHash(key)
+      await onChunk({ address, data })
+      for (const replica of makeReplicasOfEncryptedChunk(
+        address,
+        data,
+        level,
+      )) {
+        await onChunk(replica)
+      }
+      return new Reference(Bytes.concat(address.toUint8Array(), key))
+    },
   }
 }
 
@@ -730,15 +692,6 @@ export async function uploadDataStream(
   return writeTree(target, source, options, { size: options?.size })
 }
 
-/**
- * How long chunk preparation runs before it gives way. Encrypting and
- * addressing a chunk is over a millisecond of CPU, so a large payload in one
- * stretch keeps the thread from answering anything for seconds: a write-path
- * holder that cannot confirm its connection for six may not stamp until it is
- * confirmed again.
- */
-const PREPARE_SLICE_MS = 30
-
 async function writeTree(
   target: UploadTarget,
   source: AsyncIterable<Uint8Array>,
@@ -780,8 +733,19 @@ async function writeTree(
       reportProgress()
     },
   )
-  const submit = ({ chunkData, address }: ReturnType<typeof wireChunk>) =>
-    sends.submit(chunkData, address)
+
+  // The root's replicas are SOCs and wait for the tree to land; every other
+  // chunk goes out as it is handed on, the root last.
+  const replicas: SplitChunk[] = []
+  let rootData: Uint8Array = new Uint8Array()
+  const onChunk = async (chunk: SplitChunk) => {
+    if (chunk.data.length > MAX_CAC_SIZE) {
+      replicas.push(chunk)
+      return
+    }
+    rootData = chunk.data
+    await sends.submit(chunk.data, chunk.address.toUint8Array())
+  }
 
   // ponytail: one pipeline for every level, 0 included, built by core-sdk's
   // splitter. Its ceiling: the splitter holds a whole batch of sealed chunks
@@ -790,21 +754,20 @@ async function writeTree(
   // memory grows by that batch, and a stalled source sends nothing until a
   // batch fills. Parity needs the batch; level 0 does not, so the fix
   // belongs upstream in core-sdk: hand level-0 chunks on as they seal.
-  const tree = new ChunkSplitter(
-    makeErasureBatch(level, encrypted, (chunk, key) =>
-      submit(wireChunk(chunk, key)),
-    ),
-    getMaxShards(level, encrypted),
-    encrypted,
-    makeIntermediateChunkHandler(level),
-  )
+  const tree: ChunkTree = rootKey
+    ? singleChunkTree(rootKey, level, onChunk)
+    : new ChunkSplitter({ encrypted, redundancyLevel: level, onChunk })
 
   const payloads = rechunk(source, CHUNK_SIZE)
   let closed = false
   try {
     let sliceStartedAt = performance.now()
     while (true) {
-      if (performance.now() - sliceStartedAt >= PREPARE_SLICE_MS) {
+      // Encrypting and addressing a chunk is over a millisecond of CPU, so a
+      // large payload in one stretch keeps the thread from answering anything
+      // for seconds: a write-path holder that cannot confirm its connection
+      // for six may not stamp until it is confirmed again.
+      if (performance.now() - sliceStartedAt >= CPU_SLICE_MS) {
         await yieldToEventLoop()
         sliceStartedAt = performance.now()
       }
@@ -815,12 +778,7 @@ async function writeTree(
     }
     // Zero-length content leaves the root an empty chunk (span 0): Bee's
     // canonical representation of an empty file.
-    const root = await sends.orFailure(tree.finalize())
-    const key = encrypted
-      ? (rootKey ?? crypto.getRandomValues(new Uint8Array(ENCRYPTION_KEY_SIZE)))
-      : undefined
-    const rootChunk = wireChunk(root, key, true)
-    await submit(rootChunk)
+    const reference = await sends.orFailure(tree.finalize())
     await sends.drain()
     await sender.close()
     closed = true
@@ -828,10 +786,10 @@ async function writeTree(
     // root's own neighbourhood gone. Tag 0 is no tag: a direct stream has none.
     // Counted before they go, so progress without a size keeps a total.
     submitted += replicaCount(level)
-    await uploadReplicas(
+    await postReplicas(
       target,
-      rootChunk.chunkData,
-      level,
+      replicas,
+      rootData,
       {
         tag: sender.tagUid ?? 0,
         deferred: options?.deferred,
@@ -847,9 +805,7 @@ async function writeTree(
     if (estimated !== processed) reportProgress(processed)
 
     return {
-      reference: uint8ArrayToHex(
-        key ? Bytes.concat(rootChunk.address, key) : rootChunk.address,
-      ),
+      reference: reference.toHex(),
       tagUid: sender.tagUid,
       chunkAddresses,
     }
@@ -1048,26 +1004,37 @@ export async function uploadReplicas(
   target: UploadTarget,
   chunkData: Uint8Array,
   redundancyLevel: RedundancyLevel,
-  options: Pick<
-    UploadSOCOptions,
-    "tag" | "deferred" | "pin" | "requestOptions"
-  >,
+  options: ReplicaOptions,
+): Promise<void> {
+  const replicas = makeReplicasOfEncryptedChunk(
+    calculateChunkAddress(chunkData),
+    chunkData,
+    redundancyLevel,
+  )
+  await postReplicas(target, replicas, chunkData, options)
+}
+
+type ReplicaOptions = Pick<
+  UploadSOCOptions,
+  "tag" | "deferred" | "pin" | "requestOptions"
+>
+
+/**
+ * At once: up to 16 of them, each its own request. `chunkData` goes as each
+ * one's body: core-sdk's replicas of a plain tree's root carry it padded to
+ * 4104 bytes, and the signature covers only the address, which the padding
+ * does not move.
+ */
+async function postReplicas(
+  target: UploadTarget,
+  replicas: SplitChunk[],
+  chunkData: Uint8Array,
+  options: ReplicaOptions,
   onSent?: (address: Uint8Array) => void,
 ): Promise<void> {
-  const stored = new ChunkBuilder(
-    new DataView(
-      chunkData.buffer,
-      chunkData.byteOffset,
-      SPAN_SIZE,
-    ).getBigUint64(0, true),
-  )
-  stored.writer.buffer.set(chunkData.subarray(SPAN_SIZE))
   const owner = new EthAddress(REPLICAS_OWNER)
-  // At once: up to 16 of them, each its own request. A replica wraps the chunk
-  // as stored: core-sdk's carries it padded to 4104 bytes, and
-  // the signature covers only the address, which the padding does not move.
   await Promise.all(
-    makeReplicas(stored, redundancyLevel).map(async ({ address, data }) => {
+    replicas.map(async ({ address, data }) => {
       await postSOC(
         target,
         {

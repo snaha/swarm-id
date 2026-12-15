@@ -7,7 +7,6 @@
  * Provides mock storage and helpers for testing epoch feed operations
  */
 
-import { Optional } from "cafe-utility"
 import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
 import { hexToUint8Array, uint8ArrayToHex } from "../../../utils/hex"
 import {
@@ -16,6 +15,7 @@ import {
   Topic,
   EthAddress,
   BatchId,
+  Optional,
   Reference,
   Signature,
 } from "@ethersphere/bee-js"
@@ -117,6 +117,7 @@ export class MockBee extends Bee {
     return {
       reference: new Reference(reference),
       historyAddress: Optional.empty(),
+      encryptionForced: false,
     }
   }
 

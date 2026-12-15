@@ -1,6 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ChunkStream } from "@ethersphere/bee-js"
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
@@ -1425,41 +1426,10 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
     })
   })
 
-  // Bee defers a stream's chunks exactly when the stream has a tag, and has
-  // no pinning on it.
+  // Bee's chunk stream uploads directly, with no tag and no pin.
   describe("a WebSocket upload with the user's own stamp", () => {
     const TAG_UID = 42
     const CALLER_TAG = 7
-
-    /** Opens at once and acknowledges every chunk it is sent. */
-    class AckingWebSocket {
-      static readonly OPEN = 1
-      static readonly CLOSED = 3
-      /** The URL of every stream opened, in order. */
-      static opened: string[] = []
-      readyState = 0
-      binaryType = ""
-      onopen: (() => void) | undefined
-      onmessage: (() => void) | undefined
-      onclose: (() => void) | undefined
-
-      constructor(readonly url: string) {
-        AckingWebSocket.opened.push(url)
-        queueMicrotask(() => {
-          this.readyState = AckingWebSocket.OPEN
-          this.onopen?.()
-        })
-      }
-
-      send(): void {
-        queueMicrotask(() => this.onmessage?.())
-      }
-
-      close(): void {
-        this.readyState = AckingWebSocket.CLOSED
-        this.onclose?.()
-      }
-    }
 
     const send = (data: Record<string, unknown>) =>
       messageListener({
@@ -1486,20 +1456,27 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
         signerKey: SIGNER_KEY,
         stamper: true,
       })
-      vi.stubGlobal("WebSocket", AckingWebSocket)
-      AckingWebSocket.opened = []
+      const bee = new MockBee()
+      const openStream = vi.fn(
+        async () =>
+          ({
+            put: async () => {},
+            close: async () => {},
+          }) as unknown as ChunkStream,
+      )
+      bee.chunk.openStream = openStream
       const withWrite = vi.fn(
         (operation: (target: UploadTarget) => Promise<unknown>) =>
           operation({
             mode: "stamper",
-            bee: new MockBee(),
+            bee,
             stamper: createMockStamper(),
           }),
       )
       Object.assign(internals(proxy).drive!.coordinator!, { withWrite })
       const tagCreate = vi.fn(async () => ({ uid: TAG_UID }))
       Object.assign(internals(proxy).bee, { tag: { create: tagCreate } })
-      return { withWrite, tagCreate }
+      return { withWrite, tagCreate, openStream }
     }
 
     const fileUpload = (options: Record<string, unknown>) => ({
@@ -1522,31 +1499,18 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
     })
 
     it("sends an ACT upload's content over the stream", async () => {
-      await userStampSession()
+      const { openStream } = await userStampSession()
 
       await send({ ...fileUpload({}), type: "actUploadData", grantees: [] })
 
       expect(answer()).toMatchObject({ type: "actUploadDataResponse" })
-      expect(AckingWebSocket.opened).not.toHaveLength(0)
-    })
-
-    it("tags a deferred file upload", async () => {
-      await userStampSession()
-
-      await send(fileUpload({ deferred: true }))
-
-      expect(answer()).toMatchObject({
-        type: "uploadFileResponse",
-        tagUid: TAG_UID,
-      })
+      expect(openStream).toHaveBeenCalled()
     })
 
     it.each([
-      {
-        title: "an explicit tag without deferred",
-        options: { tag: CALLER_TAG },
-      },
-      { title: "pin", options: { pin: true, deferred: true } },
+      { title: "a tag", options: { tag: CALLER_TAG } },
+      { title: "deferred", options: { deferred: true } },
+      { title: "pin", options: { pin: true } },
     ])(
       "refuses $title before taking the write lock or a tag",
       async ({ options }) => {
@@ -1572,7 +1536,7 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
         await identify()
 
         await send({
-          ...fileUpload({ pin: true, deferred: true }),
+          ...fileUpload({ pin: true }),
           type,
           grantees: [],
         })

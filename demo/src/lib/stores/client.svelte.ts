@@ -193,6 +193,7 @@ let permissions = $state<AppPermissions | undefined>(undefined)
 let targetBatchID = $state<string | undefined>(undefined)
 let partition = $state<number | undefined>(undefined)
 let deferred = $state(false)
+let useWebSocket = $state(false)
 let initializing = $state(false)
 let ownBeeNode = $state(false)
 
@@ -623,6 +624,13 @@ export const clientStore = {
   },
   set deferred(value: boolean) {
     deferred = value
+  },
+  /** Shared with `deferred` by every upload form: an upload refuses the two together. */
+  get useWebSocket() {
+    return useWebSocket
+  },
+  set useWebSocket(value: boolean) {
+    useWebSocket = value
   },
   get initializing() {
     return initializing

@@ -196,17 +196,13 @@ export interface UploadOptions {
   onProgress?: (progress: UploadProgress) => void
   /**
    * Use WebSocket for chunk upload instead of HTTP. Per-chunk stamping is used.
-   * Needs Bee 2.8.1 or newer, reached directly: through a gateway the upload
+   * Needs Bee 2.8.4 or newer, reached directly: through a gateway the upload
    * fails. Ignored in subsidised mode, where the gateway does the stamping
    * and nothing below is refused.
    *
-   * Bee defers a stream's chunks exactly when the stream has a tag, so a
-   * direct upload goes untagged and reports no tag, and `tag` without
-   * `deferred: true` is refused; a `deferred: true` upload the node gives no
-   * tag for is refused rather than sent direct. Tag 0 is no tag, as Bee reads
-   * it. Bee cannot pin over the stream, so `pin` is refused too. A direct
-   * upload is slower than a deferred one: Bee takes its chunks one at a time,
-   * each waiting for push-sync before its ack.
+   * An upload over the stream is always direct and reports no tag, so
+   * `deferred: true`, `tag` and `pin` are refused with it. Tag 0 is no tag, as
+   * Bee reads it.
    */
   useWebSocket?: boolean
   /** Use Web Workers for parallel stamp signing. Speeds up upload on multi-core CPUs. */

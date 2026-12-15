@@ -1,17 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { ChunkUploadStream } from "./chunk-upload-stream"
+import { Reference } from "@ethersphere/bee-js"
+import type { ChunkStream } from "@ethersphere/bee-js"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { openChunkUploadStream } from "./chunk-upload-stream"
 import { uploadData, type UploadTarget } from "./upload"
 import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
 
-const BEE_URL = "http://bee.example"
 const TAG_UID = 7
-const NORMAL_CLOSURE = 1000
-const ABNORMAL_CLOSURE = 1006
-const NOT_FOUND = 404
-const INTERNAL_SERVER_ERROR = 500
 /** Splits into three leaves under one parent, plain or encrypted */
 const THREE_LEAVES_SIZE = 9_000
 const THREE_LEAVES_AND_PARENT = 4
@@ -19,281 +16,193 @@ const THREE_LEAVES_AND_PARENT = 4
 const MANY_LEAVES_SIZE = 4096 * 20
 /** Every wait below ends at once or never: a hang fails here, not at 5 s. */
 const HANG_MS = 500
+const ADDRESS = new Uint8Array(32)
+const CHUNK = new Uint8Array(9)
 
-class FakeWebSocket {
-  static readonly OPEN = 1
-  static readonly CLOSED = 3
-  static last: FakeWebSocket | undefined
-  static staysConnecting = false
-  static refuses = false
-  static acks = false
-  /** The send, counted from 1, that throws as a full buffer would */
-  static throwsOnSend: number | undefined
-
-  readyState = 0
-  binaryType = ""
-  sent = 0
-  onopen: (() => void) | undefined
-  onerror: (() => void) | undefined
-  onmessage: (() => void) | undefined
-  onclose: ((event: { code: number; reason: string }) => void) | undefined
-
-  constructor(readonly url: string) {
-    FakeWebSocket.last = this
-    queueMicrotask(() => {
-      if (FakeWebSocket.staysConnecting) return
-      if (FakeWebSocket.refuses) {
-        this.onerror?.()
-        return
-      }
-      this.readyState = FakeWebSocket.OPEN
-      this.onopen?.()
-    })
-  }
-
-  send(): void {
-    this.sent++
-    if (this.sent === FakeWebSocket.throwsOnSend) throw new Error("send failed")
-    if (FakeWebSocket.acks) queueMicrotask(() => this.onmessage?.())
-  }
-
-  close(): void {
-    this.readyState = FakeWebSocket.CLOSED
-    this.onclose?.({ code: NORMAL_CLOSURE, reason: "" })
-  }
-
-  /** What a browser reports for any failed connection: an error, then a close, no reason. */
-  fail(): void {
-    this.readyState = FakeWebSocket.CLOSED
-    this.onerror?.()
-    this.onclose?.({ code: ABNORMAL_CLOSURE, reason: "" })
-  }
-}
-
-beforeEach(() => {
-  FakeWebSocket.last = undefined
-  FakeWebSocket.staysConnecting = false
-  FakeWebSocket.refuses = false
-  FakeWebSocket.acks = false
-  FakeWebSocket.throwsOnSend = undefined
-  vi.stubGlobal("WebSocket", FakeWebSocket)
-})
+const never = () => new Promise<never>(() => {})
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-describe("ChunkUploadStream", () => {
-  it(
-    "rejects what awaits an ack at the abort and closes the socket",
-    async () => {
-      const controller = new AbortController()
-      const stream = new ChunkUploadStream(BEE_URL, {
-        concurrency: 1,
-        signal: controller.signal,
-      })
-      await stream.open()
-      const sent = stream.uploadChunk(new Uint8Array(1))
-      const waiting = stream.uploadChunk(new Uint8Array(1))
-
-      controller.abort()
-
-      await expect(sent).rejects.toMatchObject({ code: "aborted" })
-      await expect(waiting).rejects.toMatchObject({ code: "aborted" })
-      await stream.close()
-      expect(FakeWebSocket.last?.readyState).toBe(FakeWebSocket.CLOSED)
-    },
-    HANG_MS,
-  )
-
-  it(
-    "rejects open() at an abort during the connect",
-    async () => {
-      FakeWebSocket.staysConnecting = true
-      const controller = new AbortController()
-      const stream = new ChunkUploadStream(BEE_URL, {
-        signal: controller.signal,
-      })
-      const opening = stream.open()
-
-      controller.abort()
-
-      await expect(opening).rejects.toMatchObject({ code: "aborted" })
-      expect(FakeWebSocket.last?.readyState).toBe(FakeWebSocket.CLOSED)
-    },
-    HANG_MS,
-  )
-
-  it(
-    "keeps the failed connect's message after the close that follows it",
-    async () => {
-      FakeWebSocket.staysConnecting = true
-      const stream = new ChunkUploadStream(BEE_URL)
-      const opening = stream.open()
-
-      FakeWebSocket.last?.fail()
-
-      await expect(opening).rejects.toThrow("Could not open")
-      await expect(stream.uploadChunk(new Uint8Array(1))).rejects.toThrow(
-        "Could not open",
-      )
-    },
-    HANG_MS,
-  )
-
-  it(
-    "reports a mid-stream error to later chunks, as it did to the ones in flight",
-    async () => {
-      const stream = new ChunkUploadStream(BEE_URL)
-      await stream.open()
-      const inFlight = stream.uploadChunk(new Uint8Array(1))
-
-      FakeWebSocket.last?.fail()
-
-      await expect(inFlight).rejects.toThrow("WebSocket connection error")
-      await expect(stream.uploadChunk(new Uint8Array(1))).rejects.toThrow(
-        "WebSocket connection error",
-      )
-    },
-    HANG_MS,
-  )
-
-  it(
-    "close() returns once an ack has timed out",
-    async () => {
-      const stream = new ChunkUploadStream(BEE_URL)
-      await stream.open()
-      vi.useFakeTimers()
-      const sent = stream.uploadChunk(new Uint8Array(1))
-      const timedOut = expect(sent).rejects.toThrow("ack timeout")
-
-      await vi.runOnlyPendingTimersAsync()
-
-      await timedOut
-      await stream.close()
-    },
-    HANG_MS,
-  )
-})
-
-function spiedStamperTarget(): {
-  target: UploadTarget
-  chunkUpload: ReturnType<typeof vi.fn>
-  tagCreate: ReturnType<typeof vi.fn>
-} {
+/** A bee whose chunk stream takes every chunk, unless a test says otherwise. */
+function spiedTarget(signal?: AbortSignal) {
   const bee = new MockBee()
+  const put = vi.fn<ChunkStream["put"]>(async () => {})
+  // Like bee-js's, resolves only with the node's side of the close.
+  const close = vi.fn<ChunkStream["close"]>(never)
+  const stream = { put, close } as unknown as ChunkStream
+  const openStream = vi.fn(async () => stream)
+  bee.chunk.openStream = openStream
   const chunkUpload = vi.fn(bee.chunk.upload)
   bee.chunk.upload = chunkUpload
   const tagCreate = vi.fn(bee.tag.create)
   bee.tag.create = tagCreate
-  return {
-    target: { mode: "stamper", bee, stamper: createMockStamper() },
-    chunkUpload,
-    tagCreate,
+  const target: UploadTarget = {
+    mode: "stamper",
+    bee,
+    stamper: createMockStamper(),
+    signal,
   }
+  return { bee, target, stream, put, close, openStream, chunkUpload, tagCreate }
 }
+
+describe("openChunkUploadStream", () => {
+  const envelope = () => createMockStamper().stamp(ADDRESS)
+
+  it(
+    "rejects what awaits a reply at the abort and closes the stream",
+    async () => {
+      const controller = new AbortController()
+      const { bee, put, close } = spiedTarget()
+      put.mockImplementation(never)
+      const stream = await openChunkUploadStream(bee, {
+        signal: controller.signal,
+      })
+      const sent = stream.send(CHUNK, ADDRESS, envelope())
+
+      controller.abort()
+
+      await expect(sent).rejects.toMatchObject({ code: "aborted" })
+      expect(close).toHaveBeenCalledOnce()
+    },
+    HANG_MS,
+  )
+
+  it(
+    "rejects at an abort during the connect, and closes the stream that opens after it",
+    async () => {
+      const controller = new AbortController()
+      const { bee, openStream, stream, close } = spiedTarget()
+      let connected: (stream: ChunkStream) => void = () => {}
+      openStream.mockReturnValue(
+        new Promise((resolve) => {
+          connected = resolve
+        }),
+      )
+      const opening = openChunkUploadStream(bee, { signal: controller.signal })
+
+      controller.abort()
+      await expect(opening).rejects.toMatchObject({ code: "aborted" })
+      connected(stream)
+
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+    },
+    HANG_MS,
+  )
+
+  it(
+    "opens nothing once the signal has aborted",
+    async () => {
+      const { bee, openStream } = spiedTarget()
+
+      await expect(
+        openChunkUploadStream(bee, { signal: AbortSignal.abort() }),
+      ).rejects.toMatchObject({ code: "aborted" })
+
+      expect(openStream).not.toHaveBeenCalled()
+    },
+    HANG_MS,
+  )
+
+  it(
+    "gives up on a chunk the node never replies to",
+    async () => {
+      const { bee, put } = spiedTarget()
+      put.mockImplementation(never)
+      const stream = await openChunkUploadStream(bee)
+      vi.useFakeTimers()
+      const timedOut = expect(
+        stream.send(CHUNK, ADDRESS, envelope()),
+      ).rejects.toThrow("did not reply")
+
+      await vi.runOnlyPendingTimersAsync()
+
+      await timedOut
+    },
+    HANG_MS,
+  )
+})
 
 describe.each([
   { kind: "plain", encryption: {} },
   { kind: "encrypted", encryption: { encryptionKey: true as const } },
 ])("a $kind WebSocket upload", ({ encryption }) => {
   it(
-    "sends every chunk over the stream and none over HTTP",
+    "sends every chunk over the stream, stamped, and none over HTTP",
     async () => {
-      FakeWebSocket.acks = true
-      const { target, chunkUpload } = spiedStamperTarget()
+      const { target, put, close, chunkUpload } = spiedTarget()
 
-      await uploadData(target, new Uint8Array(THREE_LEAVES_SIZE), {
-        ...encryption,
-        webSocket: {},
-      })
+      const { reference } = await uploadData(
+        target,
+        new Uint8Array(THREE_LEAVES_SIZE).fill(1),
+        { ...encryption, webSocket: {} },
+      )
 
-      expect(FakeWebSocket.last?.url).toContain("/chunks/stream")
-      expect(FakeWebSocket.last?.sent).toBe(THREE_LEAVES_AND_PARENT)
-      expect(FakeWebSocket.last?.readyState).toBe(FakeWebSocket.CLOSED)
+      expect(put).toHaveBeenCalledTimes(THREE_LEAVES_AND_PARENT)
+      for (const [, stamp] of put.mock.calls) {
+        expect(stamp).toHaveProperty("signature")
+      }
+      const root = put.mock.calls.at(-1)?.[0].address
+      expect(reference.startsWith(new Reference(root!).toHex())).toBe(true)
+      expect(close).toHaveBeenCalledOnce()
       expect(chunkUpload).not.toHaveBeenCalled()
     },
     HANG_MS,
   )
 
   it(
-    "rejects at the abort without waiting for the acks",
+    "keeps no more chunks in flight than asked",
+    async () => {
+      const { target, put, openStream } = spiedTarget()
+      let inFlight = 0
+      let most = 0
+      put.mockImplementation(async () => {
+        most = Math.max(most, ++inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        inFlight--
+      })
+
+      await uploadData(target, new Uint8Array(THREE_LEAVES_SIZE).fill(1), {
+        ...encryption,
+        webSocket: { concurrency: 2 },
+      })
+
+      expect(most).toBe(2)
+      expect(openStream).toHaveBeenCalledWith({ maxInFlight: 2 })
+    },
+    HANG_MS,
+  )
+
+  it(
+    "rejects at the abort without waiting for the replies",
     async () => {
       const controller = new AbortController()
-      const upload = uploadData(
-        {
-          mode: "stamper",
-          bee: new MockBee(),
-          stamper: createMockStamper(),
-          signal: controller.signal,
-        },
-        new Uint8Array(1),
-        {
-          ...encryption,
-          deferred: true,
-          tag: TAG_UID,
-          webSocket: { concurrency: 1 },
-        },
-      )
-      await vi.waitFor(() => expect(FakeWebSocket.last?.sent).toBe(1))
+      const { target, put, close } = spiedTarget(controller.signal)
+      put.mockImplementation(never)
+      const upload = uploadData(target, new Uint8Array(1), {
+        ...encryption,
+        webSocket: {},
+      })
+      await vi.waitFor(() => expect(put).toHaveBeenCalledOnce())
 
       controller.abort()
 
       await expect(upload).rejects.toMatchObject({ code: "aborted" })
-      expect(FakeWebSocket.last?.readyState).toBe(FakeWebSocket.CLOSED)
-    },
-    HANG_MS,
-  )
-
-  it(
-    "tags the stream of a deferred upload",
-    async () => {
-      FakeWebSocket.acks = true
-      const { target } = spiedStamperTarget()
-
-      const { tagUid } = await uploadData(target, new Uint8Array(1), {
-        ...encryption,
-        deferred: true,
-        tag: TAG_UID,
-        webSocket: {},
-      })
-
-      expect(FakeWebSocket.last?.url).toContain(`swarm-tag=${TAG_UID}`)
-      expect(tagUid).toBe(TAG_UID)
-    },
-    HANG_MS,
-  )
-
-  // Bee defers a stream's chunks exactly when the stream has a tag.
-  it(
-    "leaves the stream of a direct upload untagged",
-    async () => {
-      FakeWebSocket.acks = true
-      const { target, tagCreate } = spiedStamperTarget()
-
-      const { tagUid } = await uploadData(target, new Uint8Array(1), {
-        ...encryption,
-        webSocket: {},
-      })
-
-      expect(FakeWebSocket.last?.url).not.toContain("swarm-tag")
-      expect(tagUid).toBeUndefined()
-      expect(tagCreate).not.toHaveBeenCalled()
+      expect(close).toHaveBeenCalledOnce()
     },
     HANG_MS,
   )
 
   it.each([
-    { title: "to pin, which the stream cannot do", conflict: { pin: true } },
-    {
-      title: "a tag without deferred, which would defer the stream",
-      conflict: { tag: TAG_UID },
-    },
+    { title: "a pin", conflict: { pin: true } },
+    { title: "a deferred upload", conflict: { deferred: true } },
+    { title: "a tag", conflict: { tag: TAG_UID } },
   ])(
-    "refuses $title",
+    "refuses $title, which the stream cannot honour",
     async ({ conflict }) => {
-      const { target, chunkUpload, tagCreate } = spiedStamperTarget()
+      const { target, openStream, chunkUpload, tagCreate } = spiedTarget()
 
       await expect(
         uploadData(target, new Uint8Array(1), {
@@ -303,146 +212,64 @@ describe.each([
         }),
       ).rejects.toMatchObject({ code: "invalid-request" })
 
-      expect(FakeWebSocket.last).toBeUndefined()
+      expect(openStream).not.toHaveBeenCalled()
       expect(chunkUpload).not.toHaveBeenCalled()
       expect(tagCreate).not.toHaveBeenCalled()
     },
     HANG_MS,
   )
 
-  it(
-    "refuses a deferred upload on a node without tags, before any stream",
-    async () => {
-      const { target, chunkUpload, tagCreate } = spiedStamperTarget()
-      tagCreate.mockRejectedValue(
-        Object.assign(new Error("Not Found"), { status: NOT_FOUND }),
-      )
-
-      await expect(
-        uploadData(target, new Uint8Array(1), {
-          ...encryption,
-          deferred: true,
-          webSocket: {},
-        }),
-      ).rejects.toMatchObject({ code: "invalid-request" })
-
-      expect(FakeWebSocket.last).toBeUndefined()
-      expect(chunkUpload).not.toHaveBeenCalled()
-    },
-    HANG_MS,
-  )
-
-  it(
-    "rejects a deferred upload with Bee's own error when making its tag fails",
-    async () => {
-      const { target, chunkUpload, tagCreate } = spiedStamperTarget()
-      const failure = Object.assign(new Error("Internal Server Error"), {
-        status: INTERNAL_SERVER_ERROR,
-      })
-      tagCreate.mockRejectedValue(failure)
-
-      const error = await uploadData(target, new Uint8Array(1), {
-        ...encryption,
-        deferred: true,
-        webSocket: {},
-      }).catch((e: unknown) => e)
-
-      expect(error).toBe(failure)
-      expect(error).not.toMatchObject({ code: "invalid-request" })
-      expect(FakeWebSocket.last).toBeUndefined()
-      expect(chunkUpload).not.toHaveBeenCalled()
-    },
-    HANG_MS,
-  )
-
-  // Bee reads tag 0 as no tag: `Deferred: tag != 0`.
-  it(
-    "reads tag 0 as no tag, creating one for a deferred upload",
-    async () => {
-      FakeWebSocket.acks = true
-      const { target, tagCreate } = spiedStamperTarget()
+  // Bee reads tag 0 as no tag.
+  it.each([{ tag: undefined }, { tag: 0 }])(
+    "goes untagged given tag $tag",
+    async ({ tag }) => {
+      const { target, tagCreate } = spiedTarget()
 
       const { tagUid } = await uploadData(target, new Uint8Array(1), {
         ...encryption,
-        deferred: true,
-        tag: 0,
-        webSocket: {},
-      })
-
-      expect(tagCreate).toHaveBeenCalledOnce()
-      expect(tagUid).not.toBe(0)
-      expect(FakeWebSocket.last?.url).toContain(`swarm-tag=${tagUid}`)
-    },
-    HANG_MS,
-  )
-
-  it(
-    "reads tag 0 as no tag, refusing nothing on a direct upload",
-    async () => {
-      FakeWebSocket.acks = true
-      const { target } = spiedStamperTarget()
-
-      const { tagUid } = await uploadData(target, new Uint8Array(1), {
-        ...encryption,
-        tag: 0,
+        tag,
         webSocket: {},
       })
 
       expect(tagUid).toBeUndefined()
-      expect(FakeWebSocket.last?.url).not.toContain("swarm-tag")
+      expect(tagCreate).not.toHaveBeenCalled()
     },
     HANG_MS,
   )
 
   it(
-    "stops sending once a chunk fails",
+    "stops sending once a chunk fails, and rejects with that chunk's failure",
     async () => {
-      FakeWebSocket.acks = true
-      FakeWebSocket.throwsOnSend = 3
-      const { target } = spiedStamperTarget()
+      const { target, put, close } = spiedTarget()
+      put.mockResolvedValueOnce().mockRejectedValueOnce(new Error("put failed"))
+      put.mockImplementation(never)
 
       await expect(
         uploadData(target, new Uint8Array(MANY_LEAVES_SIZE), {
           ...encryption,
           webSocket: { concurrency: 2 },
         }),
-      ).rejects.toThrow("send failed")
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      ).rejects.toThrow("put failed")
 
-      // The failed send and the one other worker's last.
-      expect(FakeWebSocket.last?.sent).toBeLessThanOrEqual(4)
+      // The failed chunk and the one other slot's last.
+      expect(put.mock.calls.length).toBeLessThanOrEqual(4)
+      expect(close).toHaveBeenCalledOnce()
     },
     HANG_MS,
   )
 
   it(
-    "rejects with the chunk's failure, not with the stream's closing",
+    "fails when the stream cannot open instead of falling back to HTTP",
     async () => {
-      FakeWebSocket.throwsOnSend = 2
-      const { target } = spiedStamperTarget()
-
-      await expect(
-        uploadData(target, new Uint8Array(MANY_LEAVES_SIZE), {
-          ...encryption,
-          webSocket: { concurrency: 2 },
-        }),
-      ).rejects.toThrow("send failed")
-    },
-    HANG_MS,
-  )
-
-  it(
-    "fails on a refused upgrade instead of falling back to HTTP",
-    async () => {
-      FakeWebSocket.refuses = true
-      const { target, chunkUpload } = spiedStamperTarget()
+      const { target, openStream, chunkUpload } = spiedTarget()
+      openStream.mockRejectedValue(new Error("could not connect"))
 
       await expect(
         uploadData(target, new Uint8Array(1), {
           ...encryption,
           webSocket: {},
         }),
-      ).rejects.toThrow("/chunks/stream")
+      ).rejects.toThrow("could not connect")
 
       expect(chunkUpload).not.toHaveBeenCalled()
     },
@@ -454,11 +281,10 @@ describe("a plain WebSocket upload", () => {
   it(
     "reaches the reference the HTTP path reaches",
     async () => {
-      FakeWebSocket.acks = true
       const data = new Uint8Array(THREE_LEAVES_SIZE).fill(1)
 
-      const overHttp = await uploadData(spiedStamperTarget().target, data)
-      const overStream = await uploadData(spiedStamperTarget().target, data, {
+      const overHttp = await uploadData(spiedTarget().target, data)
+      const overStream = await uploadData(spiedTarget().target, data, {
         webSocket: {},
       })
 
@@ -470,11 +296,10 @@ describe("a plain WebSocket upload", () => {
   it(
     "reports progress for every chunk",
     async () => {
-      FakeWebSocket.acks = true
       const seen: Array<{ total: number; processed: number }> = []
 
       await uploadData(
-        spiedStamperTarget().target,
+        spiedTarget().target,
         new Uint8Array(THREE_LEAVES_SIZE),
         { webSocket: {}, onProgress: (progress) => seen.push(progress) },
       )
@@ -490,7 +315,7 @@ describe("a plain WebSocket upload", () => {
 
 describe("a subsidised upload", () => {
   it(
-    "stays on the gateway's HTTP and opens no stream",
+    "stays on the gateway's HTTP and takes no stream",
     async () => {
       const fetchMock = vi.fn(
         async () =>
@@ -499,12 +324,11 @@ describe("a subsidised upload", () => {
       vi.stubGlobal("fetch", fetchMock)
 
       await uploadData(
-        { mode: "subsidised", gatewayUrl: BEE_URL },
+        { mode: "subsidised", gatewayUrl: "http://gateway.example" },
         new Uint8Array(1),
         { webSocket: {} },
       )
 
-      expect(FakeWebSocket.last).toBeUndefined()
       expect(fetchMock).toHaveBeenCalledOnce()
     },
     HANG_MS,

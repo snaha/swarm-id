@@ -142,6 +142,27 @@ describe("uploadData with a redundancy level", () => {
     expect(bodies).toEqual([stored.length, stored.length])
   })
 
+  it("wraps the encrypted chunk in each replica of a root under the caller's key", async () => {
+    const SMALL_PAYLOAD = 300
+    const { store, target } = setup()
+    const bodies: Uint8Array[] = []
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      bodies.push(init.body as Uint8Array)
+      return new Response(undefined, { status: 201 })
+    })
+    const key = new Uint8Array(PLAIN_REF_BYTES).fill(7)
+
+    const { reference } = await uploadData(target, makeData(SMALL_PAYLOAD), {
+      redundancyLevel: 1,
+      encryptionKey: key,
+    })
+
+    const address = reference.slice(0, PLAIN_REF_BYTES * 2)
+    expect(reference).toBe(address + uint8ArrayToHex(key))
+    const stored = await store.get(address)
+    expect(bodies).toEqual([stored, stored])
+  })
+
   it("sends a gateway's replicas direct, as every SOC, while the content keeps the gateway's default", async () => {
     const GATEWAY = "https://gateway.example"
     const deferredHeaders: (string | undefined)[] = []

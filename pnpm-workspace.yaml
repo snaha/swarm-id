@@ -31,6 +31,10 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@snaha/bee-compose@0.3.1'
 
+  # Both published the day this landed (#1118); bee-js 14 needs core-sdk 2.1.
+  - '@ethersphere/bee-js@14.0.0'
+  - '@ethersphere/core-sdk@2.1.0'
+
 # Security fixes for transitive dependencies (`pnpm audit --prod`), each the
 # newest release at least a week old that clears the advisories. An exact target
 # also holds back every later release, security ones included, so each audit

@@ -9,6 +9,9 @@ put your node's API URL in **Bee address**.
 An application that embeds the identity site and runs the node itself can write that setting
 directly; [Storage Layout](../storage-layout/) has the key and the shape.
 
+**The node must run Bee 2.8.4 or newer**, the version Swarm ID is built and tested against. On an
+older node `useWebSocket` uploads fail, and the rest is untested.
+
 One thing has to be configured on the node itself: **CORS**. Requests reach Bee from a browser, and
 a node that does not allow the origin they come from rejects every one of them.
 

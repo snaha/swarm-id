@@ -7,6 +7,36 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 Swarm ID supports the latest Bee only
+
+**Context.** Bee 2.8.4 changed the protocol on `/chunks/stream` with no way to speak the old one,
+and bee-js 14 names 2.8.4 as the version it is for. Nothing said which Bee versions Swarm ID works
+with (#1153).
+
+**Decision.** The supported version is the one the local cluster and CI run, now 2.8.4 or newer. No
+code is kept for older nodes, and moving the version is a breaking change. Nothing checks a node's
+version at runtime; that stays open in #1153.
+
+**Why.** It is the only version the tests cover, and before 1.0 there is nobody to keep an older
+path for. The public gateway is not ours to upgrade, but it never took the chunk
+stream, so what works there does not change.
+
+## 2026-12-15 `useWebSocket` is direct only, over bee-js's chunk stream
+
+**Context.** Bee 2.8.4 replaced the upload stream on `/chunks/stream` with a request and reply
+protocol (ethersphere/bee#5618). Every upload on it is direct: the stream takes no tag, which was
+what deferred it. bee-js 14 ships the client, `bee.chunk.openStream`.
+
+**Decision.** Uploads go through bee-js's client and our own one is gone, so `useWebSocket` needs
+Bee 2.8.4. `deferred: true` and any `tag` are refused with it, as `pin` is. This replaces the part
+of the 2026-11-10 entry that let a tagged stream defer; the rest of that entry stands. The local
+cluster and CI run Bee 2.8.4.
+
+**Why.** Dropping `deferred` unannounced would be the silent difference that entry rules out. Bee
+kept no way to speak the old protocol, so supporting both would mean a second client for nodes an
+operator can upgrade. bee-js takes no abort signal, its `close` waits for the node and a reply has
+no deadline, so a thin wrapper keeps those three.
+
 ## 2026-12-15 State under `v1` is not read after the key rotation
 
 Replaces "A partition with no `v2` state resumes from its `v1` state" (2026-12-02).
@@ -23,6 +53,22 @@ zero. The `v1` reader and its fixture are deleted.
 **Why.** No account can reach what 0.8.x published: the addresses differ with the owner, and the
 drives those counters belonged to are dropped with their exposed signer keys. The reader ran a
 lock read and several pointer reads on every new partition for state that cannot be there.
+
+## 2026-12-14 bee-js 14 and core-sdk 2 move together, and the splitter seals every chunk
+
+**Context.** bee-js 14 drops `cafe-utility` and depends on core-sdk 2 (#1118). bee-js re-exports
+core-sdk's classes, whose protected fields make two copies incompatible to TypeScript. core-sdk 2
+no longer exports the erasure-batch helpers the upload pipeline was wired from; its
+`ChunkSplitter` hands on each chunk ready to send, then the root and its replicas.
+
+**Decision.** bee-js stays the Bee API client, and the two are bumped in one PR so that one copy of
+core-sdk resolves. The upload pipeline sends the chunks `ChunkSplitter` hands on as they are. The
+replicas are held back until the tree has landed and go to `/soc`. A single chunk under the
+caller's own key is sealed beside the splitter, which takes no key. `cafe-utility` is gone from
+the workspace; `multichain` keeps its own small copies of what it used.
+
+**Why.** Each chunk is hashed and encrypted once instead of twice, the cost the entry of 2026-11-25
+left to core-sdk. Its other cost stands: a whole batch is still held before any of it is sent.
 
 ## 2026-12-14 Relay quotes go through our server, which holds the API key
 

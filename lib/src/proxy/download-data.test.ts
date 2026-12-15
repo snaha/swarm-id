@@ -116,3 +116,33 @@ describe("downloadDataWithChunkAPI console hygiene", () => {
     expect(consoleOutput(spies)).not.toContain(decryptionKeyHex)
   })
 })
+
+// Decrypting is CPU work on the thread that also answers the account bus and
+// draws the page, and a batch of chunks can arrive all at once.
+describe("downloadDataWithChunkAPI while it decrypts a large payload", () => {
+  const LARGE_BYTES = 256 * CHUNK_SIZE
+
+  it("gives way to other tasks, and reads back the same bytes", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {})
+    const { bee, target } = setup()
+    const data = makeData(LARGE_BYTES)
+    const { reference } = await uploadData(target, data, {
+      encryptionKey: true,
+    })
+
+    let waitingTaskRan = false
+    let ranBeforeLastChunk = false
+    setTimeout(() => (waitingTaskRan = true), 0)
+    const downloaded = await downloadDataWithChunkAPI(
+      bee,
+      reference,
+      undefined,
+      ({ total, processed }) => {
+        if (processed < total) ranBeforeLastChunk = waitingTaskRan
+      },
+    )
+
+    expect(ranBeforeLastChunk).toBe(true)
+    expect(downloaded).toEqual(data)
+  })
+})
