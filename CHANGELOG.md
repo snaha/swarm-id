@@ -8,6 +8,8 @@
 * hold a partition over the account bus, with its state write-once on Swarm ([#1035](https://github.com/snaha/swarm-id/issues/1035))
 * nothing on the connect screen is required ([#1092](https://github.com/snaha/swarm-id/issues/1092))
 * **lib:** AuthStatus.beeApiUrl is removed.
+* **lib:** the keys the sync feeds exposed are rotated ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)): the Swarm encryption key, and with it the backup signer that owns every feed, the postage signer keys and the app secrets. Sync feeds, app secrets and drives from 0.8.x are not carried over. Reload every open identity tab after the upgrade: code from before reads the new accounts document as empty and erases it on its next write.
+* **lib:** an encrypted SOC's chunk key is bound to its address, so one written by 0.8.x is not read.
 
 ### Features
 
@@ -25,6 +27,10 @@
 
 ### Bug Fixes
 
+* **lib:** encrypt the sync feed updates, and rotate the keys they exposed ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)) ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** bind an encrypted SOC's chunk key to its address ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** the device-state feed carries no app secret ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** check a roster slot read from /soc against its signature ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
 * **deps:** clear the css-what advisories ([#1180](https://github.com/snaha/swarm-id/issues/1180)) ([24dc829](https://github.com/snaha/swarm-id/commit/24dc829ed304fe5890fc6825930c3411dd6f50cd))
 * **deps:** clear the Dependabot alerts the overrides do not reach ([#1138](https://github.com/snaha/swarm-id/issues/1138)) ([b893c56](https://github.com/snaha/swarm-id/commit/b893c56a807a3a550680c6c814eeee1ec9f18ec4)), closes [#1137](https://github.com/snaha/swarm-id/issues/1137)
 * **deps:** clear the ws, terser and minimatch advisories ([#1112](https://github.com/snaha/swarm-id/issues/1112)) ([de36b34](https://github.com/snaha/swarm-id/commit/de36b3409021950d8efb0421bc3084ca9c5a18cc))

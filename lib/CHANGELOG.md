@@ -8,6 +8,8 @@
 * hold a partition over the account bus, with its state write-once on Swarm ([#1035](https://github.com/snaha/swarm-id/issues/1035))
 * nothing on the connect screen is required ([#1092](https://github.com/snaha/swarm-id/issues/1092))
 * **lib:** AuthStatus.beeApiUrl is removed.
+* **lib:** the keys the sync feeds exposed are rotated ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)): the Swarm encryption key, and with it the backup signer that owns every feed, the postage signer keys and the app secrets. Sync feeds, app secrets and drives from 0.8.x are not carried over. Reload every open identity tab after the upgrade: code from before reads the new accounts document as empty and erases it on its next write.
+* **lib:** an encrypted SOC's chunk key is bound to its address, so one written by 0.8.x is not read.
 
 ### Features
 
@@ -23,6 +25,10 @@
 
 ### Bug Fixes
 
+* **lib:** encrypt the sync feed updates, and rotate the keys they exposed ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)) ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** bind an encrypted SOC's chunk key to its address ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** the device-state feed carries no app secret ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** check a roster slot read from /soc against its signature ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
 * **deps:** clear the Dependabot alerts the overrides do not reach ([#1138](https://github.com/snaha/swarm-id/issues/1138)) ([b893c56](https://github.com/snaha/swarm-id/commit/b893c56a807a3a550680c6c814eeee1ec9f18ec4)), closes [#1137](https://github.com/snaha/swarm-id/issues/1137)
 * **lib:** a batch the contract no longer holds is gone ([#1156](https://github.com/snaha/swarm-id/issues/1156)) ([eb9cd31](https://github.com/snaha/swarm-id/commit/eb9cd31780e4cce03bade7b5a0075261b1b3bed3)), closes [#1151](https://github.com/snaha/swarm-id/issues/1151)
 * **lib:** a device's contexts take turns on its device-state feed ([#1114](https://github.com/snaha/swarm-id/issues/1114)) ([3c0c90c](https://github.com/snaha/swarm-id/commit/3c0c90c27189167ab0aff22e21c598fd70506dbc))
