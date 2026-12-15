@@ -324,8 +324,9 @@ export function calculateContractTTLSeconds(
  *          honoured when `gnosisRpcUrl` targets a local node; against any remote
  *          RPC the Gnosis mainnet deployment is used regardless (see
  *          {@link resolvePostageStampContractAddress}).
- * @returns The remaining TTL in seconds with its source, or `undefined` if
- *          neither source can answer.
+ * @returns The remaining TTL in seconds with its source, and the batch's
+ *          depth whenever the contract answered, or `undefined` if neither
+ *          source can answer.
  */
 export async function fetchAuthoritativeBatchTTL(
   gnosisRpcUrl: string,
@@ -341,16 +342,18 @@ export async function fetchAuthoritativeBatchTTL(
   if (onChain.status === "not-found") {
     return { batchTTL: 0, source: "chain", gone: true }
   }
+  const depth =
+    onChain.status === "found" ? { depth: onChain.state.batch.depth } : {}
   if (onChain.status === "found") {
     const fromChain = calculateContractTTLSeconds(onChain.state)
     if (fromChain !== undefined) {
-      return { batchTTL: fromChain, source: "chain", gone: false }
+      return { batchTTL: fromChain, source: "chain", gone: false, ...depth }
     }
   }
   const fromBee = await fetchBatchTTL(beeUrl, batchId)
   return fromBee === undefined
     ? undefined
-    : { batchTTL: fromBee, source: "bee", gone: false }
+    : { batchTTL: fromBee, source: "bee", gone: false, ...depth }
 }
 
 /**
@@ -393,4 +396,6 @@ export interface BatchTTLReading {
   source: Extract<BatchTTLSource, "chain" | "bee">
   /** The contract holds no such batch. */
   gone: boolean
+  /** The batch's depth, when the contract was read (#1018) */
+  depth?: number
 }

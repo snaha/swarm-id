@@ -1276,6 +1276,24 @@ types a `Uint8Array` by its buffer, and neither a Web API nor a message schema
 takes one that may sit on shared memory: the lib casts where it hands bytes to
 either (`webBytes`), so the byte types it publishes stay as they were.
 
+## 2026-11-12 The dApp session follows a drive's depth from the chain
+
+**Context.** The proxy re-read each granted drive's lifetime from the chain
+(#927) but kept the stored depth. A drive resized outside the app (another
+device, another wallet) stayed at its old capacity in every dApp session until
+the identity site was opened and wrote the new depth back (#1018).
+
+**Decision.** The contract read that gives the lifetime also gives the depth;
+the proxy keeps the deepest it has seen per batch in memory, lays it over the
+stored record, and rebuilds a write path built shallower. Like the lifetime it
+is never written back.
+
+**Why.** A depth only grows on chain, so the deeper of the two is always the
+truer, and a lagging RPC cannot shrink a drive. Writing back stays the identity
+site's job: a proxy that published would have every open dApp session racing
+to publish the same reading. The rebuild may abort an upload in flight, as a
+resize arriving through storage already does.
+
 ## 2026-11-11 A dependency audit gates the release and the production deploys
 
 **Context.** `pnpm audit` was run by hand, when someone thought of it, and its

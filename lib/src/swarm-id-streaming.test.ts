@@ -48,6 +48,7 @@ const text = new TextEncoder()
 const SETTLE_MS = 20
 const LOCKED_BATCH_ID = "cd".repeat(32)
 const LOCKED_SIGNER_KEY = "ef".repeat(32)
+const LOCKED_DEPTH = 22
 
 type ClientInternals = {
   ready: boolean
@@ -636,9 +637,12 @@ describe("streaming across the bridge", () => {
    */
   const attachLockedDrive = (onLock?: (requestId: string) => void) => {
     vi.stubGlobal("navigator", { locks: new FakeLockManager() })
-    const drive = new DriveWritePath(LOCKED_BATCH_ID, LOCKED_SIGNER_KEY, {
-      createdAt: 0,
-    })
+    const drive = new DriveWritePath(
+      LOCKED_BATCH_ID,
+      LOCKED_SIGNER_KEY,
+      { createdAt: 0 },
+      LOCKED_DEPTH,
+    )
     const requestIdOf = (signal: AbortSignal | undefined) =>
       [...proxy.inFlightRequests].find(
         ([, controller]) => controller.signal === signal,
