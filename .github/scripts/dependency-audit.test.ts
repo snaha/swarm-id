@@ -9,6 +9,7 @@ import {
   type AuditState,
   acceptedAdvisories,
   auditState,
+  discordMessage,
   introduced,
   reportedAdvisories,
   trackingIssueBody,
@@ -253,5 +254,40 @@ describe('trackingIssueUpdate', () => {
     assert.match(update.comment, new RegExp(`Newly reported: .*${ID_A}`))
     assert.match(update.comment, new RegExp(`Newly stale: .*${ID_C}`))
     assert.doesNotMatch(update.comment, /Gone from/)
+  })
+})
+
+describe('discordMessage', () => {
+  const ISSUE_URL = 'https://github.com/snaha/swarm-id/issues/1'
+  const CONTENT_LIMIT = 2000
+  const dirty = state([advisory(ID_A)], [ID_C])
+
+  it('is none when the issue does not change', () => {
+    assert.equal(discordMessage(CLEAN, { action: 'none' }, ISSUE_URL), undefined)
+  })
+  it('links a new issue and names what it lists', () => {
+    const message = discordMessage(dirty, trackingIssueUpdate(dirty, undefined), ISSUE_URL) ?? ''
+    assert.ok(message.includes(ISSUE_URL))
+    assert.match(message, new RegExp(`Newly reported: .*${ID_A}. \\(high, some-package\\)`))
+    assert.match(message, new RegExp(`Newly stale: .*${ID_C}`))
+  })
+  it('carries the comment of an update and of a close', () => {
+    for (const [next, before] of [
+      [dirty, state([advisory(ID_B)], [])],
+      [CLEAN, dirty],
+    ]) {
+      const update = trackingIssueUpdate(next, trackingIssueBody(before))
+      assert.ok(update.action === 'update' || update.action === 'close')
+      assert.ok(discordMessage(next, update, ISSUE_URL)?.endsWith(update.comment))
+    }
+  })
+  it('cuts a long list to what Discord takes and keeps the link', () => {
+    const many = state(
+      Array.from({ length: 100 }, () => advisory(ID_A)),
+      [],
+    )
+    const message = discordMessage(many, trackingIssueUpdate(many, undefined), ISSUE_URL) ?? ''
+    assert.equal(message.length, CONTENT_LIMIT)
+    assert.ok(message.includes(ISSUE_URL))
   })
 })

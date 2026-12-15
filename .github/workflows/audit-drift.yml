@@ -9,6 +9,11 @@ name: Dependency audit drift
 #
 # It also runs when the lockfile or the workspace file changes on main, so a
 # fix that lands closes the issue without waiting a day.
+#
+# Each change to the issue is also posted to Discord, through the webhook in
+# the repository secret DISCORD_WEBHOOK_URL. Without the secret only the issue
+# is kept. A run that fails is posted as well: GitHub tells only the last editor
+# of the cron line about one (#1060).
 on:
   schedule:
     - cron: '23 5 * * *'
@@ -35,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
 
@@ -47,4 +52,21 @@ jobs:
       - name: Report drift into the tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: node .github/scripts/report-audit-drift.ts
+
+      # curl, as the step that failed may be the one that sets up Node.
+      - name: Report a failed run to Discord
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo 'DISCORD_WEBHOOK_URL is not set: nothing posted to Discord.'
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 15 \
+            --header 'content-type: application/json' \
+            --data "{\"content\":\"**The daily dependency audit failed to run** $RUN_URL\"}" \
+            "$DISCORD_WEBHOOK_URL"

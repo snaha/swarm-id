@@ -38,6 +38,8 @@ const MARKER = /^<!-- dependency-audit unaccepted=(\S*) stale=(\S*) -->$/m
 const MARKER_SEPARATOR = ','
 // How much of unreadable `pnpm audit` output an error quotes.
 const OUTPUT_EXCERPT_LENGTH = 200
+// Discord refuses a message with longer content.
+const DISCORD_CONTENT_LIMIT = 2000
 
 /** Each line with its own terminator, so joining them gives back the text byte for byte. */
 function linesOf(text: string): string[] {
@@ -271,4 +273,22 @@ export function trackingIssueUpdate(
   return unchanged
     ? { action: 'none' }
     : { action: 'update', body, comment: changeComment(state, marked) }
+}
+
+/** The Discord message for a change to the tracking issue; none when nothing changed. */
+export function discordMessage(
+  state: AuditState,
+  update: IssueUpdate,
+  issueUrl: string,
+): string | undefined {
+  if (update.action === 'none') return undefined
+  const summary =
+    update.action === 'create'
+      ? changeComment(state, { unaccepted: [], stale: [] })
+      : update.comment
+  // The link comes first, so a cut summary still leads to the whole list.
+  const message = `**${TRACKING_ISSUE_TITLE}** ${issueUrl}\n${summary}`
+  return message.length <= DISCORD_CONTENT_LIMIT
+    ? message
+    : `${message.slice(0, DISCORD_CONTENT_LIMIT - 1)}…`
 }

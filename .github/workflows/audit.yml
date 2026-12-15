@@ -8,7 +8,9 @@ name: Dependency audit
 # release.yml calls it for every release, before the npm publish and before
 # the production deploys, and it runs on the release PR (the only one that
 # changes .release-please-manifest.json), so a blocked release is red before
-# the merge that cuts its tag. Pushes to `main` wait on nothing: a pull request
+# the merge that cuts its tag. GitHub holds the runs of a pull request a bot
+# opened until a maintainer approves them, so approve them before merging:
+# unapproved, the audit first runs after the tag is cut. Pushes to `main` wait on nothing: a pull request
 # is checked for what it adds (`audit-pr.yml`), and `main` is audited daily
 # (`audit-drift.yml`). A manual dispatch of a deploy workflow on its own is not
 # audited.

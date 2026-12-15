@@ -584,9 +584,11 @@ its answer:
 - `main` is audited daily, and when its lockfile or its accepted list changes
   (`audit-drift.yml`). What is reported and not accepted, or accepted and not
   reported, is kept in one issue that the workflow opens, updates and closes.
-  It stops nothing.
+  It stops nothing. Each change to the issue is posted to Discord when the
+  repository has a webhook secret for it; the issue stays the record.
 - The release keeps the gate of 2026-11-11 (`audit.yml`), which also runs on
-  the release PR, before the tag is cut. `release.yml` runs it for every
+  the release PR, before the tag is cut, once a maintainer approves that PR's
+  runs (GitHub holds those of a bot's pull request). `release.yml` runs it for every
   release, `sites`-only included, and both the npm publish and the production
   deploys it calls wait on it. The deploy workflows have no audit of their
   own, so a manual dispatch of one is not audited.

@@ -4,7 +4,8 @@
 // Keeps one GitHub issue in step with the dependency audit of `main` (`audit-drift.yml`):
 // opens it when something is reported and not on `auditConfig.ignoreGhsas`, or listed
 // there and not reported; rewrites it with a comment when that changes; closes it when
-// the two match. Run locally without touching GitHub beyond a read:
+// the two match. Each of those is also posted to Discord when DISCORD_WEBHOOK_URL is set.
+// Run locally without touching GitHub beyond a read, or Discord at all:
 //
 //   node .github/scripts/report-audit-drift.ts --dry-run [--ref <git-ref>]
 //
@@ -15,7 +16,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // Node's type stripping resolves no extensionless import.
-import { TRACKING_ISSUE_TITLE, trackingIssueUpdate } from './dependency-audit.ts'
+import { TRACKING_ISSUE_TITLE, discordMessage, trackingIssueUpdate } from './dependency-audit.ts'
+import { postToDiscord } from './post-to-discord.ts'
 import { auditFilesAt, auditFilesInWorkingTree, auditStateOf } from './read-audit-state.ts'
 
 const USAGE = 'Usage: node .github/scripts/report-audit-drift.ts [--dry-run] [--ref <git-ref>]'
@@ -69,12 +71,12 @@ function openTrackingIssue(repo: string): OpenIssue | undefined {
 }
 
 /** Runs `gh` with `text` in a file passed as `--body-file`, then removes the file. */
-function ghWithBodyFile(args: string[], text: string): void {
+function ghWithBodyFile(args: string[], text: string): string {
   const directory = mkdtempSync(join(tmpdir(), 'audit-drift-'))
   try {
     const file = join(directory, 'body.md')
     writeFileSync(file, text)
-    gh([...args, '--body-file', file])
+    return gh([...args, '--body-file', file])
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -87,6 +89,8 @@ const state = auditStateOf(
 const repo = repository()
 const issue = openTrackingIssue(repo)
 const update = trackingIssueUpdate(state, issue?.body)
+let issueUrl =
+  issue === undefined ? '(the new issue)' : `https://github.com/${repo}/issues/${issue.number}`
 const said = (present: string, past: string) => (options.dryRun ? `Would ${present}` : past)
 
 switch (update.action) {
@@ -100,7 +104,8 @@ switch (update.action) {
   case 'create':
     if (options.dryRun) console.log(update.body)
     else {
-      ghWithBodyFile(
+      // `gh issue create` prints the new issue's URL.
+      issueUrl = ghWithBodyFile(
         [
           'issue',
           'create',
@@ -114,7 +119,7 @@ switch (update.action) {
           ISSUE_LABEL,
         ],
         update.body,
-      )
+      ).trim()
     }
     console.log(
       `${said('create', 'Created')} the tracking issue "${TRACKING_ISSUE_TITLE}" in ${repo}.`,
@@ -137,4 +142,17 @@ switch (update.action) {
     }
     console.log(`${said('close', 'Closed')} tracking issue #${issue.number}.`)
     break
+}
+
+// After the issue, which is the record. A failed post fails the run, since the next one
+// finds the issue up to date and has nothing to post.
+const message = discordMessage(state, update, issueUrl)
+const webhookUrl = process.env.DISCORD_WEBHOOK_URL
+if (message !== undefined) {
+  if (options.dryRun) console.log(`Would post to Discord:\n${message}`)
+  else if (!webhookUrl) console.log('DISCORD_WEBHOOK_URL is not set: nothing posted to Discord.')
+  else {
+    await postToDiscord(webhookUrl, message)
+    console.log('Posted to Discord.')
+  }
 }
