@@ -1,0 +1,105 @@
+# Keeps one issue per nightly suite while it is red, and posts to Discord each
+# time that issue changes, with its link: opened on the first failed night,
+# commented on for each further one, closed by the next night that passes.
+# GitHub tells only the last editor of a `cron` line about a failed run, so
+# without this a red night is seen by whoever opens the Actions tab (#1060).
+#
+# It watches the runs from outside rather than as a last step in each suite, so
+# a run that times out or never starts a job is reported too. Only scheduled
+# runs count: a pull request, a push and a release each have someone looking.
+# Of those only the suite's newest: a re-run keeps its `schedule` event and
+# tests its own night's commit, so an older night re-run says nothing of main.
+# `workflow_run` takes this file from main, whichever branch the run was on.
+#
+# The webhook is the repository secret DISCORD_WEBHOOK_URL. Without it only the
+# issue is kept. A suite renamed here or there must be renamed in both: GitHub
+# matches `workflows` by name and says nothing when none does.
+name: Nightly failure
+
+on:
+  workflow_run:
+    workflows: ['Live Contracts', 'Streaming Transfer', 'Three Devices']
+    types: [completed]
+
+permissions: {}
+
+# Two runs of one suite must not both open its issue.
+concurrency:
+  group: nightly-failure-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.event }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report to the issue and Discord
+    if: github.event.workflow_run.event == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      SUITE: ${{ github.event.workflow_run.name }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Check that this is the suite's newest night
+        id: night
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?event=schedule&per_page=1" \
+            --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $RUN_ID is not the newest scheduled run of $SUITE, $newest is: nothing to do."
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update the suite's issue
+        id: issue
+        if: steps.night.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          export TITLE="Nightly failure: $SUITE"
+          number=$(gh api "repos/$REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq '[.[] | select(.title == env.TITLE and (has("pull_request") | not)) | .number][0] // empty')
+          if [ "$CONCLUSION" = success ]; then
+            if [ -z "$number" ]; then
+              echo "$SUITE passed and has no open issue: nothing to do."
+              exit 0
+            fi
+            gh api "repos/$REPO/issues/$number/comments" -f body="Passed again: $RUN_URL" --silent
+            gh api --method PATCH "repos/$REPO/issues/$number" -f state=closed --silent
+          elif [ -z "$number" ]; then
+            number=$(gh api "repos/$REPO/issues" -f title="$TITLE" -f type=Bug --jq .number \
+              -f body="The nightly run of $SUITE on \`main\` ended in \`$CONCLUSION\`: $RUN_URL
+
+          Each further failed night adds a comment, and the next one that passes closes this issue (\`nightly-failure.yml\`).")
+          else
+            gh api "repos/$REPO/issues/$number/comments" -f body="Ended in \`$CONCLUSION\` again: $RUN_URL" --silent
+          fi
+          echo "url=$GITHUB_SERVER_URL/$REPO/issues/$number" >> "$GITHUB_OUTPUT"
+
+      # A failed night is posted even when the issue could not be written, or
+      # the newest night could not be looked up.
+      - name: Post to Discord
+        if: ${{ !cancelled() && steps.night.outputs.stale != 'true' && (steps.issue.outputs.url != '' || env.CONCLUSION != 'success') }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ISSUE_URL: ${{ steps.issue.outputs.url }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo 'DISCORD_WEBHOOK_URL is not set: nothing posted to Discord.'
+            exit 0
+          fi
+          jq --null-input '{
+            content: "**Nightly \(env.SUITE): \(env.CONCLUSION)**\nRun: \(env.RUN_URL)\nIssue: \(env.ISSUE_URL | if . == "" then "could not be updated" else . end)",
+            allowed_mentions: { parse: [] }
+          }' |
+            curl --fail --silent --show-error --max-time 15 \
+              --header 'content-type: application/json' \
+              --data @- "$DISCORD_WEBHOOK_URL"

@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-15 A nightly suite that fails keeps an issue open and is posted to Discord
+
+**Context.** The nightly suites date a regression to a day only if someone sees the red run, and
+GitHub tells only the last editor of the `cron` line (#1060). Live Contracts was red three nights
+running from 2026-12-12, and Streaming Transfer on 8 and 10 December.
+
+**Decision.** One workflow, `nightly-failure.yml`, watches Live Contracts, Streaming Transfer and
+Three Devices. It keeps one issue per suite, opened on the first failed night, commented on for each
+further one and closed by the next that passes, and posts each of those to Discord with the links.
+Only a suite's newest scheduled run counts, so re-running an older night changes nothing.
+
+**Why.** Discord gets a failure seen, and the issue is where it is assigned and discussed and what
+shows it is still open. Watching from outside covers a run that times out or never starts a job,
+which a last step in each suite does not, and leaves the suites, which a release also calls, without
+the webhook secret and the right to write issues. The cost is that the suites are matched by name, so
+a renamed one drops out silently. A re-run keeps its `schedule` event and its night's commit: an
+older night passing on re-run would close an issue `main` still earns, and one failing would open
+an issue for a fault already fixed. The newest night re-run does count, so a flake that passes on
+re-run closes its issue the same day.
+
 ## 2026-12-15 Swarm ID supports the latest Bee only
 
 **Context.** Bee 2.8.4 changed the protocol on `/chunks/stream` with no way to speak the old one,
