@@ -1,0 +1,46 @@
+# Changelog
+
+## [0.9.0](https://github.com/snaha/swarm-id/compare/sites-v0.8.2...sites-v0.9.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* hold a partition over the account bus, with its state write-once on Swarm ([#1035](https://github.com/snaha/swarm-id/issues/1035))
+* nothing on the connect screen is required ([#1092](https://github.com/snaha/swarm-id/issues/1092))
+* **lib:** AuthStatus.beeApiUrl is removed.
+* **lib:** the keys the sync feeds exposed are rotated ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)): the Swarm encryption key, and with it the backup signer that owns every feed, the postage signer keys and the app secrets. Sync feeds, app secrets and drives from 0.8.x are not carried over. Reload every open identity tab after the upgrade: code from before reads the new accounts document as empty and erases it on its next write.
+* **lib:** an encrypted SOC's chunk key is bound to its address, so one written by 0.8.x is not read.
+
+### Features
+
+* ask Relay for quotes through our server, on quote API v3 ([#1181](https://github.com/snaha/swarm-id/issues/1181)) ([1962204](https://github.com/snaha/swarm-id/commit/1962204e975a2bc6dd5534f4a29a46321643306b))
+* hold a partition over the account bus, with its state write-once on Swarm ([#1035](https://github.com/snaha/swarm-id/issues/1035)) ([af6271b](https://github.com/snaha/swarm-id/commit/af6271bd6bafb97d1712025d8be0d5f79315c807))
+* lay out the permissions page in sections, in the app's own words ([#1095](https://github.com/snaha/swarm-id/issues/1095)) ([8371b31](https://github.com/snaha/swarm-id/commit/8371b31d50be5dad1ba4647a698b9517bf17f660))
+* **lib:** erasure-coded uploads with a per-write redundancy level ([#1069](https://github.com/snaha/swarm-id/issues/1069)) ([e7dac0b](https://github.com/snaha/swarm-id/commit/e7dac0b06aa5ce512504b04bc5d0bbfcd118f83c)), closes [#928](https://github.com/snaha/swarm-id/issues/928)
+* **lib:** group SwarmIdClient's Bee operations in bee-js 13's namespaces ([#1141](https://github.com/snaha/swarm-id/issues/1141)) ([6b0fdec](https://github.com/snaha/swarm-id/commit/6b0fdec3839a7ba0862e76670948ea154af547af))
+* **lib:** stream uploads and downloads across the iframe ([#1043](https://github.com/snaha/swarm-id/issues/1043)) ([866f2a1](https://github.com/snaha/swarm-id/commit/866f2a197b041aef82cb9aff482d8fbdc2ae5fc6))
+* nothing on the connect screen is required ([#1092](https://github.com/snaha/swarm-id/issues/1092)) ([958a4e1](https://github.com/snaha/swarm-id/commit/958a4e1b7632e58b4f14741cc68c6f684878a67f))
+* offer the app's own storage on the connect screen ([#1108](https://github.com/snaha/swarm-id/issues/1108)) ([96c65d7](https://github.com/snaha/swarm-id/commit/96c65d799b2e97a0d609532627c6c1c0867eb2fc))
+* the app page's storage and permissions sections ([#1110](https://github.com/snaha/swarm-id/issues/1110)) ([1153011](https://github.com/snaha/swarm-id/commit/1153011f873bd011fe9c91a636e92273cd62f53f))
+* **ui:** warn before changing network settings ([#1088](https://github.com/snaha/swarm-id/issues/1088)) ([977e34f](https://github.com/snaha/swarm-id/commit/977e34f6d59ddfa8eadd0294e760b698500c6dd3))
+
+
+### Bug Fixes
+
+* **lib:** encrypt the sync feed updates, and rotate the keys they exposed ([GHSA-6fh9-7572-rmf9](https://github.com/snaha/swarm-id/security/advisories/GHSA-6fh9-7572-rmf9)) ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** bind an encrypted SOC's chunk key to its address ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** the device-state feed carries no app secret ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **lib:** check a roster slot read from /soc against its signature ([ffe7302](https://github.com/snaha/swarm-id/commit/ffe7302fb))
+* **deps:** clear the css-what advisories ([#1180](https://github.com/snaha/swarm-id/issues/1180)) ([24dc829](https://github.com/snaha/swarm-id/commit/24dc829ed304fe5890fc6825930c3411dd6f50cd))
+* **deps:** clear the Dependabot alerts the overrides do not reach ([#1138](https://github.com/snaha/swarm-id/issues/1138)) ([b893c56](https://github.com/snaha/swarm-id/commit/b893c56a807a3a550680c6c814eeee1ec9f18ec4)), closes [#1137](https://github.com/snaha/swarm-id/issues/1137)
+* **deps:** clear the ws, terser and minimatch advisories ([#1112](https://github.com/snaha/swarm-id/issues/1112)) ([de36b34](https://github.com/snaha/swarm-id/commit/de36b3409021950d8efb0421bc3084ca9c5a18cc))
+* **lib:** a batch the contract no longer holds is gone ([#1156](https://github.com/snaha/swarm-id/issues/1156)) ([eb9cd31](https://github.com/snaha/swarm-id/commit/eb9cd31780e4cce03bade7b5a0075261b1b3bed3)), closes [#1151](https://github.com/snaha/swarm-id/issues/1151)
+* **lib:** a device's contexts take turns on its device-state feed ([#1114](https://github.com/snaha/swarm-id/issues/1114)) ([3c0c90c](https://github.com/snaha/swarm-id/commit/3c0c90c27189167ab0aff22e21c598fd70506dbc))
+* **lib:** a handed-over lane resumes from the entry its holder names ([#1170](https://github.com/snaha/swarm-id/issues/1170)) ([91ae18d](https://github.com/snaha/swarm-id/commit/91ae18d9bc05d7edc8beec4c31a335fb60b74763))
+* **lib:** an adopted sign-out keeps its own date ([#1167](https://github.com/snaha/swarm-id/issues/1167)) ([f9c56c9](https://github.com/snaha/swarm-id/commit/f9c56c9c8ea6a291e227e4ef61b90080d635694b))
+* **lib:** an upload is acknowledged once the room knows its entry ([#1171](https://github.com/snaha/swarm-id/issues/1171)) ([1cf0971](https://github.com/snaha/swarm-id/commit/1cf0971b64f5a2fcb36a82b3ac3ecd0396459755))
+* **lib:** follow a drive's depth from the chain in the dApp session ([#1019](https://github.com/snaha/swarm-id/issues/1019)) ([ca4e855](https://github.com/snaha/swarm-id/commit/ca4e855b93e10519ebd74eceece4144fd4ac2b8b))
+* **lib:** keep a restored session the published state never saw ([#1155](https://github.com/snaha/swarm-id/issues/1155)) ([4b46c0f](https://github.com/snaha/swarm-id/commit/4b46c0f35280bb519b6ea7a6c15e24375c3322c8))
+* **lib:** tell an app that the person runs their own Bee node, not where ([#1157](https://github.com/snaha/swarm-id/issues/1157)) ([fce8b30](https://github.com/snaha/swarm-id/commit/fce8b302bb0cbd30881028d3c47263c63ff0a366))
+* **lib:** the sync read limit covers the public gateway's slow misses ([#1168](https://github.com/snaha/swarm-id/issues/1168)) ([f21c2eb](https://github.com/snaha/swarm-id/commit/f21c2eb684fbb395e80a1ec9d33fa2885bc04cf0))
+* **ui:** the Product page menu item opens the product page when signed in ([#1164](https://github.com/snaha/swarm-id/issues/1164)) ([cf6698d](https://github.com/snaha/swarm-id/commit/cf6698dca447dcef4f309e4f9f1451306779de81)), closes [#1163](https://github.com/snaha/swarm-id/issues/1163)
