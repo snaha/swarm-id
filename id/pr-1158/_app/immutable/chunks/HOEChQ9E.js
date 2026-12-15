@@ -1,1 +1,0 @@
-import"./6rjv_Ixw.js";import{$ as e,Z as t,s as n}from"./BgSIVGKC.js";var r=4e3;function i(){let i=e(void 0),a;return{get message(){return n(i)},show:e=>{t(i,e,!0),clearTimeout(a),a=setTimeout(()=>t(i,void 0),r)}}}var a=i();export{a as t};
