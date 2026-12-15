@@ -72,8 +72,8 @@ progress is tracked.
 8. **Ethereum wallet** — visibility and consent over the funds the account already holds ([#866](https://github.com/snaha/swarm-id/issues/866))
 9. **App stores** — listing sites for Swarm ID apps, linked from the UI ([#867](https://github.com/snaha/swarm-id/issues/867))
 10. **Credit card payment without KYC/AML** — keeping the card shop identity-free as it ships ([#875](https://github.com/snaha/swarm-id/issues/875)); the route is behind an experimental switch until its on-chain check is back ([#858](https://github.com/snaha/swarm-id/issues/858))
-11. **Pubsub support**
-12. **Postage batch usability improvements** - visualisation of usage, get notified when drive is about to expire/be full etc
+11. **Pubsub support** — the account bus over Bee's pub-sub instead of our signaling server ([#1117](https://github.com/snaha/swarm-id/issues/1117))
+12. **Postage batch usability improvements** — a more accurate view of how full a drive is ([#334](https://github.com/snaha/swarm-id/issues/334)), and a notice before it expires ([#1014](https://github.com/snaha/swarm-id/issues/1014)) or fills up
 
 ## Deployment
 
