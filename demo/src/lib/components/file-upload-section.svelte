@@ -27,7 +27,6 @@
   let result = $state<ResultData | undefined>(undefined)
   let error = $state<string | undefined>(undefined)
   let enableEncryption = $state(true)
-  let useWebSocket = $state(false)
   let useWorkers = $state(true)
   let workerCount = $state(navigator.hardwareConcurrency ?? 4)
   let concurrency = $state(32)
@@ -73,7 +72,7 @@
         encrypt: enableEncryption,
         encryptManifest: enableEncryption,
         deferred: clientStore.deferred,
-        useWebSocket,
+        useWebSocket: clientStore.useWebSocket,
         useWorkers,
         workerCount: useWorkers ? workerCount : undefined,
         concurrency,
@@ -157,7 +156,11 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox id="file-deferred" bind:checked={clientStore.deferred} disabled={useWebSocket} />
+        <Checkbox
+          id="file-deferred"
+          bind:checked={clientStore.deferred}
+          disabled={clientStore.useWebSocket}
+        />
         <div>
           <Label for="file-deferred" class="cursor-pointer">Deferred upload mode</Label>
           <p class="text-xs text-muted-foreground mt-1">
@@ -167,7 +170,11 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox id="file-ws" bind:checked={useWebSocket} disabled={clientStore.deferred} />
+        <Checkbox
+          id="file-ws"
+          bind:checked={clientStore.useWebSocket}
+          disabled={clientStore.deferred}
+        />
         <div>
           <Label for="file-ws" class="cursor-pointer">Use WebSocket upload</Label>
           <p class="text-xs text-muted-foreground mt-1">

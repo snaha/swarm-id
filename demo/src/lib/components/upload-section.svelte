@@ -24,7 +24,6 @@
 
   let data = $state('Hello, Swarm!')
   let encrypt = $state(true)
-  let useWebSocket = $state(false)
   let useWorkers = $state(true)
   let workerCount = $state(navigator.hardwareConcurrency ?? 4)
   let concurrency = $state(32)
@@ -55,7 +54,7 @@
         ...clientStore.uploadTarget,
         encrypt,
         deferred: clientStore.deferred,
-        useWebSocket,
+        useWebSocket: clientStore.useWebSocket,
         useWorkers,
         workerCount: useWorkers ? workerCount : undefined,
         concurrency,
@@ -100,7 +99,11 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox bind:checked={clientStore.deferred} id="deferred" disabled={useWebSocket} />
+        <Checkbox
+          bind:checked={clientStore.deferred}
+          id="deferred"
+          disabled={clientStore.useWebSocket}
+        />
         <div>
           <Label for="deferred" class="cursor-pointer">Deferred upload mode</Label>
           <p class="text-xs text-muted-foreground mt-1">
@@ -110,7 +113,11 @@
       </div>
 
       <div class="flex items-start gap-2">
-        <Checkbox bind:checked={useWebSocket} id="data-ws" disabled={clientStore.deferred} />
+        <Checkbox
+          bind:checked={clientStore.useWebSocket}
+          id="data-ws"
+          disabled={clientStore.deferred}
+        />
         <div>
           <Label for="data-ws" class="cursor-pointer">Use WebSocket upload</Label>
           <p class="text-xs text-muted-foreground mt-1">
