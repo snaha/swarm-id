@@ -209,7 +209,9 @@ export function trackingIssueBody(state: AuditState): string {
       'Delete each from `auditConfig.ignoreGhsas`.',
     )
   }
-  sections.push('This issue is kept up to date and closed by `audit-drift.yml`.')
+  sections.push(
+    '`audit-drift.yml` rewrites this text and closes the issue. Put notes in a comment.',
+  )
   return `${sections.join('\n\n')}\n`
 }
 
