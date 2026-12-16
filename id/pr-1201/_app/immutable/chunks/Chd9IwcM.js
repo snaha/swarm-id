@@ -1,0 +1,1 @@
+import{G as e,dt as t,lt as n}from"./DOX2pn3o.js";var r=4e3;function i(){let i=t(void 0),a;return{get message(){return e(i)},show:e=>{n(i,e,!0),clearTimeout(a),a=setTimeout(()=>n(i,void 0),r)}}}var a=i();export{a as t};
