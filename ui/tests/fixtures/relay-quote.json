@@ -1,0 +1,301 @@
+{
+  "requestId": "0x179744241361e4d2b1f89f5407013f74e2230cf5abb04fd5e9b8d2737384771b",
+  "steps": [
+    {
+      "id": "deposit",
+      "action": "Confirm transaction in your wallet",
+      "description": "Depositing funds to the relayer to execute the swap for xDAI",
+      "kind": "transaction",
+      "status": "incomplete",
+      "data": {
+        "from": "0xbF3d1536C5B236014469BdB72F790ac94F70F803",
+        "to": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "data": "0x49290c1c000000000000000000000000bf3d1536c5b236014469bdb72f790ac94f70f803e8039897354b9335e62a92272fc2a187da81bcac64600be62bbca94720034495",
+        "value": "63862432832038",
+        "chainId": 8453,
+        "gas": "32714",
+        "maxFeePerGas": "6713250",
+        "maxPriorityFeePerGas": "1213250"
+      },
+      "depositAddress": null,
+      "check": {
+        "endpoint": "/intents/status/v3?requestId=0x179744241361e4d2b1f89f5407013f74e2230cf5abb04fd5e9b8d2737384771b",
+        "method": "GET"
+      }
+    }
+  ],
+  "fees": {
+    "swap": {
+      "usd": "-0.003705",
+      "amount": "2824705117609",
+      "amountFormatted": "0.000002824705117609"
+    },
+    "execution": {
+      "usd": "-0.020030",
+      "amount": "15271271524765",
+      "amountFormatted": "0.000015271271524765"
+    },
+    "platform": {
+      "usd": "-0.000037",
+      "amount": "28209535820",
+      "amountFormatted": "0.00000002820953582"
+    },
+    "app": {
+      "usd": "0",
+      "amount": "0",
+      "amountFormatted": "0"
+    },
+    "sponsored": {
+      "usd": "0",
+      "amount": "0",
+      "amountFormatted": "0"
+    },
+    "currency": {
+      "chainId": 8453,
+      "address": "0x0000000000000000000000000000000000000000",
+      "symbol": "ETH",
+      "name": "Ether",
+      "decimals": 18,
+      "metadata": {
+        "logoURI": "https://assets.relay.link/icons/1/light.png",
+        "verified": true
+      }
+    }
+  },
+  "details": {
+    "operation": "swap",
+    "sender": "0xbf3d1536c5b236014469bdb72f790ac94f70f803",
+    "recipient": "0xdfce2df0456c90ec8699e46518a3e4de85282029",
+    "currencyIn": {
+      "currency": {
+        "chainId": 8453,
+        "address": "0x0000000000000000000000000000000000000000",
+        "symbol": "ETH",
+        "name": "Ether",
+        "decimals": 18,
+        "metadata": {
+          "logoURI": "https://assets.relay.link/icons/1/light.png",
+          "verified": true
+        }
+      },
+      "amount": "63862432832038",
+      "amountFormatted": "0.000063862432832038",
+      "amountUsd": "0.083763",
+      "minimumAmount": "63862432832038"
+    },
+    "currencyOut": {
+      "currency": {
+        "chainId": 100,
+        "address": "0x0000000000000000000000000000000000000000",
+        "symbol": "xDAI",
+        "name": "xDai",
+        "decimals": 18,
+        "metadata": {
+          "logoURI": "https://assets.relay.link/icons/currencies/xdai.png",
+          "verified": true
+        }
+      },
+      "amount": "60000000000000000",
+      "amountFormatted": "0.06",
+      "amountUsd": "0.059991",
+      "minimumAmount": "60000000000000000"
+    },
+    "refundCurrency": {
+      "currency": {
+        "chainId": 8453,
+        "address": "0x0000000000000000000000000000000000000000",
+        "symbol": "ETH",
+        "name": "Ether",
+        "decimals": 18,
+        "metadata": {
+          "logoURI": "https://assets.relay.link/icons/1/light.png",
+          "verified": true
+        }
+      },
+      "amount": "63862432832038",
+      "amountFormatted": "0.000063862432832038",
+      "amountUsd": "0.083763",
+      "minimumAmount": "63862432832038"
+    },
+    "totalImpact": {
+      "usd": "-0.023772",
+      "percent": "-28.38"
+    },
+    "swapImpact": {
+      "usd": "-0.003320",
+      "percent": "-3.96"
+    },
+    "rate": "939.5194849185212",
+    "slippageTolerance": {
+      "total": "494",
+      "origin": {
+        "usd": "0.000000",
+        "value": "0",
+        "percent": "0.00"
+      },
+      "destination": {
+        "usd": "0.000000",
+        "value": "0",
+        "percent": "0.00"
+      }
+    },
+    "timeEstimate": 3,
+    "userBalance": "0",
+    "isFixedRate": false,
+    "marketRateCharge": null,
+    "route": {
+      "origin": {
+        "inputCurrency": {
+          "currency": {
+            "chainId": 8453,
+            "address": "0x0000000000000000000000000000000000000000",
+            "symbol": "ETH",
+            "name": "Ether",
+            "decimals": 18,
+            "metadata": {
+              "logoURI": "https://assets.relay.link/icons/1/light.png",
+              "verified": true
+            }
+          },
+          "amount": "63862432832038",
+          "amountFormatted": "0.000063862432832038",
+          "amountUsd": "0.083763",
+          "minimumAmount": "63862432832038"
+        },
+        "outputCurrency": {
+          "currency": {
+            "chainId": 8453,
+            "address": "0x0000000000000000000000000000000000000000",
+            "symbol": "ETH",
+            "name": "Ether",
+            "decimals": 18,
+            "metadata": {
+              "logoURI": "https://assets.relay.link/icons/1/light.png",
+              "verified": true
+            }
+          },
+          "amount": "63862432832038",
+          "amountFormatted": "0.000063862432832038",
+          "amountUsd": "0.083763",
+          "minimumAmount": "63862432832038"
+        },
+        "router": "relay"
+      },
+      "destination": {
+        "inputCurrency": {
+          "currency": {
+            "chainId": 100,
+            "address": "0x2a22f9c3b484c3629090feed35f17ff8f88f76f0",
+            "symbol": "USDC",
+            "name": "USD Coin",
+            "decimals": 6,
+            "metadata": {
+              "logoURI": "https://ethereum-optimism.github.io/data/USDC/logo.png",
+              "verified": true
+            }
+          },
+          "amount": "63320",
+          "amountFormatted": "0.06332",
+          "amountUsd": "0.063311",
+          "minimumAmount": "63320"
+        },
+        "outputCurrency": {
+          "currency": {
+            "chainId": 100,
+            "address": "0x0000000000000000000000000000000000000000",
+            "symbol": "xDAI",
+            "name": "xDai",
+            "decimals": 18,
+            "metadata": {
+              "logoURI": "https://assets.relay.link/icons/currencies/xdai.png",
+              "verified": true
+            }
+          },
+          "amount": "60000000000000000",
+          "amountFormatted": "0.06",
+          "amountUsd": "0.059991",
+          "minimumAmount": "60000000000000000"
+        },
+        "router": "sushiswap"
+      }
+    }
+  },
+  "originGas": {
+    "currency": {
+      "chainId": 8453,
+      "address": "0x0000000000000000000000000000000000000000",
+      "symbol": "ETH",
+      "name": "Ether",
+      "decimals": 18,
+      "metadata": {
+        "logoURI": "https://assets.relay.link/icons/1/light.png",
+        "verified": true
+      }
+    },
+    "amount": "225616316443",
+    "amountFormatted": "0.000000225616316443",
+    "amountUsd": "0.000296",
+    "minimumAmount": "225616316443"
+  },
+  "protocol": {
+    "v2": {
+      "orderId": "0xe8039897354b9335e62a92272fc2a187da81bcac64600be62bbca94720034495",
+      "hubType": "onchain",
+      "orderData": {
+        "version": "v1",
+        "solverChainId": "base",
+        "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+        "salt": "0x242cbb312ce4c0de275dbf7f43dfb0d4a26d939e649e5e382413bb5f53a5f2b8",
+        "inputs": [
+          {
+            "payment": {
+              "chainId": "base",
+              "currency": "0x0000000000000000000000000000000000000000",
+              "amount": "63862432832038",
+              "weight": "1"
+            },
+            "refunds": [
+              {
+                "chainId": "base",
+                "recipient": "0xbF3d1536C5B236014469BdB72F790ac94F70F803",
+                "currency": "0x0000000000000000000000000000000000000000",
+                "minimumAmount": "0",
+                "deadline": 1798047213,
+                "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+              },
+              {
+                "chainId": "gnosis",
+                "recipient": "0xDFcE2df0456C90ec8699e46518a3E4DE85282029",
+                "currency": "0x2a22f9c3b484c3629090feed35f17ff8f88f76f0",
+                "minimumAmount": "0",
+                "deadline": 1798047213,
+                "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+              }
+            ]
+          }
+        ],
+        "output": {
+          "chainId": "gnosis",
+          "payments": [
+            {
+              "recipient": "0xDFcE2df0456C90ec8699e46518a3E4DE85282029",
+              "currency": "0x0000000000000000000000000000000000000000",
+              "minimumAmount": "60000000000000000",
+              "expectedAmount": "60000000000000000"
+            }
+          ],
+          "calls": [],
+          "deadline": 1798047213,
+          "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+        },
+        "fees": []
+      },
+      "paymentDetails": {
+        "chainId": "base",
+        "depository": "0x4cd00e387622c35bddb9b4c962c136462338bc31",
+        "currency": "0x0000000000000000000000000000000000000000",
+        "amount": "63862432832038"
+      }
+    }
+  }
+}

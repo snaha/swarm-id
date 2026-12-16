@@ -107,3 +107,74 @@ jobs:
           name: playwright-report
           path: ui/playwright-report/
           retention-days: 7
+
+  # Wallets on the production builds, in three browsers
+  # (`ui/playwright.production.config.ts`). It builds both apps itself, the
+  # wallet app as the Docker image that is deployed.
+  production-wallets:
+    name: Wallets on production builds
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: ./ui
+        timeout-minutes: 10
+        # WebKit needs system libraries the runner image does not carry.
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      - name: Build lib dependency
+        working-directory: ./lib
+        run: pnpm build
+
+      - name: Start the local chain
+        run: pnpm dev:chain:detach
+
+      - name: Wait for the local chain
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -sf -X POST -H 'Content-Type: application/json' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
+              http://localhost:9545 > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::The local chain never answered on :9545 — the payment tests would have skipped silently."
+          pnpm -s dev:cluster logs blockchain --tail 100 || true
+          exit 1
+
+      - name: Run the production build tests
+        working-directory: ./ui
+        run: pnpm test:production
+        env:
+          CHAIN_RPC_URL: http://localhost:9545
+
+      - name: Stop the local chain
+        if: always()
+        run: pnpm dev:chain:stop
+
+      - name: Upload test report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() || cancelled()
+        with:
+          name: production-wallets-report
+          path: ui/playwright-report/
+          retention-days: 7

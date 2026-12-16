@@ -140,7 +140,8 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 ## Testing
 
 - Unit tests (`*.test.ts`): Vitest
-- E2E and browser tests (`tests/*.test.ts` in `ui/` and `demo/`): Playwright
+- E2E and browser tests (`tests/*.test.ts` in `ui/` and `demo/`): Playwright. `test:production` in
+  `ui/` runs the wallet ones on the production builds in three browsers (needs Docker)
 - Integration tests against a local Bee cluster (`lib/test/integration/`): Vitest, run in CI by
   `integration-tests.yml`
 - Live tests against a real Bee (`lib/test/live/`, `wallet/`'s `test:live`): Vitest, opt-in

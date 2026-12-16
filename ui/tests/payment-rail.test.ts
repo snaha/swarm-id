@@ -30,10 +30,13 @@ import { type FrameLocator, type Page, expect, test } from '@playwright/test'
 
 import {
   CHAIN_RPC_URL,
+  WALLET_ORIGIN,
   addDrive,
   chainReachable,
   chooseOption,
   completeCreateFlow,
+  expectDriveOwnedBySigner,
+  storedDrive,
 } from './helpers'
 
 /** Where `pnpm dev:source-chain` listens, and the id it reports. */
@@ -41,8 +44,6 @@ const SOURCE_RPC_URL = process.env.SOURCE_RPC_URL ?? 'http://localhost:31337'
 const SOURCE_CHAIN_ID = 31337
 /** The destination chain, which is also a source you can pay from directly. */
 const GNOSIS_CHAIN_ID = 100
-/** The wallet app, which draws every screen past the method chooser (`wallet/`). */
-const WALLET_APP_URL = 'http://localhost:5530'
 const BEE_NODE_URL = 'http://localhost:1633/'
 
 /** Deposit → solver fill → swap → createBatch spans a lot of chain time. */
@@ -60,12 +61,6 @@ const PRIVATE_KEY_BYTES = 32
 
 /** `local-solver-protocol.ts` — deposits are addressed here. */
 const LOCAL_SOLVER_ADDRESS = '0xa0ee7a142d267c1f36714e4a8f75612f20a79720'
-
-/** PostageStamp on Gnosis, which the local chain carries at the same address. */
-const GNOSIS_POSTAGE_STAMP = '0x45a1502382541Cd610CC9068e88727426b696293'
-/** `batches(bytes32)`; the owner is the first word of the return. */
-const BATCHES_SELECTOR = '0xc81e25ab'
-const ZERO_ADDRESS_WORD = '0'.repeat(64)
 
 const PROBE_TIMEOUT_MS = 2000
 
@@ -265,7 +260,7 @@ async function seedPaidEnvironment(page: Page) {
 }
 
 function walletApp(page: Page): FrameLocator {
-  return page.frameLocator(`iframe[src^="${WALLET_APP_URL}"]`)
+  return page.frameLocator(`iframe[src^="${WALLET_ORIGIN}"]`)
 }
 
 /** How many transactions the wallet was asked to sign, counted in its own frame. */
@@ -277,34 +272,6 @@ function countSends(page: Page): { sends: number } {
     }
   })
   return counted
-}
-
-/** The batch the account ended up with, read out of its stored record. */
-function storedDrive(page: Page) {
-  return page.evaluate(() => {
-    const doc = JSON.parse(localStorage.getItem('swarm-id-accounts') ?? '{}') as {
-      data?: { postageStamps?: { batchID: string; signerKey: string }[] }[]
-    }
-    const stamp = doc.data?.[0]?.postageStamps?.[0]
-    return stamp ? { batchID: stamp.batchID, signerKey: stamp.signerKey } : undefined
-  })
-}
-
-/** The batch's owner per the PostageStamp contract, or undefined if unknown. */
-async function onChainOwner(batchId: string): Promise<string | undefined> {
-  const response = await fetch(CHAIN_RPC_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'eth_call',
-      params: [{ to: GNOSIS_POSTAGE_STAMP, data: `${BATCHES_SELECTOR}${batchId}` }, 'latest'],
-    }),
-  })
-  const { result } = (await response.json()) as { result?: string }
-  const owner = result?.slice(2, 2 + 64)
-  return !owner || owner === ZERO_ADDRESS_WORD ? undefined : `0x${owner.slice(24)}`
 }
 
 /** Native balance on the source chain, for proving the deposit was real. */
@@ -455,16 +422,6 @@ async function buyPayingFrom(
   })
 }
 
-/** The batch exists on chain and this account's own signer owns it. */
-async function expectDriveOwnedBySigner(page: Page) {
-  const drive = await storedDrive(page)
-  expect(drive).toBeDefined()
-  const owner = await onChainOwner(drive!.batchID)
-  expect(owner).toBeDefined()
-  const signerAddress = new PrivateKey(drive!.signerKey).publicKey().address().toHex()
-  expect(owner!.toLowerCase()).toBe(`0x${signerAddress}`.toLowerCase())
-}
-
 test('paying from Gnosis needs no bridge at all', async ({ page }) => {
   test.setTimeout(PAYMENT_TIMEOUT_MS * 2)
   // The destination is the source, so the wallet just sends xDAI to the batch
@@ -559,7 +516,7 @@ test('changing wallet disconnects it and brings the picker back', async ({ page 
 test('the wallet app keeps its clicks while a select is open', async ({ page }) => {
   test.setTimeout(PAYMENT_TIMEOUT_MS)
   const app = await openPaymentAndConnect(page)
-  const frame = page.locator(`iframe[src^="${WALLET_APP_URL}"]`)
+  const frame = page.locator(`iframe[src^="${WALLET_ORIGIN}"]`)
 
   await app.getByRole('dialog').getByRole('combobox').first().click()
   await expect(app.getByRole('option').first()).toBeVisible()
@@ -576,7 +533,7 @@ test('backing out of the wallet app returns to the method chooser, and leaves no
 
   await app.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByText('Connect wallet to proceed')).toBeVisible()
-  await expect(page.locator(`iframe[src^="${WALLET_APP_URL}"]`)).toHaveCount(0)
+  await expect(page.locator(`iframe[src^="${WALLET_ORIGIN}"]`)).toHaveCount(0)
 })
 
 test('the wallet app is told the owner address, never its key', async ({ page }) => {
@@ -592,7 +549,7 @@ test('the wallet app is told the owner address, never its key', async ({ page })
         recordRequest(JSON.stringify(data, (_key, v) => (typeof v === 'bigint' ? String(v) : v))),
       )
     })
-  }, WALLET_APP_URL)
+  }, WALLET_ORIGIN)
 
   await buyPayingFrom(page, GNOSIS_CHAIN_ID)
   const drive = await storedDrive(page)
@@ -617,7 +574,7 @@ test('a payment approved after Cancel still becomes a drive', async ({ page }) =
   await expect(app.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('Waiting for the payment…')).toBeVisible()
 
-  const frame = page.frames().find((candidate) => candidate.url().startsWith(WALLET_APP_URL))
+  const frame = page.frames().find((candidate) => candidate.url().startsWith(WALLET_ORIGIN))
   await frame!.evaluate((name) => window.dispatchEvent(new Event(name)), RELEASE_EVENT)
   await expect(page.getByText(/^Drive [0-9a-f]{4}$/)).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
   await expectDriveOwnedBySigner(page)

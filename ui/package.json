@@ -16,6 +16,7 @@
     "format": "prettier --write . && eslint . --fix",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:production": "playwright test --config=playwright.production.config.ts",
     "test:cluster": "playwright test --config=playwright.cluster.config.ts",
     "test:devices": "playwright test --config=playwright.devices.config.ts",
     "test:streaming": "playwright test --config=playwright.streaming.config.ts"

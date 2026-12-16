@@ -616,6 +616,12 @@ and the rail runs end to end: method → connect → configure → pay, then a r
 chain, the solver's delivery, the real Sushi swap and the real `createBatch`. Isolated component
 tests would re-cover those same screens with nothing behind them, so that tier is not planned.
 
+A build has no dev rail, so `ui/tests/production-payment.test.ts` pays through the **built** identity UI
+and the wallet app's Docker image, with the real Relay rail and SDK, in Chromium, Firefox and WebKit
+(`pnpm --filter @swarm-id/ui test:production`). Relay's answers are recorded and the wallet only keeps
+what it was asked to send, so it proves which transaction is signed, not that Relay delivers. It also
+has a wallet app claim a payment nobody made, and checks that the owner key spends nothing.
+
 One delivery hazard is worth knowing while reading this: a native transfer to an address that has
 authorised an EIP-7702 delegate executes that delegate's fallback, so the 21 000 gas a transfer to a
 plain EOA costs is not enough and the transfer reverts. Every postage signer authorises the delegate
@@ -659,6 +665,7 @@ than assumes; whether Relay's own solver does is what the canary has to establis
   path), `local-payment-rail.test.ts`, `relay.test.ts` (the delivery bound).
 - Live contract test: `relay.live.test.ts` (`pnpm --dir wallet test:live`).
 - E2E: `ui/tests/payment-rail.test.ts` (payment screens end to end),
+  `ui/tests/production-payment.test.ts` (the production builds, through the Relay rail),
   `ui/tests/drive-onchain.test.ts` (the engine's flows), `ui/tests/delete-account.test.ts`
   (deletion; its synced tests run in the Three Devices workflow).
 - Deletion units: `delete-dilution.test.ts`, `drive-operation.test.ts` (`runDeleteDilution`),
