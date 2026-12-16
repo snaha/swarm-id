@@ -191,20 +191,31 @@ export class UtilizationStoreDB {
   }
 
   /**
-   * Update batch metadata
-   * @param metadata - Metadata to store
+   * Change a batch's metadata: `change` is given the stored record and
+   * returns the one to store. Read and write are one transaction, so two
+   * contexts of this browser changing the record at once each see the
+   * other's change.
    */
-  async putMetadata(metadata: BatchMetadata): Promise<void> {
+  async updateMetadata(
+    batchId: string,
+    change: (existing: BatchMetadata | undefined) => BatchMetadata,
+  ): Promise<void> {
     await this.open()
 
     return new Promise((resolve, reject) => {
       const transaction = this.db!.transaction([METADATA_STORE], "readwrite")
       const store = transaction.objectStore(METADATA_STORE)
-      const request = store.put(metadata)
+      const read = store.get(batchId)
+      read.onsuccess = () => {
+        store.put(change(read.result as BatchMetadata | undefined))
+      }
 
-      request.onsuccess = () => resolve()
-      request.onerror = () => {
-        reject(new Error(`Failed to put metadata: ${request.error}`))
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => {
+        reject(new Error(`Failed to update metadata: ${transaction.error}`))
+      }
+      transaction.onabort = () => {
+        reject(new Error(`Failed to update metadata: ${transaction.error}`))
       }
     })
   }

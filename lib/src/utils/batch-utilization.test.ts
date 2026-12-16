@@ -899,8 +899,11 @@ describe("UtilizationAwareStamper synced reference", () => {
       getChunk: async (batchId: string, chunkIndex: number) =>
         store.get(`${batchId}:${chunkIndex}`),
       getMetadata: async (batchId: string) => metaStore.get(batchId),
-      putMetadata: async (metadata: BatchMetadata) => {
-        metaStore.set(metadata.batchId, { ...metadata })
+      updateMetadata: async (
+        batchId: string,
+        change: (existing: BatchMetadata | undefined) => BatchMetadata,
+      ) => {
+        metaStore.set(batchId, change(metaStore.get(batchId)))
       },
     } as unknown as UtilizationStoreDB
   }
