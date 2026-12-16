@@ -29,6 +29,7 @@ import {
 import { uploadSOC } from "../../src/proxy/upload"
 import { downloadSOC } from "../../src/proxy/download-data"
 import {
+  NUM_BUCKETS,
   PARTITION_COUNT,
   UtilizationAwareStamper,
   partitionCapacity,
@@ -93,7 +94,7 @@ describe.skipIf(!liveEnv.configured || !liveEnv.readBeeUrl)(
         stamper.bindPartition({
           partition: 1,
           partitionCount: PARTITION_COUNT,
-          localCounter: new Uint32Array(stamper.getState().length),
+          localCounter: new Uint32Array(NUM_BUCKETS),
         })
         const target = { mode: "stamper" as const, bee: ctx.bee, stamper }
 

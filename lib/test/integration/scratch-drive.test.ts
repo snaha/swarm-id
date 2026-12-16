@@ -19,6 +19,7 @@ import { uploadSOC } from "../../src/proxy/upload"
 import { downloadSOC } from "../../src/proxy/download-data"
 import type { UtilizationStoreDB } from "../../src/storage/utilization-store"
 import {
+  NUM_BUCKETS,
   PARTITION_COUNT,
   UtilizationAwareStamper,
   partitionCapacity,
@@ -54,7 +55,7 @@ describe("scratch drive (live Bee)", () => {
       stamper.bindPartition({
         partition: 1,
         partitionCount: PARTITION_COUNT,
-        localCounter: new Uint32Array(stamper.getState().length),
+        localCounter: new Uint32Array(NUM_BUCKETS),
       })
       const target = { mode: "stamper" as const, bee, stamper }
 
