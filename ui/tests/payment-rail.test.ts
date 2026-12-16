@@ -51,6 +51,9 @@ const PAYMENT_TIMEOUT_MS = 180_000
 /** The wallet app loading for the first time, from a dev server. */
 const WALLET_APP_TIMEOUT_MS = 30_000
 
+/** Several of the wallet app's reports on whether it takes clicks. */
+const INTERACTIVE_REPORT_MS = 500
+
 /** Anvil's first prefunded account — the "wallet" the injected provider is. */
 const WALLET_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const PRIVATE_KEY_BYTES = 32
@@ -68,6 +71,8 @@ const PROBE_TIMEOUT_MS = 2000
 
 /** What the injected wallet logs per transaction: its frame is gone once the payment ends. */
 const SEND_MARKER = 'test-wallet: eth_sendTransaction'
+/** Approves what a wallet made with `holdSends` is holding. */
+const RELEASE_EVENT = 'test-wallet-approve'
 
 async function sourceChainReachable(): Promise<boolean> {
   try {
@@ -105,10 +110,20 @@ test.skip(!chainUp || !sourceUp, 'requires both chains and the solver (pnpm dev:
  */
 async function injectPayingWallet(
   page: Page,
-  { misroutedGnosis = false, address = WALLET_ADDRESS } = {},
+  { misroutedGnosis = false, address = WALLET_ADDRESS, holdSends = false } = {},
 ) {
   await page.addInitScript(
-    ([sourceRpc, gnosisRpc, address, sourceChainId, gnosisChainId, misrouted, sendMarker]) => {
+    ([
+      sourceRpc,
+      gnosisRpc,
+      address,
+      sourceChainId,
+      gnosisChainId,
+      misrouted,
+      sendMarker,
+      holdSends,
+      releaseEvent,
+    ]) => {
       const sourceHex = `0x${Number(sourceChainId).toString(16)}`
       const gnosisHex = `0x${Number(gnosisChainId).toString(16)}`
       // Both chains a wallet can be asked to pay from: the destination itself
@@ -202,6 +217,10 @@ async function injectPayingWallet(
                 // For asserting HOW MANY times the flow asked the user to sign —
                 // one deposit for a native payment, approve + deposit for a token one.
                 console.log(sendMarker)
+                if (holdSends) {
+                  // An approval prompt nobody has answered yet.
+                  await new Promise((resolve) => window.addEventListener(releaseEvent, resolve))
+                }
               }
               return rpc(method, params)
           }
@@ -223,6 +242,8 @@ async function injectPayingWallet(
       GNOSIS_CHAIN_ID,
       misroutedGnosis,
       SEND_MARKER,
+      holdSends,
+      RELEASE_EVENT,
     ] as const,
   )
 }
@@ -356,9 +377,9 @@ async function mintUsdcTo(address: string, units: bigint): Promise<void> {
 /** Open the payment screens for a new drive and connect the injected wallet. */
 async function openPaymentAndConnect(
   page: Page,
-  { misroutedGnosis = false, address = WALLET_ADDRESS } = {},
+  { misroutedGnosis = false, address = WALLET_ADDRESS, holdSends = false } = {},
 ) {
-  await injectPayingWallet(page, { misroutedGnosis, address })
+  await injectPayingWallet(page, { misroutedGnosis, address, holdSends })
   await seedPaidEnvironment(page)
 
   await page.goto('/')
@@ -535,6 +556,18 @@ test('changing wallet disconnects it and brings the picker back', async ({ page 
   await expect(app.getByText('Connected wallet')).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
 })
 
+test('the wallet app keeps its clicks while a select is open', async ({ page }) => {
+  test.setTimeout(PAYMENT_TIMEOUT_MS)
+  const app = await openPaymentAndConnect(page)
+  const frame = page.locator(`iframe[src^="${WALLET_APP_URL}"]`)
+
+  await app.getByRole('dialog').getByRole('combobox').first().click()
+  await expect(app.getByRole('option').first()).toBeVisible()
+  // The app reports on a timer, so a wrong report takes a moment to land.
+  await page.waitForTimeout(INTERACTIVE_REPORT_MS)
+  await expect(frame).toHaveCSS('pointer-events', 'auto')
+})
+
 test('backing out of the wallet app returns to the method chooser, and leaves no frame', async ({
   page,
 }) => {
@@ -568,4 +601,24 @@ test('the wallet app is told the owner address, never its key', async ({ page })
   expect(received.join().toLowerCase()).not.toContain(
     drive!.signerKey.replace(/^0x/, '').toLowerCase(),
   )
+})
+
+test('a payment approved after Cancel still becomes a drive', async ({ page }) => {
+  test.setTimeout(PAYMENT_TIMEOUT_MS * 2)
+  const wallet = countSends(page)
+  const app = await openPaymentAndConnect(page, { holdSends: true })
+  const pay = app.getByRole('button', { name: 'Pay with your wallet' })
+  await expect(pay).toBeEnabled({ timeout: PAYMENT_TIMEOUT_MS })
+  await pay.click()
+  await expect.poll(() => wallet.sends, { timeout: PAYMENT_TIMEOUT_MS }).toBe(1)
+
+  // The screens go, the app stays: nothing can take the prompt back.
+  await app.getByRole('button', { name: 'Cancel' }).click()
+  await expect(app.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Waiting for the payment…')).toBeVisible()
+
+  const frame = page.frames().find((candidate) => candidate.url().startsWith(WALLET_APP_URL))
+  await frame!.evaluate((name) => window.dispatchEvent(new Event(name)), RELEASE_EVENT)
+  await expect(page.getByText(/^Drive [0-9a-f]{4}$/)).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
+  await expectDriveOwnedBySigner(page)
 })

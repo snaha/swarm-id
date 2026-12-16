@@ -367,20 +367,21 @@ function dialogField(dialog: Locator, label: string): Locator {
  * Pick an option on one of the identity UI's selects: shadcn's Select on bits-ui
  * (#902), not a native `<select>`, so `selectOption()` does not apply. Opens the
  * trigger and clicks the option by value, by index, or by label. The list
- * renders in a portal at the end of the page, so options are looked up there.
+ * renders in a portal at the end of the select's document, which is the wallet
+ * app's for a select in its frame, so options are looked up there.
  */
 export async function chooseOption(
   select: Locator,
   pick: string | { index: number } | { label: string },
 ) {
   await select.click()
-  const page = select.page()
+  const body = select.locator('xpath=ancestor::body')
   const option =
     typeof pick === 'string'
-      ? page.locator(`[role="option"][data-value="${pick}"]`)
+      ? body.locator(`[role="option"][data-value="${pick}"]`)
       : 'index' in pick
-        ? page.getByRole('option').nth(pick.index)
-        : page.getByRole('option', { name: pick.label, exact: true })
+        ? body.getByRole('option').nth(pick.index)
+        : body.getByRole('option', { name: pick.label, exact: true })
   await option.click()
 }
 

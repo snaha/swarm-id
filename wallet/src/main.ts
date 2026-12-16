@@ -37,8 +37,15 @@ function showNotice(text: string): void {
   }
 }
 
-/** Whether a wallet library has something on screen. They all cover the page with a backdrop. */
+/**
+ * Whether the app has something on screen. The wallet libraries all cover the page
+ * with a backdrop. Our own dialog is looked up instead: an open select in it takes
+ * pointer events off the body, and with them the dialog out of `elementFromPoint`.
+ */
 function modalOpen(): boolean {
+  if (document.querySelector('[aria-modal="true"]')) {
+    return true
+  }
   return MODAL_HEIGHTS.some((height) => {
     const element = document.elementFromPoint(window.innerWidth / 2, window.innerHeight * height)
     return element !== null && element !== document.documentElement && element !== document.body
