@@ -35,7 +35,7 @@ describe('isWalletAppLink', () => {
 describe('the pay request', () => {
   const pay = {
     type: 'pay',
-    need: { destination: `0x${'1'.repeat(40)}`, bzz: 5n, xdai: 0n },
+    need: { destination: `0x${'1'.repeat(40)}`, bzz: 5n, xdaiNeeded: 0n },
     gnosisRpcUrl: 'https://rpc.example',
     theme: 'dark',
   }

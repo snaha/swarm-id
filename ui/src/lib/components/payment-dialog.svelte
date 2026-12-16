@@ -166,11 +166,11 @@
   }
 
   function payRequest(): PayRequest {
-    const { destination, bzz, xdai } = need
+    const { destination, bzz, xdaiNeeded } = need
     const quoteUrl = relayQuoteUrl()
     return {
       type: 'pay',
-      need: { destination: prefix0x(destination), bzz, xdai },
+      need: { destination: prefix0x(destination), bzz, xdaiNeeded },
       gnosisRpcUrl: networkSettingsStore.gnosisRpcUrl,
       theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
       ...(quoteUrl ? { relayQuoteUrl: quoteUrl } : {}),

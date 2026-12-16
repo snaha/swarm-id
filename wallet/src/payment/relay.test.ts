@@ -275,6 +275,7 @@ describe('relay quote', () => {
       xdaiWei: 60_000_000_000_000_000n,
       bzzPlur: 1_000_000_000n,
       gasXdaiWei: 1_000_000_000_000_000n,
+      xdaiNeeded: 0n,
     })
   }
 
@@ -330,6 +331,7 @@ describe('relay quote', () => {
       xdaiWei: 1n,
       bzzPlur: 0n,
       gasXdaiWei: 0n,
+      xdaiNeeded: 0n,
     })
     await expect(unserved).rejects.toThrow(/not set up on this site/)
     expect(fetchMock).not.toHaveBeenCalled()

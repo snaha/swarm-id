@@ -11,18 +11,21 @@ import type { MultichainClient } from '@swarm-id/multichain'
 
 import { prefix0x } from '$lib/crypto/hex'
 
-/** What the owner address is missing, and where it must end up. */
+/** What an operation needs at the owner address. */
 export interface FundingNeed {
   /** 0x-prefixed batch-owner address the funds must reach. */
   destination: string
   /** Missing BZZ in PLUR (0n when the residual balance already covers it). */
   bzz: bigint
-  /** Missing xDAI in wei for gas (0n when already funded). */
-  xdai: bigint
+  /** xDAI in wei the owner address must hold for the operation's gas: the whole
+   * of it, not what is missing. A need outlives the balance it was raised
+   * against, so whoever acts on it reads the balance again. */
+  xdaiNeeded: bigint
 }
 
 /** xDAI budget covering approve + topUp + increaseDepth with ample headroom
- * (each op costs well under 0.001 xDAI at current Gnosis gas prices). */
+ * (each op costs well under 0.001 xDAI at current Gnosis gas prices). An
+ * operation that sends more transactions needs more: `FundingNeed.xdaiNeeded`. */
 export const GAS_BUDGET_XDAI_WEI = 5_000_000_000_000_000n // 0.005 xDAI
 
 /** Swap slippage/rounding headroom on the quoted xDAI, as the widget uses.
@@ -96,7 +99,7 @@ const IMPACT_REFERENCE_BZZ_PLUR = 10_000_000_000_000_000n // 1 BZZ
  *
  * `settleFunding` (`funding.ts`) is signed by the owner key and pays for itself out of the
  * owner's balance — and it runs BEFORE the postage operations that
- * `GAS_BUDGET_XDAI_WEI` covers. Size the delivery without it and the swap
+ * `FundingNeed.xdaiNeeded` covers. Size the delivery without it and the swap
  * spends the operating budget back down, so the funds check that re-runs
  * immediately afterwards finds the owner short and rejects a payment that in
  * fact succeeded. Generous against a Gnosis swap's real cost (~0.0003 xDAI),
@@ -106,7 +109,7 @@ export const SWAP_GAS_XDAI_WEI = 2_000_000_000_000_000n // 0.002 xDAI
 
 /**
  * The xDAI at the owner address that this operation has not been asked to
- * deliver — the residual of an earlier attempt, above the operating budget.
+ * deliver — the residual of an earlier attempt, above the gas it needs.
  *
  * One rule, two readers. `quoteFunding` nets it off `xdaiWei`, which is what a
  * payment made in xDAI collects; a payment made in a token collects its gas as
@@ -114,13 +117,13 @@ export const SWAP_GAS_XDAI_WEI = 2_000_000_000_000_000n // 0.002 xDAI
  * ({@link ownerGasCredit}) has to apply the same credit or charge for gas that
  * already landed.
  */
-function gasSurplus(ownerXdai: bigint): bigint {
-  return ownerXdai > GAS_BUDGET_XDAI_WEI ? ownerXdai - GAS_BUDGET_XDAI_WEI : 0n
+function gasSurplus(ownerXdai: bigint, xdaiNeeded: bigint): bigint {
+  return ownerXdai > xdaiNeeded ? ownerXdai - xdaiNeeded : 0n
 }
 
 /**
  * What a gas leg delivered to `destination` need no longer carry: the xDAI
- * already sitting there above the operating budget.
+ * already sitting there above the operation's own gas (`xdaiNeeded`).
  *
  * Read live rather than taken from a quote, for the reason the quote reads it
  * live — a gas leg that confirmed before its token leg was rejected is exactly
@@ -128,9 +131,11 @@ function gasSurplus(ownerXdai: bigint): bigint {
  */
 export async function ownerGasCredit(
   destination: string,
+  xdaiNeeded: bigint,
   client: MultichainClient,
 ): Promise<bigint> {
-  return gasSurplus(await client.getNativeBalance(prefix0x(destination) as `0x${string}`))
+  const ownerXdai = await client.getNativeBalance(prefix0x(destination) as `0x${string}`)
+  return gasSurplus(ownerXdai, xdaiNeeded)
 }
 
 /** What the user must pay for, in Gnosis-side terms. */
@@ -143,7 +148,7 @@ export interface FundingQuote {
   xdaiWei: bigint
   /** The xDAI portion that buys BZZ (the "value" line in the breakdown). */
   xdaiForBzzWei: bigint
-  /** The xDAI portion kept for gas — the operation's budget shortfall plus the
+  /** The xDAI portion kept for gas — the operation's gas shortfall plus the
    * swap's own gas, since the user pays for both (the breakdown's "gas" line). */
   xdaiForGasWei: bigint
   /** BZZ (PLUR) the swap must deliver. */
@@ -182,13 +187,12 @@ function priceImpactPercent(
 /**
  * Size the xDAI that must arrive on Gnosis to satisfy `need`: an exact-output
  * Sushi quote for the missing BZZ (plus buffer), plus the gas the owner address
- * is genuinely still missing, less whatever it already holds above the budget.
+ * is genuinely still missing, less whatever it already holds above that.
  *
- * The gas term is derived from a LIVE balance read rather than from
- * `need.xdai`. The need is captured once, before the first payment screen
- * opens, and every re-price after a failed attempt reuses it — so a gas leg
- * that landed and then failed to swap would be charged for again, on top of the
- * surplus the same read is already crediting.
+ * The gas term is `need.xdaiNeeded` less a LIVE balance read. The need is
+ * captured once, before the first payment screen opens, and every re-price
+ * after a failed attempt reuses it — so only the balance shows a gas leg that
+ * landed and then failed to swap, which must not be charged for again.
  *
  * @throws when the swap route cannot be priced (no liquidity, RPC down).
  */
@@ -207,14 +211,14 @@ export async function quoteFunding(
     xdaiForBzzWei = withSwapBuffer(quoted)
   }
   // One read, two answers, and they are the same figure seen from either side:
-  // below the budget it is a shortfall the rail must cover, above it a surplus
+  // below the gas needed it is a shortfall the rail must cover, above it a surplus
   // that pays for this operation before the rail does. Whichever it is, it is
   // the owner address's xDAI right now — the residual of an earlier attempt
   // included, which is the user's money sitting exactly where the swap spends
   // from.
   const ownerXdai = await client.getNativeBalance(prefix0x(need.destination) as `0x${string}`)
-  const gasShortfall = ownerXdai >= GAS_BUDGET_XDAI_WEI ? 0n : GAS_BUDGET_XDAI_WEI - ownerXdai
-  const surplus = gasSurplus(ownerXdai)
+  const gasShortfall = ownerXdai >= need.xdaiNeeded ? 0n : need.xdaiNeeded - ownerXdai
+  const surplus = gasSurplus(ownerXdai, need.xdaiNeeded)
   // The swap's own gas only when a swap will actually run — a gas-only
   // shortfall is delivered and spent directly, with nothing in between (and
   // asking the rail to deliver an allowance nobody spends would be the user's

@@ -16,7 +16,7 @@ import { gnosisMainnetSettings } from '@swarm-id/multichain'
 import { prefix0x } from '$lib/crypto/hex'
 import { ownerFunds, postageChain } from '$lib/payment/chain'
 import type { OperationNeed } from '$lib/payment/drive-operation'
-import { GAS_BUDGET_XDAI_WEI, SWAP_GAS_XDAI_WEI, withSwapBuffer } from '$lib/payment/funding-quote'
+import { SWAP_GAS_XDAI_WEI, withSwapBuffer } from '$lib/payment/funding-quote'
 import { derivePostageSigner } from '$lib/payment/purchase'
 
 const SWAP_TIMEOUT_MS = 120_000
@@ -37,18 +37,18 @@ export interface Swap {
 
 const SWAPPABLE: readonly SwappableInput[] = ['xdai', 'wxdai', 'usdc']
 
-/** What the owner address holds of `input` that a swap may spend. */
+/** What the owner address holds of `input` that a swap may spend, leaving `reserved` xDAI. */
 function spendable(
   input: SwappableInput,
   owner: `0x${string}`,
   xdai: bigint,
+  reserved: bigint,
   client: MultichainClient,
 ): Promise<bigint> {
   if (input !== 'xdai') {
     const { wxdai, usdc } = gnosisMainnetSettings().addresses
     return client.getTokenBalance(input === 'usdc' ? usdc : wxdai, owner)
   }
-  const reserved = GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI
   return Promise.resolve(xdai > reserved ? xdai - reserved : 0n)
 }
 
@@ -67,9 +67,10 @@ export async function planSettlement(
 ): Promise<Swap | 'none' | undefined> {
   const { xdai, bzz } = await ownerFunds(need.destination, client)
   if (bzz >= need.bzzNeeded) {
-    return xdai >= GAS_BUDGET_XDAI_WEI ? 'none' : undefined
+    return xdai >= need.xdaiNeeded ? 'none' : undefined
   }
-  if (xdai < GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI) {
+  const reserved = need.xdaiNeeded + SWAP_GAS_XDAI_WEI
+  if (xdai < reserved) {
     return undefined
   }
   const missing = need.bzzNeeded - bzz
@@ -77,7 +78,7 @@ export async function planSettlement(
   // The reported asset first, and the rest because the report may be wrong.
   const candidates = [...SWAPPABLE].sort((a, b) => Number(b === paidWith) - Number(a === paidWith))
   for (const input of candidates) {
-    const held = await spendable(input, owner, xdai, client)
+    const held = await spendable(input, owner, xdai, reserved, client)
     if (held === 0n) {
       continue
     }

@@ -38,7 +38,7 @@ export const PaySchema = z.object({
   need: z.object({
     destination: AddressSchema,
     bzz: z.bigint().nonnegative(),
-    xdai: z.bigint().nonnegative(),
+    xdaiNeeded: z.bigint().nonnegative(),
   }),
   /** The Gnosis endpoint the identity UI will look for the money on. */
   gnosisRpcUrl: HttpUrlSchema,

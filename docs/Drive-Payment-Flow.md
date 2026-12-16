@@ -225,7 +225,7 @@ and token balances on Gnosis and plans from those (`planSettlement`):
   of the BZZ still missing. It swaps what is held, up to the buffered price. Spending less than the
   buffer is what lets a price that moved in between go through. More than it is never spent, so xDAI
   a user keeps at that address is left alone.
-- xDAI for the gas budget and the swap's own gas is set aside first.
+- xDAI for the operation's gas (`need.xdaiNeeded`) and the swap's own gas is set aside first.
 - Nothing covers it: it looks again for a minute (an RPC node can lag the one the payment was
   confirmed on), then fails with a `TimeoutError` that says the payment may still land.
 
@@ -251,15 +251,17 @@ it charges is its own.
    × 1.2 (`SWAP_BUFFER_NUMERATOR` / `_DENOMINATOR`), mirroring the widget's 20% buffer. The swap
    executes exact-**input**, so the buffer is spent buying BZZ rather than left over: the surplus
    lands as BZZ at the owner address and the next operation's funds check consumes it.
-3. Add `GAS_BUDGET_XDAI_WEI = 0.005` (approve + topUp + increaseDepth at 1 gwei, with headroom) minus
+3. Add the operation's gas, `need.xdaiNeeded` — `GAS_BUDGET_XDAI_WEI = 0.005` (approve + topUp +
+   increaseDepth at 1 gwei, with headroom), or `GAS_PER_TRANSACTION_XDAI_WEI = 0.001` per drive where
+   deleting an account dilutes more of them than that covers — minus
    the owner address's existing xDAI, floored at 0 — **plus `SWAP_GAS_XDAI_WEI = 0.002` whenever a
    swap will run**. The swap is signed by the owner key and pays for itself out of the same balance,
-   before any of the operations the gas budget covers; without that term the swap spends the budget
+   before any of the operations that gas is for; without that term the swap spends it
    back down and the funds re-check immediately afterwards rejects a payment that in fact succeeded.
-   The balance behind both this term and the surplus below is read **live, here**, never taken from
-   the `FundingNeed`: the need is captured once, before the first payment screen, and every re-price
-   after a failed attempt reuses it — so a gas leg that landed and then failed to swap was charged
-   for a second time, while the same read was crediting it as surplus.
+   The `FundingNeed` states the total, never what is missing, and the balance behind both this term
+   and the surplus below is read **live, here**: the need is captured once, before the first payment
+   screen, and every re-price after a failed attempt reuses it, so only the balance shows a gas leg
+   that landed and then failed to swap.
 4. The rail's own quote for the selected source chain and token. Relay is asked for an
    `EXACT_OUTPUT` trade from the payment wallet to `recipient: ownerAddress` on `toChainId: 100` in
    native xDAI, for `amount: totalXdai`; the direct and dev rails price it themselves and
@@ -438,8 +440,8 @@ So:
 
 Value is never parked deliberately. The quote requests exactly what the operation needs plus the swap
 buffer, which the exact-input swap turns into a little surplus BZZ rather than xDAI. Both kinds of
-residual are consumed before the next request: BZZ by `fundingShortfall`, and xDAI above the gas
-budget by `quoteFunding`, which subtracts it from what the rail is asked to deliver.
+residual are consumed before the next request: BZZ by `fundingShortfall`, and xDAI above the operation's
+gas by `quoteFunding`, which subtracts it from what the rail is asked to deliver.
 
 ### Retrying a failed payment
 

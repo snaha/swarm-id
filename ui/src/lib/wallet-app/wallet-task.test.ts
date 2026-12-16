@@ -11,7 +11,7 @@ vi.mock('$lib/wallet-app/wallet-app-url', () => ({ walletAppUrl: () => `${APP_OR
 const PAST_CANCEL_TIMEOUT_MS = 2_500
 const REQUEST: PayRequest = {
   type: 'pay',
-  need: { destination: `0x${'1'.repeat(40)}`, bzz: 5n, xdai: 0n },
+  need: { destination: `0x${'1'.repeat(40)}`, bzz: 5n, xdaiNeeded: 0n },
   gnosisRpcUrl: 'https://rpc.example',
   theme: 'light',
 }
