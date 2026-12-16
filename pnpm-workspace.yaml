@@ -55,6 +55,7 @@ overrides:
   # No fix in 4.x; 5 has the same API.
   nanoid@^4: 5.1.16
   picomatch@^2: 2.3.2
+  semver@^7: 7.8.6
   terser@^5: 5.51.3
   ws@^7: 7.5.14
   ws@^8: 8.23.0
