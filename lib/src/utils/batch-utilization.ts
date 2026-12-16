@@ -427,10 +427,11 @@ export function calculateUtilization(
 /**
  * Decides which slot of its bucket a chunk is stamped at. Assigning a slot
  * spends it, so a stamp has exactly one assigner however many things can sign.
+ * The assigner may live in another context, and then the slot takes a moment.
  */
 export interface SlotAssigner {
   readonly batchId: BatchId
-  assignSlot(chunkAddress: Uint8Array): number
+  assignSlot(chunkAddress: Uint8Array): number | Promise<number>
 }
 
 /**

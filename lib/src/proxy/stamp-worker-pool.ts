@@ -5,7 +5,7 @@
  * Web Worker pool for parallel stamp signing.
  *
  * Architecture:
- * - Main thread: slot assignment (fast, stateful, sequential)
+ * - The stamper: slot assignment (fast, stateful, sequential)
  * - Workers: ECDSA signing (slow, stateless, parallel)
  *
  * The pool only signs. The slot comes from the stamper it was created for — a
@@ -58,7 +58,7 @@ export class StampWorkerPool {
   private nextId = 0
   private issuer: Uint8Array // 20 bytes
   private batchId: BatchId
-  private assignSlot: (address: Uint8Array) => number
+  private assignSlot: (address: Uint8Array) => number | Promise<number>
 
   readonly size: number
   /** The stamper this pool signs for: a pool must not outlive it. */
@@ -176,9 +176,8 @@ export class StampWorkerPool {
   /**
    * Stamp a chunk address using parallel worker signing.
    *
-   * Slot assignment happens on the main thread, before the first await, so
-   * concurrent calls cannot interleave inside it. ECDSA signing is dispatched
-   * to a worker (slow, parallel).
+   * Slots are asked for before the first await, so in the order of the calls.
+   * ECDSA signing is dispatched to a worker (slow, parallel).
    *
    * Takes the same `timestampMs` as core-sdk's `Stamper.stamp`, and produces
    * the same envelope for the same inputs — `stamp-worker-pool.test.ts` holds
@@ -193,9 +192,13 @@ export class StampWorkerPool {
       throw new Error(POOL_TERMINATED_MESSAGE)
     }
 
-    // 1. Slot assignment (main thread) — the stamper's, never the pool's own
+    // 1. Slot assignment — the stamper's, never the pool's own
     const bucket = (address[0] << 8) | address[1]
-    const slot = this.assignSlot(address)
+    const slot = await this.assignSlot(address)
+    // Terminated while the slot was on its way
+    if (this.workers.length === 0) {
+      throw new Error(POOL_TERMINATED_MESSAGE)
+    }
 
     // Build index (8 bytes): bucket(4 BE) + slot(4 BE)
     const index = new Uint8Array(8)

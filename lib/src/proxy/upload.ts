@@ -25,7 +25,6 @@ import {
 import type {
   Bee,
   BeeRequestOptions,
-  Stamper,
   UploadOptions,
   EnvelopeWithBatchId,
 } from "@ethersphere/bee-js"
@@ -104,6 +103,15 @@ export interface ChunkCounter {
 }
 
 /**
+ * What an upload needs of a stamper: a stamp for an address, at once or after
+ * the batch's slot owner in another context has assigned it a slot. A
+ * bee-js `Stamper` is one.
+ */
+export interface ChunkStamper {
+  stamp(address: Uint8Array): EnvelopeWithBatchId | Promise<EnvelopeWithBatchId>
+}
+
+/**
  * Upload target: stamper-based (user has postage batch) or subsidised gateway.
  * `signal` is the request's abort: the proxy puts it here beside the
  * counter, so every write through the target stops with it.
@@ -112,7 +120,7 @@ export type UploadTarget =
   | {
       mode: "stamper"
       bee: Bee
-      stamper: Stamper
+      stamper: ChunkStamper
       workerPool?: StampWorkerPool
       counter?: ChunkCounter
       signal?: AbortSignal
@@ -269,7 +277,7 @@ export interface UploadChunkResult {
 // ============================================================================
 
 /**
- * Async stamp function - abstraction over sync Stamper and parallel StampWorkerPool.
+ * Async stamp function - abstraction over ChunkStamper and parallel StampWorkerPool.
  */
 type StampChunkFn = (address: Uint8Array) => Promise<EnvelopeWithBatchId>
 
@@ -282,10 +290,10 @@ function withSignal(
 }
 
 /**
- * Create a StampChunkFn from a Stamper and optional worker pool.
+ * Create a StampChunkFn from a ChunkStamper and optional worker pool.
  */
 function makeStampFn(
-  stamper: Stamper,
+  stamper: ChunkStamper,
   workerPool?: StampWorkerPool,
   counter?: ChunkCounter,
   signal?: AbortSignal,
@@ -293,7 +301,7 @@ function makeStampFn(
 ): StampChunkFn {
   const stamp: StampChunkFn = workerPool
     ? (address) => workerPool.stampChunkData(address)
-    : (address) => Promise.resolve(stamper.stamp(address))
+    : async (address) => stamper.stamp(address)
   return async (address) => {
     if (signal?.aborted) throw abortedError(signal)
     await ready?.()
@@ -957,7 +965,7 @@ async function postSOC(
   const { signal } = withSignal(options?.requestOptions, target.signal) ?? {}
   if (signal?.aborted) throw abortedError(signal)
   await target.ready?.()
-  const envelope = stamper.stamp(socAddress)
+  const envelope = await stamper.stamp(socAddress)
   if (target.counter) target.counter.chunks++
 
   const headers: Record<string, string> = {
