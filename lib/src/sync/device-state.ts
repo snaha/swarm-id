@@ -419,9 +419,20 @@ export function foldAccount(
   }
   let deleted = { value: false, at: 0 }
 
+  // An account immutable, from any view that defines it — NOT just views[0],
+  // whose feed could be older/partial and omit it (it defaults to 1, which
+  // would silently disable partitioning for a multi-partition account).
+  const partitionCount =
+    views.find((v) => v.partitionCount > 1)?.partitionCount ??
+    views[0].partitionCount
+
   for (const v of views) {
     connectedApps = mergeConnectedApps(connectedApps, v.connectedApps)
-    postageStamps = mergePostageStamps(postageStamps, v.postageStamps)
+    postageStamps = mergePostageStamps(
+      postageStamps,
+      v.postageStamps,
+      partitionCount,
+    )
     accountName = pickLatest(accountName, v.accountName)
     defaultBatch = pickLatest(defaultBatch, v.defaultPostageStampBatchID)
     // The switches inside ride their own clocks (#885).
@@ -429,12 +440,9 @@ export function foldAccount(
     deleted = pickLatest(deleted, v.deleted)
   }
 
-  // Account immutables from any view that defines them — NOT just views[0],
-  // whose feed could be older/partial and omit one (partitionCount defaults to 1,
-  // which would silently disable partitioning for a multi-partition
-  // account). Fall back to the roster (min createdAt) so a fold with reachable
-  // roster but no readable device feed still has createdAt. publicKey is carried
-  // on every view (callers pass a non-empty `views`), so `views[0]` always has it.
+  // Fall back to the roster (min createdAt) so a fold with reachable roster
+  // but no readable device feed still has createdAt. publicKey is carried on
+  // every view (callers pass a non-empty `views`), so `views[0]` always has it.
   const meta = views[0]
   const createdAt =
     meta?.accountCreatedAt ??
@@ -443,10 +451,6 @@ export function foldAccount(
       Number.MAX_SAFE_INTEGER,
     )
   const publicKey = views[0].accountPublicKey
-  const partitionCount =
-    views.find((v) => v.partitionCount > 1)?.partitionCount ??
-    meta?.partitionCount ??
-    1
 
   return {
     devices: rosterDevices,

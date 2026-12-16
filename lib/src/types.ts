@@ -419,9 +419,10 @@ export const PostageBatchSchema = z.object({
   batchID: BatchIdSchema,
   /**
    * How full the fullest bucket is, as a fraction from 0 to 1 of what one
-   * partition may write into a bucket — NOT Bee's fill count. Swarm ID keeps
-   * the highest it has seen after a write in this browser, whichever partition
-   * that went to, so it can trail another device's writes. A batch stops accepting uploads when one
+   * partition may write into a bucket — NOT Bee's fill count. The highest
+   * Swarm ID has seen: after a write in this browser, whichever partition that
+   * went to, or on another device as of the account's last sync, so it can
+   * trail another device's writes. A batch stops accepting uploads when one
    * bucket fills, before the nominal `2^depth * 4096` bytes.
    */
   utilization: z.number(),

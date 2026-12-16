@@ -479,22 +479,6 @@ export function calculateMaxSlotsPerBucket(batchDepth: number): number {
 }
 
 /**
- * Check if a bucket has capacity for more chunks.
- *
- * `dataCounter` is the per-partition `j`, so it must be compared against the
- * partition's lane capacity — not the raw slots-per-bucket. Comparing against
- * the latter let `j` run past the lane and only surfaced as a mid-stamp bee-js
- * throw with counters already incremented (#416).
- */
-export function hasBucketCapacity(
-  dataCounter: number,
-  batchDepth: number,
-  partitionCount: number = PARTITION_COUNT,
-): boolean {
-  return dataCounter < partitionCapacity(batchDepth, partitionCount)
-}
-
-/**
  * Physical slot index for partition `partition`'s `j`-th data chunk in a
  * bucket: `partitionCount + partition + partitionCount·j`. The first
  * `partitionCount` slots `[0, partitionCount)` are reserved (one per
@@ -701,18 +685,20 @@ export function calculateUtilization(
 }
 
 /**
- * A utilization fraction after a resize: the chunks in the fullest bucket stay,
- * and the room around them changes with the depth.
+ * A utilization fraction at another depth: the chunks in the fullest bucket
+ * stay, and the room around them changes with the depth. Not capped at 1, so a
+ * figure taken to a shallower depth than the batch has comes back whole.
  */
 export function utilizationAtDepth(
   utilization: number,
   fromDepth: number,
   toDepth: number,
+  partitionCount: number,
 ): number {
   if (fromDepth === toDepth) return utilization
-  const from = partitionCapacity(fromDepth, PARTITION_COUNT)
-  const to = partitionCapacity(toDepth, PARTITION_COUNT)
-  return to <= 0 ? 1 : Math.min(1, (utilization * Math.max(0, from)) / to)
+  const from = partitionCapacity(fromDepth, partitionCount)
+  const to = partitionCapacity(toDepth, partitionCount)
+  return to <= 0 ? 1 : (utilization * Math.max(0, from)) / to
 }
 
 // ============================================================================

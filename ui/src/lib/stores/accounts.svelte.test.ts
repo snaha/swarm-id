@@ -691,8 +691,8 @@ describe('Account.applyRefreshed deletion verdict', () => {
 
 describe('how full a drive is', () => {
   const BATCH = new BatchId('cc'.repeat(32))
-  const addDrive = (utilization: number, depth: number) => {
-    const account = accountsStore.add(record(X_ID_HEX, 'x'))
+  const addDrive = (utilization: number, depth: number, partitionCount = 2) => {
+    const account = accountsStore.add({ ...signedInRecord(), partitionCount })
     account.addStamp({
       batchID: BATCH,
       signerKey: new PrivateKey('22'.repeat(32)),
@@ -714,6 +714,12 @@ describe('how full a drive is', () => {
     account.updateStamp(BATCH, { depth: 21 })
     // A partition's bucket holds 7 chunks at depth 20 and 15 at depth 21.
     expect(utilization()).toBeCloseTo(7 / 15)
+  })
+
+  it('drops by the room of a batch that is not split, for an account with one partition', () => {
+    const account = addDrive(1, 20, 1)
+    account.updateStamp(BATCH, { depth: 21 })
+    expect(utilization()).toBeCloseTo(15 / 31)
   })
 
   it('stays as it was when only the lifespan changes', () => {

@@ -554,6 +554,7 @@ export class Account {
               stamp.utilization,
               stamp.depth,
               patch.depth ?? stamp.depth,
+              this.partitionCount ?? 1,
             ),
             updatedAt: now,
           }

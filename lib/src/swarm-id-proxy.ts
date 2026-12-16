@@ -160,6 +160,7 @@ import {
   UtilizationAwareStamper,
   calculateUtilization,
   loadUtilizationState,
+  utilizationAtDepth,
 } from "./utils/batch-utilization"
 import {
   chunksForBytes,
@@ -1233,12 +1234,27 @@ export class SwarmIdProxy {
       : undefined
   }
 
-  /** `stamp` at the deeper of its stored depth and the chain's latest reading. */
-  private withLiveDepth(stamp: PostageStamp): PostageStamp {
+  /**
+   * `stamp` at the deeper of its stored depth and the chain's latest reading,
+   * its utilization brought to that depth.
+   */
+  private withLiveDepth(
+    stamp: PostageStamp,
+    partitionCount: number,
+  ): PostageStamp {
     const live = this.liveDepths.get(stamp.batchID.toHex())
     return live === undefined || live <= stamp.depth
       ? stamp
-      : { ...stamp, depth: live }
+      : {
+          ...stamp,
+          depth: live,
+          utilization: utilizationAtDepth(
+            stamp.utilization,
+            stamp.depth,
+            live,
+            partitionCount,
+          ),
+        }
   }
 
   /** Why the session refuses to stamp with `drive`, if it does. */
@@ -2291,10 +2307,19 @@ export class SwarmIdProxy {
       (candidate) => candidate.batchID.toHex() === batchId,
     )
     if (!account || !stamp) return
-    const utilization = calculateUtilization(
-      stamper.getUtilizationState(),
+    const partitionCount = account.partitionCount ?? 1
+    // Measured at the depth the batch has, kept at the record's: the two
+    // differ until a resize made elsewhere is written back.
+    const liveDepth = this.withLiveDepth(stamp, partitionCount).depth
+    const utilization = utilizationAtDepth(
+      calculateUtilization(
+        stamper.getUtilizationState(),
+        liveDepth,
+        partitionCount,
+      ),
+      liveDepth,
       stamp.depth,
-      account.partitionCount ?? 1,
+      partitionCount,
     )
     if (utilization <= stamp.utilization) return
     const postageStamps = account.postageStamps.map((candidate) =>
@@ -3156,11 +3181,12 @@ export class SwarmIdProxy {
       // `"all"`, the first granted regular drive for a list. Never a drive the
       // app was not granted.
       const primary = resolveStampForApp(app, account, account.postageStamps)
+      const partitionCount = account.partitionCount ?? 1
       return {
-        primary: primary && this.withLiveDepth(primary),
+        primary: primary && this.withLiveDepth(primary, partitionCount),
         granted: stampsReachableByApp(app, account, account.postageStamps)
           .filter((stamp) => !stamp.deletedAt)
-          .map((stamp) => this.withLiveDepth(stamp)),
+          .map((stamp) => this.withLiveDepth(stamp, partitionCount)),
         appStorage: app.appStorage,
       }
     } catch (error) {
@@ -7065,9 +7091,16 @@ export class SwarmIdProxy {
     // says, and still gone when a later read fails.
     const gone = this.liveReading(stamp.batchID.toHex(), stamp)?.gone === true
 
+    // The read above may just have found the batch resized
+    const live = this.withLiveDepth(
+      stamp,
+      this.findConnectionForParent()?.account.partitionCount ?? 1,
+    )
     return {
       batchID: stamp.batchID.toHex(),
-      utilization: stamp.utilization,
+      // Past 1 only in a record whose depth trails the batch's, read before
+      // the chain was
+      utilization: Math.min(1, live.utilization),
       // Bee's own answer when it serves `/stamps`; otherwise the stored
       // verdict, held back while the batch is warming up (#924).
       usable:
@@ -7075,8 +7108,7 @@ export class SwarmIdProxy {
         (details?.usable ??
           (stamp.usable && this.blocksUntilUsable(stamp) === 0)),
       label: "", // PostageStamp doesn't store label
-      // The read above may just have found the batch resized
-      depth: this.withLiveDepth(stamp).depth,
+      depth: live.depth,
       amount: stamp.amount.toString(),
       bucketDepth: stamp.bucketDepth,
       blockNumber: stamp.blockNumber,

@@ -40,6 +40,7 @@ import type {
   AccountMetadata,
 } from "../schemas"
 import { GRANT_CLOCKS, overlayNewer } from "../permissions"
+import { utilizationAtDepth } from "../utils/batch-utilization"
 
 export function mergeSnapshotWithRemote(
   local: AccountStateSnapshot,
@@ -64,6 +65,7 @@ export function mergeSnapshotWithRemote(
     postageStamps: mergePostageStamps(
       local.postageStamps,
       remote.postageStamps,
+      local.metadata.partitionCount,
     ),
   }
 }
@@ -155,6 +157,7 @@ export function mergeAccountSettings(
 export function mergePostageStamps(
   local: PostageStamp[],
   remote: PostageStamp[],
+  partitionCount: number,
 ): PostageStamp[] {
   const keyOf = (s: PostageStamp) => s.batchID.toHex()
   // Last-writer-wins per batch so deletions AND edits propagate, on TWO clocks:
@@ -169,6 +172,9 @@ export function mergePostageStamps(
   //   stale copy carries no node-state recency, so it can neither drag old
   //   depth/amount/batchTTL past a concurrent dilute/top-up nor resurrect a
   //   tombstone — but the newest name still wins.
+  // - `utilization` follows no clock. Each device records the partition it
+  //   writes, so the merged record keeps the higher figure, the loser's
+  //   brought to the winner's depth.
   const recency = (s: PostageStamp) =>
     Math.max(s.deletedAt ?? 0, s.updatedAt ?? 0, s.createdAt)
   const nameRecency = (s: PostageStamp) => s.nameUpdatedAt ?? 0
@@ -183,11 +189,19 @@ export function mergePostageStamps(
     }
     const winner = recency(s) >= recency(existing) ? s : existing
     const loser = winner === s ? existing : s
-    merged.set(
-      keyOf(s),
+    const named =
       nameRecency(loser) > nameRecency(winner)
         ? { ...winner, name: loser.name, nameUpdatedAt: loser.nameUpdatedAt }
-        : winner,
+        : winner
+    const utilization = utilizationAtDepth(
+      loser.utilization,
+      loser.depth,
+      winner.depth,
+      partitionCount,
+    )
+    merged.set(
+      keyOf(s),
+      utilization > named.utilization ? { ...named, utilization } : named,
     )
   }
   return Array.from(merged.values())

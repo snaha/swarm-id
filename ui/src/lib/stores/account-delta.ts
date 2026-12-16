@@ -61,7 +61,11 @@ export function applyAccountDelta(snapshot: AccountStateSnapshot): void {
     // app nobody revoked. Ours go back unless the entry says the session
     // ENDED, which is exactly what a revoke has to be able to say.
     connectedApps: restoreLocalSessionFields(mergedApps, account.connectedApps),
-    postageStamps: mergePostageStamps(account.postageStamps, snapshot.postageStamps),
+    postageStamps: mergePostageStamps(
+      account.postageStamps,
+      snapshot.postageStamps,
+      account.partitionCount ?? 1,
+    ),
     accountName: snapshot.metadata.accountName,
     accountNameAt: snapshot.metadata.accountNameAt,
     // Hex on the wire, a `BatchId` in the account record.
