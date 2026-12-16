@@ -98,13 +98,14 @@ the identity site imports; it carries no stability promise beyond this page.</p>
 that runs the user’s Bee node writes this once and the <strong>Network settings</strong> dialog shows it.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="accounts">Accounts</h2><a class="sl-anchor-link" href="#accounts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Accounts”</span></a></div>
 <p>Key <code dir="auto">swarm-id-accounts</code>. A versioned envelope around an array of account records:</p>
-<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{ </span><span style="--0:#7FDBCA;--1:#096E72">"version"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#F78C6C;--1:#AA0982">1</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"data"</span><span style="--0:#D6DEEB;--1:#403F53">: [{ </span><span style="--0:#7FDBCA;--1:#096E72">"..."</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">one record per account</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }] }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{ &quot;version&quot;: 1, &quot;data&quot;: [{ &quot;...&quot;: &quot;one record per account&quot; }] }"><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{ </span><span style="--0:#7FDBCA;--1:#096E72">"version"</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#F78C6C;--1:#AA0982">2</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#7FDBCA;--1:#096E72">"data"</span><span style="--0:#D6DEEB;--1:#403F53">: [{ </span><span style="--0:#7FDBCA;--1:#096E72">"..."</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">one record per account</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53"> }] }</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{ &quot;version&quot;: 2, &quot;data&quot;: [{ &quot;...&quot;: &quot;one record per account&quot; }] }"><div></div></button></div></figure></div>
 <p>The UI reads the key on load and again on every <code dir="auto">storage</code> event, so a write from another window
 of the same origin is picked up live. Two behaviours a host has to write against:</p>
 <ul>
-<li>The envelope must be exactly <code dir="auto">{ "version": 1, "data": [...] }</code>. Anything else, non-JSON, a
+<li>The envelope must be exactly <code dir="auto">{ "version": 2, "data": [...] }</code>. Anything else, non-JSON, a
 <code dir="auto">data</code> that is not an array, or any other <code dir="auto">version</code>, loads as no accounts at all, and the UI’s
-next write replaces the key with what it loaded.</li>
+next write replaces the key with what it loaded. Version 1 still loads, without its app secrets
+and drives: they were derived under keys 0.9.0 replaced.</li>
 <li>A record that fails validation is skipped, not fatal, with the reason on the console. Skipped
 is not kept: the UI writes back what it loaded, so a malformed record, <code dir="auto">encryptedSeed</code> included,
 is gone after the user’s next change to any account. Validate before writing.</li>
@@ -142,7 +143,7 @@ is gone after the user’s next change to any account. Validate before writing.<
 </tr>
 <tr>
 <td><code dir="auto">partitionCount</code></td>
-<td><code dir="auto">PARTITION_COUNT</code> (currently <code dir="auto">2</code>). Omitted, the UI treats the record as the single-device layout until <code dir="auto">devices</code> is non-empty, then assumes <code dir="auto">PARTITION_COUNT</code></td>
+<td><code dir="auto">PARTITION_COUNT</code> (currently <code dir="auto">2</code>). Required</td>
 </tr>
 <tr>
 <td><code dir="auto">devices</code></td>
@@ -223,7 +224,7 @@ checks that before attaching a batch, and refuses one the supplied key does not 
 (<a href="https://github.com/snaha/swarm-id/issues/820">#820</a>). The record is synced with the account,
 <code dir="auto">signerKey</code> included, so a batch under any key follows the user to their other devices. The
 recommended key is nonetheless the account’s own postage signer,
-<code dir="auto">deriveSecret(derivationKey, "postage-signer")</code>: every device derives it, so the UI can buy, top
+<code dir="auto">deriveSecret(derivationKey, "postage-signer-v2")</code>: every device derives it, so the UI can buy, top
 up and dilute with it without a key the host chose. A host that buys batches for the account
 derives this key first, from the phrase it created the account with, and buys with it. The
 partition scheme on <a href="../multi-device-postage-batches/">Postage Batch Sharing</a> then needs nothing
