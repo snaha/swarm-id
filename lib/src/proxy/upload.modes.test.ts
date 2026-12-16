@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest"
 import { Bee, PrivateKey, Identifier } from "@ethersphere/bee-js"
+import { convertEnvelopeToMarshaledStamp } from "@ethersphere/core-sdk"
 import { uploadChunk, uploadData, uploadSOC, type UploadTarget } from "./upload"
 import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
 
@@ -95,6 +96,29 @@ describe("subsidised uploads omit swarm-pin", () => {
     await uploadSOC(TARGET, signer, identifier, new Uint8Array(16))
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(init.headers).toMatchObject({ "swarm-deferred-upload": "false" })
+  })
+})
+
+describe("a stamper that answers later", () => {
+  it("stamps a chunk and a SOC once its answer is there", async () => {
+    const fetchMock = stubFetch()
+    const bee = new MockBee()
+    const uploaded = vi.spyOn(bee.chunk, "upload")
+    const envelope = createMockStamper().stamp(new Uint8Array(32))
+    const target: UploadTarget = {
+      mode: "stamper",
+      bee,
+      stamper: { stamp: () => Promise.resolve(envelope) },
+    }
+
+    await uploadChunk(target, new Uint8Array(16))
+    expect(uploaded.mock.calls[0][0]).toBe(envelope)
+
+    await uploadSOC(target, signer, identifier, new Uint8Array(16))
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(init.headers).toMatchObject({
+      "swarm-postage-stamp": convertEnvelopeToMarshaledStamp(envelope).toHex(),
+    })
   })
 })
 

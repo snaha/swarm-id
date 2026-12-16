@@ -10,10 +10,10 @@ import type {
   EthAddress,
   Topic,
   PrivateKey,
-  Stamper,
   BeeRequestOptions,
 } from "@ethersphere/bee-js"
 import type { ChunkDownloader } from "../../download-data"
+import type { ChunkStamper } from "../../upload"
 
 /**
  * Options for creating a sequential feed reader
@@ -84,7 +84,7 @@ export interface SequentialUpdater {
    */
   update(
     payload: Uint8Array,
-    stamper: Stamper,
+    stamper: ChunkStamper,
     encryptionKey?: Uint8Array,
   ): Promise<Uint8Array>
 
