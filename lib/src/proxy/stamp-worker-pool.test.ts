@@ -395,12 +395,12 @@ describe("StampWorkerPool over a partition-bound UtilizationAwareStamper", () =>
   })
 
   it("refuses to stamp once the partition lease is lost", async () => {
-    stamper.invalidateLease()
+    stamper.unbindPartition()
 
     await expect(
       pool.stampChunkData(addressInBucket(BUCKET, 0x01)),
     ).rejects.toBeInstanceOf(PartitionLeaseLostError)
-    expect(stamper.getLocalCounter()?.[BUCKET]).toBe(0)
+    expect(stamper.getBucketUpdatesForBroadcast()).toEqual([])
   })
 
   it("follows a counter another tab moved", async () => {

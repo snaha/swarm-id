@@ -382,6 +382,8 @@ function makeSyncedAccount(): SyncedAccount {
   }
 }
 
+const SIGNALING_URL = "ws://signaling.test"
+
 type RosterPollDeps = { onLeaseAcquired: (partition: number) => void }
 
 /** A sign-in old enough that nothing counts it as recent. */
@@ -418,7 +420,9 @@ describe("SwarmIdProxy partitioned write enablement", () => {
   let storageListener: (event: StorageEvent) => void
 
   /** (Re)create the proxy under a fresh window mock; keeps `localStorageFake`. */
-  function mountProxy(config?: ProxyConfig): void {
+  function mountProxy(
+    config: ProxyConfig = { signalingUrl: SIGNALING_URL },
+  ): void {
     const listeners: Record<string, unknown> = {}
     const mockWindow = {
       addEventListener: vi.fn((type: string, listener: unknown) => {
@@ -1064,18 +1068,14 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         expect(lastInfo().drivesChanged).toBe(true)
       })
 
-      // This proxy was mounted with no signaling URL, and who writes which
-      // partition is agreed over the server it names.
-      it("reports a split drive as not writable from a build with no signaling server", async () => {
+      // Who writes which lane is agreed over the server the URL names.
+      it("reports a drive as not writable from a build with no signaling server", async () => {
+        proxy.destroy()
+        mountProxy({})
         await connectWithTwoDrives()
         await vi.waitFor(() =>
           expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
         )
-        expect(lastInfo().uploadMode).toBe("user-stamp")
-
-        const coordinator = coordinatorFor(BATCH_ID_HEX)!
-        coordinator.partitionCount = 1 + 1
-        coordinator.deps.onLeaseChange()
 
         expect(lastInfo().canUpload).toBe(false)
         expect(lastInfo().uploadUnavailableReason).toBe("no-account-bus")
@@ -2571,26 +2571,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           type: "error",
           code: "network",
         })
-      })
-
-      it("reads a single-partition account from its stamper, or from what it stored", async () => {
-        const stamper = nextStamper()
-        stamper.currentPartition = undefined
-        stamper.partitionCount = 1
-        stamper.dataCounters[0] = 2
-        await connectWithTwoDrives(undefined, undefined, { partitionCount: 1 })
-
-        const primary = await askCapacity()
-        const second = await askCapacity(SECOND_BATCH_ID_HEX)
-
-        expect(primary.capacity?.partition).toBe(0)
-        // Two slots, each counted at a little under a chunk of payload
-        expect(primary.capacity?.usedBytes).toBeGreaterThan(CHUNK_SIZE)
-        expect(primary.capacity?.usedBytes).toBeLessThanOrEqual(2 * CHUNK_SIZE)
-        // No write path is built for the second drive just to read it
-        expect(second.capacity?.usedBytes).toBe(0)
-        expect(UtilizationAwareStamper.create).toHaveBeenCalledTimes(1)
-        expect(readPublishedCounter).not.toHaveBeenCalled()
       })
 
       it("has no capacity for a scratch drive", async () => {
@@ -5305,9 +5285,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     })
 
     // The buckets are captured before `flush()`; the lane must be too. Reading
-    // it after the await lets a teardown landing mid-flush relabel
-    // partition-p counters as the legacy `{0, 1}` lane — which every
-    // momentarily-unbound peer then folds, the exact skip the guard prevents.
+    // it after the await would lose it to a teardown landing mid-flush.
     it("labels a published delta with the lane held before the flush", async () => {
       await hydrateOnLane(1)
       await awaitBusJoin()
@@ -5318,10 +5296,8 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         Object.assign(stamperStub, {
           getBucketUpdatesForBroadcast: () => [{ index: 7, value: 6 }],
           flush: async () => {
-            // A teardown lands while the flush is in flight: `unbindPartition`
-            // clears the partition AND resets the count to 1.
+            // A teardown lands while the flush is in flight.
             stamperStub.currentPartition = undefined
-            stamperStub.partitionCount = 1
           },
         })
 
@@ -6036,8 +6012,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
   })
 
   describe("account-bus signaling transport", () => {
-    const SIGNALING_URL = "ws://signaling.test"
-
     async function remountWithSignaling(): Promise<void> {
       proxy.destroy()
       vi.mocked(SignalingTransport).mockClear()
@@ -6247,7 +6221,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     it("keeps the local bus when the signaling constructor throws", async () => {
       seedConnectedAccount()
       await remountWithSignaling()
-      vi.mocked(SignalingTransport).mockImplementation(function () {
+      vi.mocked(SignalingTransport).mockImplementationOnce(function () {
         throw new SyntaxError("The URL's scheme must be 'ws' or 'wss'")
       } as never)
       stamperStub.currentPartition = 0

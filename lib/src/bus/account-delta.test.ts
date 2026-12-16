@@ -148,7 +148,7 @@ describe("accountDeltaFromSnapshot", () => {
         createdAt: CONNECTED_AT,
         lastModified: CONNECTED_AT,
         devices: [],
-        partitionCount: 1,
+        partitionCount: 2,
       },
       connectedApps,
       postageStamps: [],

@@ -28,7 +28,6 @@ import {
   isSignedOutAccount,
   type NetworkSettings,
 } from "../schemas"
-import { PARTITION_COUNT } from "./batch-utilization"
 
 // ============================================================================
 // Parsers (Zod transforms handle primitive → bee-js conversion)
@@ -66,19 +65,7 @@ const parseAccountsV1: VersionParser<Account> = (data: unknown) => {
     }
   }
 
-  return accounts.map((account) => {
-    if (
-      !isSignedOutAccount(account) &&
-      account.partitionCount === undefined &&
-      account.devices.length > 0
-    ) {
-      return {
-        ...account,
-        partitionCount: PARTITION_COUNT,
-      }
-    }
-    return account
-  })
+  return accounts
 }
 
 /**

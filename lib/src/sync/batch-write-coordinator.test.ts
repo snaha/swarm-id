@@ -96,7 +96,6 @@ const WALL_CLOCK_STEP_MS = 60_000
 /** A controllable stand-in for the bound stamper, recording call order. */
 function makeStamper(calls: string[]) {
   return {
-    invalidateLease: vi.fn(() => calls.push("invalidate")),
     unbindPartition: vi.fn(() => calls.push("unbind")),
     bindPartition: vi.fn((bound: { partition: number }) =>
       calls.push(`bind ${bound.partition}`),
@@ -257,15 +256,7 @@ describe("BatchWriteCoordinator — a context alone in the room", () => {
 })
 
 describe("BatchWriteCoordinator — without lanes", () => {
-  it("writes a batch that is not split into partitions with nobody to ask", async () => {
-    const a = makeContext("a", { partitionCount: 1, lanes: undefined })
-
-    expect(await a.coordinator.withWrite(async () => "x")).toBe("x")
-    expect(a.stamper.bindPartition).not.toHaveBeenCalled()
-    expect(laneState.published).toEqual([])
-  })
-
-  it("cannot write a split batch from a context that is not on the bus", async () => {
+  it("cannot write from a context that is not on the bus", async () => {
     const a = makeContext("a", { lanes: undefined })
 
     await expect(a.coordinator.withWrite(async () => "x")).rejects.toThrow(
@@ -317,7 +308,7 @@ describe("BatchWriteCoordinator — two contexts", () => {
     expect(c.coordinator.currentPartition).toBe(HOME)
     expect(a.coordinator.currentPartition).toBeUndefined()
     expect(b.coordinator.currentPartition).toBe(OTHER)
-    expect(a.calls).toEqual(["invalidate", "unbind"])
+    expect(a.calls).toEqual(["unbind"])
     expect(a.changes.at(-1)).toEqual({
       currentPartition: undefined,
       isReadOnly: false,
@@ -646,8 +637,7 @@ describe("BatchWriteCoordinator — losing the connection", () => {
 
     await expect(write).rejects.toThrow(/reclaimed/)
     expect(laneState.published).toEqual([])
-    // Invalidated at once; unbound only when the upload was over.
-    expect(a.calls).toEqual(["invalidate", "unbind"])
+    expect(a.calls).toEqual(["unbind"])
     expect(a.coordinator.currentPartition).toBeUndefined()
   })
 
@@ -1024,6 +1014,23 @@ describe("BatchWriteCoordinator — what a write hears of its wait", () => {
 })
 
 describe("BatchWriteCoordinator — teardown", () => {
+  it("takes the lane from an upload in flight, and does not acknowledge it (#1187)", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    laneState.published = []
+    a.calls.length = 0
+
+    const write = a.coordinator.withWrite(async () => {
+      a.coordinator.teardown()
+      // Before the upload's next stamp, not once it is over.
+      expect(a.calls).toEqual(["unbind"])
+      return "y"
+    })
+
+    await expect(write).rejects.toThrow(/reclaimed/)
+    expect(laneState.published).toEqual([])
+  })
+
   it("gives its lane up without writing, so the next context is answered at once", async () => {
     const a = makeContext("a")
     const b = makeContext("b")
@@ -1033,7 +1040,7 @@ describe("BatchWriteCoordinator — teardown", () => {
 
     a.coordinator.teardown()
 
-    expect(a.calls).toEqual(["invalidate", "unbind"])
+    expect(a.calls).toEqual(["unbind"])
     expect(laneState.published).toEqual([])
     expect(await b.coordinator.withWrite(async () => "y")).toBe("y")
     expect(b.coordinator.currentPartition).toBe(HOME)

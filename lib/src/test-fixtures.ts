@@ -47,6 +47,7 @@ function createSyncedAccount(): SyncedAccount {
     devices: [],
     connectedApps: [],
     postageStamps: [],
+    partitionCount: 2,
   }
 }
 

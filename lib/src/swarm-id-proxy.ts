@@ -156,10 +156,7 @@ import {
   accountDeltaFromSnapshot,
   restoreLocalSessionFields,
 } from "./bus/account-delta"
-import {
-  UtilizationAwareStamper,
-  loadUtilizationState,
-} from "./utils/batch-utilization"
+import { UtilizationAwareStamper } from "./utils/batch-utilization"
 import {
   chunksForBytes,
   estimateDriveCapacity,
@@ -1148,8 +1145,7 @@ export class SwarmIdProxy {
    * Let the refusal, the expiry timer and the write paths follow the latest
    * chain readings. A write path built shallower than the chain now reports
    * is rebuilt on the reconcile queue, as a resize recorded in storage would
-   * be; that may abort an upload in flight on it, though not one stamping on
-   * the main thread of a single-partition account (#1187).
+   * be; that aborts an upload in flight on it.
    */
   private adoptLifetimeReadings(): void {
     const { granted } = this.lookupDrivesForApp()
@@ -1858,9 +1854,10 @@ export class SwarmIdProxy {
   private applyPendingLaneUpdate(drive: DriveWritePath): void {
     const stamper = drive.stamper
     const lane = stamper?.currentPartition
+    const count = stamper?.partitionCount
     const key =
-      stamper && lane !== undefined
-        ? SwarmIdProxy.laneKey(drive.batchId, lane, stamper.partitionCount)
+      lane !== undefined && count !== undefined
+        ? SwarmIdProxy.laneKey(drive.batchId, lane, count)
         : undefined
     const buckets =
       key === undefined ? undefined : this.pendingLaneUpdates.get(key)
@@ -1886,18 +1883,6 @@ export class SwarmIdProxy {
     this.bus.subscribe((message) => {
       switch (message.type) {
         case "utilization-updated": {
-          // Same batch AND same slot lane. The counters are per-partition
-          // (`slot = partitionCount + partition + partitionCount·j`), so a
-          // delta from a peer holding a DIFFERENT partition of this batch —
-          // which is every other device of the account — is not comparable:
-          // folding it in would skip this lane past its own unused slots and
-          // then publish that as the partition's durable resume counter.
-          // An unbound stamper has no lane of its own, so only a legacy
-          // single-partition delta can apply. Spelled out rather than leaning
-          // on `currentPartition ?? 0` staying unreachable for multi-partition
-          // stampers (`unbindPartition` also resets the count to 1) — that
-          // coupling lives in another file and is exactly the assumption whose
-          // last violation caused the resume-pointer skip described above.
           const stamper = this.drives.get(message.batchId)?.stamper
           if (!stamper) return
           const lane = stamper.currentPartition
@@ -1906,13 +1891,7 @@ export class SwarmIdProxy {
             // are about to bind: a bind takes the lane's published counter,
             // and stamps a sibling tab has made past it are only in these
             // deltas. Hold it until the bind names our lane.
-            // A legacy single-partition delta has no lease to wait for and
-            // applies immediately.
-            if (message.partition === 0 && message.partitionCount === 1) {
-              stamper.applyUtilizationUpdate(message.buckets)
-            } else {
-              this.bufferLaneUpdate(message)
-            }
+            this.bufferLaneUpdate(message)
             return
           }
           // Bound: same batch AND same slot lane. The counters are
@@ -2191,7 +2170,7 @@ export class SwarmIdProxy {
     // coordinator eagerly pre-acquires a partition in the background
     // (`startLease`) so the first upload doesn't pay the acquire latency; a
     // concurrent first upload queues on the same write lock and then finds the
-    // lease already held. Single-device accounts get a lock-only coordinator.
+    // lease already held.
     // No await from here to `startLease`: the stamper is attached the moment
     // `create` returns, because a utilization delta that arrives while there
     // is no stamper is dropped, so one a peer broadcast after `create` read
@@ -2284,13 +2263,9 @@ export class SwarmIdProxy {
     try {
       // Capture bucket updates BEFORE flush clears dirtyBuckets — and the lane
       // they belong to in the same breath. Reading the lane after the await
-      // instead lets a teardown landing mid-flush (`unbindPartition` resets the
-      // partition to undefined and the count to 1) relabel partition-p counters
-      // as the legacy `{0, 1}` lane, which every momentarily-unbound same-batch
-      // peer then folds — the exact resume-pointer skip the lane guard exists
-      // to prevent.
+      // instead would lose it to a teardown landing mid-flush.
       const buckets = stamper.getBucketUpdatesForBroadcast()
-      const partition = stamper.currentPartition ?? 0
+      const partition = stamper.currentPartition
       const partitionCount = stamper.partitionCount
 
       await stamper.flush()
@@ -2301,7 +2276,13 @@ export class SwarmIdProxy {
       // lane, so a remote copy is dropped at the receive guard after paying for
       // encryption and a frame the signaling server's payload cap may refuse
       // outright (one entry per dirty bucket, up to NUM_BUCKETS of them).
-      if (buckets.length > 0) {
+      // With the lane already gone there is nobody to tell: its next holder
+      // reads the published state.
+      if (
+        buckets.length > 0 &&
+        partition !== undefined &&
+        partitionCount !== undefined
+      ) {
         this.bus.publish(
           {
             type: "utilization-updated",
@@ -3155,7 +3136,7 @@ export class SwarmIdProxy {
         owner: account.id,
         encryptionKey: hexToUint8Array(swarmEncryptionKey),
         accountId: account.id.toHex(),
-        partitionCount: account.partitionCount ?? 1,
+        partitionCount: account.partitionCount,
       }
     } catch (error) {
       console.error("[Proxy] Error looking up account:", error)
@@ -3398,9 +3379,8 @@ export class SwarmIdProxy {
    * and to the shared feed via the coordinator (same write lock + held
    * partition). The feed write needs a partition; the bus message does not, so
    * it goes out first and a read-only session still relays to peers that
-   * cannot see storage at all. Single-device accounts' feeds are published by
-   * the SwarmID UI. Re-arms if a publish is already in flight so the latest
-   * state still lands.
+   * cannot see storage at all. Re-arms if a publish is already in flight so the
+   * latest state still lands.
    */
   private async runAccountStatePublish(
     reason: "acquired" | "change",
@@ -3871,17 +3851,17 @@ export class SwarmIdProxy {
     // means no coordinator, and a user-stamp write would throw "Stamper not
     // initialized".
     if (!this.drive.stamper) return false
-    if (this.lacksAccountBus(this.drive)) return false
+    if (this.lacksAccountBus()) return false
     return true
   }
 
   /**
-   * A split batch is written only by a context that can ask the account's
+   * A batch is written only by a context that can ask the account's
    * other devices who writes where. A build with no signaling server never
    * can, so it says so up front instead of failing each upload after a wait.
    */
-  private lacksAccountBus(drive: DriveWritePath): boolean {
-    return !this.signalingUrl && (drive.coordinator?.partitionCount ?? 1) > 1
+  private lacksAccountBus(): boolean {
+    return !this.signalingUrl
   }
 
   /**
@@ -4069,7 +4049,7 @@ export class SwarmIdProxy {
     // `initializeStamper` logs and returns rather than throwing, so this is the
     // only place that difference survives to the dApp.
     if (!this.drive.stamper) return "stamper-failed"
-    if (this.lacksAccountBus(this.drive)) return "no-account-bus"
+    if (this.lacksAccountBus()) return "no-account-bus"
     return undefined
   }
 
@@ -6852,27 +6832,6 @@ export class SwarmIdProxy {
     // A stamper still being built would otherwise read as none
     await drive?.ready
     const stamper = this.drives.get(batchId)?.stamper
-
-    // A single-partition account publishes no partition state: its counter
-    // is the stamper's, or the one this context last stored, so a context
-    // that never wrote to the drive reads it as empty
-    if (partitionCount === 1) {
-      if (!this.utilizationStore) {
-        this.utilizationStore = new UtilizationStoreDB()
-      }
-      const dataCounters =
-        stamper?.getUtilizationState().dataCounters ??
-        (
-          await loadUtilizationState(stamp.batchID, stamp.depth, {
-            cache: this.utilizationStore,
-          })
-        ).dataCounters
-      return {
-        partitionCount,
-        writePartition: 0,
-        partitions: [{ partition: 0, dataCounters }],
-      }
-    }
 
     const held = stamper?.currentPartition
     const writePartition =

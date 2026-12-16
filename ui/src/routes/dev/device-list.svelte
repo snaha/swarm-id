@@ -154,7 +154,7 @@
         </Button>
       </div>
       <p class="text-muted-foreground text-sm">
-        Devices registered to this account. At most {account.partitionCount ?? 1} tabs can upload simultaneously.
+        Devices registered to this account. At most {account.partitionCount} tabs can upload simultaneously.
       </p>
       {#if refreshError}
         <p class="text-destructive text-sm">Refresh failed: {refreshError}</p>

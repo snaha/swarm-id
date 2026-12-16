@@ -435,33 +435,16 @@ describe("UtilizationAwareStamper partition awareness", () => {
     expect(restored[3]).toBe(PAST_UINT16)
   })
 
-  it("legacy mode (no partition bound) collapses to partition 0, K=1", async () => {
-    // Without `bindPartition`, the stamper behaves as partition 0 with K=1:
-    // slot = dataSlot(0, j, 1) = 1 + j (reserved slot 0). Two un-partitioned
-    // stampers stamping the same bucket collide on the same slot — sanity
-    // check that we haven't accidentally enabled partitioning by default.
-    const a = await UtilizationAwareStamper.create(
+  it("stamps no data without a lane", async () => {
+    const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
     )
-    const b = await UtilizationAwareStamper.create(
-      TEST_SIGNER_KEY,
-      TEST_BATCH_ID,
-      TEST_DEPTH,
-      makeEmptyCache(),
+    expect(() => stamper.stamp(makeAddressInBucket(0x4321, 0))).toThrow(
+      PartitionLeaseLostError,
     )
-
-    const BUCKET = 0x4321
-    const envA = decodeIndex(a.stamp(makeAddressInBucket(BUCKET, 0)).index)
-    const envB = decodeIndex(b.stamp(makeAddressInBucket(BUCKET, 1)).index)
-    expect(envA.bucket).toBe(BUCKET)
-    expect(envB.bucket).toBe(BUCKET)
-    // Both behave as partition 0, K=1, j=0 → slot 1, so they collide. This is
-    // the collision partitioning prevents.
-    expect(envA.slot).toBe(dataSlot(0, 0, 1))
-    expect(envB.slot).toBe(dataSlot(0, 0, 1))
   })
 
   it("rejects a localCounter of the wrong length on bindPartition", async () => {
@@ -480,7 +463,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
     ).toThrow(/localCounter must have/)
   })
 
-  it("unbindPartition clears partition slot state", async () => {
+  it("unbindPartition clears the lane", async () => {
     const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
@@ -498,16 +481,12 @@ describe("UtilizationAwareStamper partition awareness", () => {
     stamper.unbindPartition()
 
     expect(stamper.currentPartition).toBeUndefined()
-    expect(stamper.partitionCount).toBe(1)
+    expect(stamper.partitionCount).toBeUndefined()
     expect(stamper.getLocalCounter()).toBeUndefined()
-
-    // Subsequent stamps fall back to the legacy single-device path
-    // (partition 0, K=1): a fresh bucket (j=0) lands at dataSlot(0, 0, 1) = 1.
-    const env = decodeIndex(stamper.stamp(makeAddressInBucket(0x77, 0)).index)
-    expect(env.slot).toBe(dataSlot(0, 0, 1))
   })
 
-  it("invalidateLease causes the next partition-bound stamp to throw", async () => {
+  it("fences data stamps from unbindPartition to the next bind", async () => {
+    // A lane can go, off the write lock, with an upload still stamping.
     const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
@@ -520,61 +499,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       localCounter: new Uint32Array(NUM_BUCKETS),
     })
 
-    // Sanity: a stamp before invalidation succeeds.
-    stamper.stamp(makeAddressInBucket(0x88, 0))
-
-    stamper.invalidateLease()
-
-    // Now any partition-bound stamp aborts — closing the window where an
-    // in-flight upload would otherwise silently corrupt a peer's slot.
-    expect(() => stamper.stamp(makeAddressInBucket(0x88, 1))).toThrow(
-      PartitionLeaseLostError,
-    )
-  })
-
-  it("invalidateLease is reset by bindPartition (re-acquire reuses stamper)", async () => {
-    const stamper = await UtilizationAwareStamper.create(
-      TEST_SIGNER_KEY,
-      TEST_BATCH_ID,
-      TEST_DEPTH,
-      makeEmptyCache(),
-    )
-    stamper.bindPartition({
-      partition: 0,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-    stamper.invalidateLease()
-    expect(() => stamper.stamp(makeAddressInBucket(0x99, 0))).toThrow(
-      PartitionLeaseLostError,
-    )
-
-    // After re-binding (e.g. wait-for-slot retry succeeded), stamps work again.
-    stamper.bindPartition({
-      partition: 1,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-    expect(() => stamper.stamp(makeAddressInBucket(0x99, 1))).not.toThrow()
-  })
-
-  it("an invalidated lease still fences data stamps after unbindPartition", async () => {
-    // The teardown ordering: invalidate, then unbind, off the write lock — so
-    // a stamp of an in-flight upload can follow. Unfenced it would land at the
-    // legacy `dataSlot(0, j, 1)` = 1 + j: partition 1's reserved slot and lane.
-    const stamper = await UtilizationAwareStamper.create(
-      TEST_SIGNER_KEY,
-      TEST_BATCH_ID,
-      TEST_DEPTH,
-      makeEmptyCache(),
-    )
-    stamper.bindPartition({
-      partition: 0,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-
-    stamper.invalidateLease()
     stamper.unbindPartition()
 
     expect(() => stamper.stamp(makeAddressInBucket(0x9a, 0))).toThrow(
@@ -594,7 +518,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
     expect(env.slot).toBe(dataSlot(1, 0, PARTITION_COUNT))
   })
 
-  it("reserved-slot stamps still work on an invalidated, unbound stamper", async () => {
+  it("reserved-slot stamps still work on an unbound stamper", async () => {
     // A publish that outlives the lane goes through exactly this stamper.
     const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
@@ -607,7 +531,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       partitionCount: PARTITION_COUNT,
       localCounter: new Uint32Array(NUM_BUCKETS),
     })
-    stamper.invalidateLease()
     stamper.unbindPartition()
 
     const stateChunk = makeAddressInBucket(0x9b, 1)
@@ -617,20 +540,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
     const pointerSoc = makeAddressInBucket(0x9b, 2)
     stamper.reserveStatePointerSlot(pointerSoc, 1)
     expect(decodeIndex(stamper.stamp(pointerSoc).index).slot).toBe(1)
-  })
-
-  it("invalidateLease on a never-bound stamper leaves legacy stamping alone", async () => {
-    const stamper = await UtilizationAwareStamper.create(
-      TEST_SIGNER_KEY,
-      TEST_BATCH_ID,
-      TEST_DEPTH,
-      makeEmptyCache(),
-    )
-
-    stamper.invalidateLease()
-
-    const env = decodeIndex(stamper.stamp(makeAddressInBucket(0x9c, 0)).index)
-    expect(env.slot).toBe(dataSlot(0, 0, 1))
   })
 
   it("a passed deadline fences the next partition-bound stamp", async () => {

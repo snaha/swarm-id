@@ -114,9 +114,6 @@ capacity = floor( 2^(D-16) / K ) − 1         // −1 for the reserved slot
 | 24        | 256          | 127                                     |
 | 28        | 4 096        | 2 047                                   |
 
-Legacy single-device accounts use `partitionCount = 1` (reserved slot 0, data from slot 1
-onward) and have no lanes.
-
 ## Utilization tracking
 
 Each device tracks, per bucket, how many data chunks **its partition** has written —

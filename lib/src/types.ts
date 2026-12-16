@@ -1115,8 +1115,7 @@ export const ConnectionInfoSchema = z.object({
   uploadUnavailableReason: UploadUnavailableReasonSchema.optional(),
   /**
    * Partition of the postage batch this context currently holds (its lane).
-   * `undefined` when none is held (sign-in only, pre-first-upload) or for
-   * legacy single-device accounts.
+   * `undefined` when none is held (sign-in only, pre-first-upload).
    */
   partition: z.number().int().min(0).optional(),
   /**

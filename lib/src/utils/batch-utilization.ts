@@ -110,7 +110,7 @@ export interface BatchUtilizationState {
   /**
    * Per-partition local counter (65,536 entries) — the 0-based `j` in
    * `slot = partitionCount + partition + partitionCount·j` for the partition
-   * this state represents (partition 0 in single-device mode). This is the
+   * this state represents. This is the
    * single counter of record: slot selection, persistence, reporting, and
    * cross-device handoff all derive from it.
    */
@@ -290,8 +290,7 @@ export function calculateMaxSlotsPerBucket(batchDepth: number): number {
  * `partitionCount` slots `[0, partitionCount)` are reserved (one per
  * partition, index = partition) for that partition's counter and
  * state-pointer chunks, so data starts at `partitionCount` and the partitions' data lanes
- * interleave without ever colliding. Legacy single-device is `partitionCount
- * = 1, partition = 0` (reserved slot 0, data from slot 1).
+ * interleave without ever colliding.
  * See docs/Postage-Batch-Partitioning.md.
  */
 export function dataSlot(
@@ -353,7 +352,7 @@ export const MIN_USABLE_BATCH_DEPTH = ((): number => {
  * as zeros. The published counter is resumed from the partition state
  * (`sync/partition-state.ts`), not here.
  */
-export async function loadUtilizationState(
+async function loadUtilizationState(
   batchId: BatchId,
   batchDepth: number,
   { cache }: { cache: UtilizationStoreDB },
@@ -453,17 +452,11 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   private dirtyBuckets: Set<number> = new Set()
 
   /**
-   * Partition this device holds within the shared postage batch. `undefined`
-   * means the legacy single-device path, stamped as partition 0 of 1.
+   * The lane this stamper is bound to: a partition of the batch, and how many
+   * there are. Without one it stamps no data.
    */
-  private partition: number | undefined = undefined
-
-  /**
-   * Number of partitions the slot space is divided into. `1` is the
-   * legacy/no-partitioning value and goes hand-in-hand with `partition`
-   * being `undefined`.
-   */
-  private partitionCountValue: number = 1
+  private lane: { partition: number; partitionCount: number } | undefined =
+    undefined
 
   /**
    * Hex addresses of the utilisation (counter) chunks for the in-flight save,
@@ -507,23 +500,13 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   private statePointerLock: Promise<void> = Promise.resolve()
 
   /**
-   * Circuit breaker for in-flight uploads. Flipped to `true` when the
-   * coordinator stops holding the lane, or is torn down; subsequent data `stamp()` calls throw
-   * `PartitionLeaseLostError` to abort the upload cleanly instead of silently
-   * corrupting the peer's slot space. Outlives `unbindPartition` — an unbound
-   * stamper would otherwise stamp the rest of that upload at legacy slots —
-   * and is cleared only by the next `bindPartition`.
-   */
-  private leaseStale: boolean = false
-
-  /**
    * `performance.now()` ms until which this context may stamp on its lane
    * (pushed by the coordinator on bind and on every confirmation of the
    * context's connection). While a multi-chunk upload runs, each `stamp()`
    * re-checks it locally (no network) and throws once `now()` passes it, so a holder
    * whose connection went unconfirmed stops writing mid-op
-   * (Postage-Batch-Partitioning.md §12). `undefined` = not fenced (legacy mode,
-   * or between bind and the coordinator's first push).
+   * (Postage-Batch-Partitioning.md §12). `undefined` = not fenced
+   * (between bind and the coordinator's first push).
    */
   private leaseValidUntil: number | undefined = undefined
 
@@ -552,28 +535,34 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
    * Allocates a fresh NUM_BUCKETS-entry array per call.
    */
   get buckets(): Uint32Array {
+    const { partition, partitionCount } = this.requireLane()
     return this.utilizationState.dataCounters.map((j) =>
-      dataSlot(this.partition ?? 0, j, this.partitionCountValue),
+      dataSlot(partition, j, partitionCount),
     )
   }
 
-  /** Current partition (undefined in single-device legacy mode). */
+  /** The partition this stamper is bound to, if any. */
   get currentPartition(): number | undefined {
-    return this.partition
+    return this.lane?.partition
   }
 
-  /** Total partition count (1 in legacy mode). */
-  get partitionCount(): number {
-    return this.partitionCountValue
+  /** How many partitions the bound lane is one of; undefined when unbound. */
+  get partitionCount(): number | undefined {
+    return this.lane?.partitionCount
+  }
+
+  private requireLane(): { partition: number; partitionCount: number } {
+    if (this.lane === undefined) throw new PartitionLeaseLostError()
+    return this.lane
   }
 
   /**
    * Per-bucket local stamping counter, exposed so the lease orchestrator
    * can publish it to the partition-state feed on release. Returns
-   * undefined in legacy mode.
+   * undefined when no lane is bound.
    */
   getLocalCounter(): Uint32Array | undefined {
-    return this.partition !== undefined
+    return this.lane !== undefined
       ? this.utilizationState.dataCounters
       : undefined
   }
@@ -594,14 +583,15 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
         `localCounter must have ${NUM_BUCKETS} entries, got ${opts.localCounter.length}`,
       )
     }
-    this.partition = opts.partition
-    this.partitionCountValue = opts.partitionCount
+    this.lane = {
+      partition: opts.partition,
+      partitionCount: opts.partitionCount,
+    }
     // The seeded per-partition counter (`j`) becomes the single counter of
     // record for this held partition.
     this.utilizationState.dataCounters = opts.localCounter
-    this.leaseStale = false
     // Presumed valid until the coordinator pushes the deadline (it does so
-    // synchronously right after bind). Mirrors the `leaseStale` reset.
+    // synchronously right after bind).
     this.leaseValidUntil = undefined
   }
 
@@ -671,25 +661,13 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   }
 
   /**
-   * Inverse of `bindPartition` — clears partition slot state. Leaves an
-   * invalidated lease invalidated: see `leaseStale`.
+   * Inverse of `bindPartition`: every data `stamp()` from here to the next
+   * bind throws `PartitionLeaseLostError`, so an upload in flight stops
+   * instead of stamping in slots another context may be using.
    */
   unbindPartition(): void {
-    this.partition = undefined
-    this.partitionCountValue = 1
+    this.lane = undefined
     this.leaseValidUntil = undefined
-  }
-
-  /**
-   * Circuit-break: mark the bound lease as stale. Every data `stamp()` from
-   * here to the next `bindPartition` throws `PartitionLeaseLostError`, so an
-   * in-flight upload aborts cleanly mid-stream when a peer takes our partition
-   * or the lease is torn down under it. No-op when no partition is bound:
-   * there is no lease to lose, and legacy stamping must stay unfenced.
-   */
-  invalidateLease(): void {
-    if (this.partition === undefined) return
-    this.leaseStale = true
   }
 
   /**
@@ -787,7 +765,7 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
    * signs — {@link stamp} here, a `StampWorkerPool` worker — must take the slot
    * from this method and nowhere else.
    *
-   * @throws PartitionLeaseLostError when the bound partition's lease is gone
+   * @throws PartitionLeaseLostError without a lane, or past its deadline
    */
   assignSlot(chunkAddress: Uint8Array): number {
     // The three reserved-slot returns below skip the `maxSlot` bound: every
@@ -812,39 +790,27 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
       return this.statePointerSoc.slot
     }
 
-    // The lane is not this context's to stamp on — abort cleanly before the
-    // stamp lands in slot space another context may be using. Single-device
-    // legacy mode has no lane to lose, so neither condition can hold there.
-    // Two conditions:
-    //  - `leaseStale`: the coordinator stopped holding the lane, or was torn
-    //    down. Holds across the unbind that follows, where the fall-through
-    //    below would stamp at legacy slots.
-    //  - `leaseLocallyLapsed()`: this context's own clock has reached the
-    //    deadline the coordinator set, `LEASE_STOP_MS` after the last
-    //    confirmation of its connection. Stops a long op mid-stream without
-    //    waiting for anything to notice (Postage-Batch-Partitioning.md §12).
-    if (
-      this.leaseStale ||
-      (this.partition !== undefined && this.leaseLocallyLapsed())
-    ) {
-      throw new PartitionLeaseLostError()
-    }
+    // Abort before the stamp lands in slot space another context may be using:
+    // no lane is bound, or this context's own clock has reached the deadline
+    // the coordinator set, `LEASE_STOP_MS` after the last confirmation of its
+    // connection. The second stops a long op mid-stream without waiting for
+    // anything to notice (Postage-Batch-Partitioning.md §12).
+    const { partition, partitionCount } = this.requireLane()
+    if (this.leaseLocallyLapsed()) throw new PartitionLeaseLostError()
 
     // This device's next slot in its partition's lane: slot = partitionCount +
     // partition + partitionCount·j, where j is the per-partition counter.
-    // Legacy single-device is partition 0, K=1 (data from slot 1, reserved
-    // slot 0).
     // On a scratch drive the lane is a ring: past its capacity `j` wraps onto
     // the lane's oldest slot, which the new stamp's later timestamp lets Bee
     // overwrite. The counter itself stays monotonic, so the partition-state
     // publish's regression tripwire holds unchanged.
     const bucket = toBucket(chunkAddress)
     const counter = this.utilizationState.dataCounters[bucket]
-    const capacity = partitionCapacity(this.depth, this.partitionCountValue)
+    const capacity = partitionCapacity(this.depth, partitionCount)
     const slot = dataSlot(
-      this.partition ?? 0,
+      partition,
       this.scratch && capacity > 0 ? counter % capacity : counter,
-      this.partitionCountValue,
+      partitionCount,
     )
     if (slot >= this.maxSlot) {
       throw new Error("Bucket is full")

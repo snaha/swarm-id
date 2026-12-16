@@ -268,7 +268,7 @@ export function createSyncAccount(
     }
 
     const { snapshot: state, encryptionKey, defaultStamp } = snapshotResult
-    const partitionCount = state.metadata.partitionCount ?? 1
+    const partitionCount = state.metadata.partitionCount
 
     // Derive the account feed key (also the owner of a lane's published
     // state) + owner.

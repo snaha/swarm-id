@@ -820,7 +820,7 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
       location: { origin: "https://id.example.com", pathname: "/proxy" },
       localStorage: localStorageFake,
     })
-    proxy = new SwarmIdProxy()
+    proxy = new SwarmIdProxy({ signalingUrl: "ws://signaling.test" })
     messageListener = listeners["message"] as MessageListener
   }
 

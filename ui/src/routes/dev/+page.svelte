@@ -6,7 +6,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
 
-  import { BatchId, Bee, EthAddress, Identifier, PrivateKey } from '@ethersphere/bee-js'
+  import { BatchId, Bee, EthAddress, Identifier, PrivateKey, Stamper } from '@ethersphere/bee-js'
   import ChevronDown from '@lucide/svelte/icons/chevron-down'
   import Info from '@lucide/svelte/icons/info'
   import Settings from '@lucide/svelte/icons/settings'
@@ -775,11 +775,9 @@
       const identifier = new Identifier(randomBytes())
       const owner = signer.publicKey().address()
 
-      const stamper = await postageStampsStore.getStamper(stamp.batchID)
-      if (!stamper) {
-        push('❌ Could not build a stamper for that batch.')
-        return
-      }
+      // No lane is held for this one throwaway chunk, so it is stamped outside
+      // the drive's own accounting, as `verifyBatchStampable` does.
+      const stamper = Stamper.fromBlank(stamp.signerKey, stamp.batchID, stamp.depth)
 
       push(`Node: ${nodeUrl}`)
       push(`Batch: ${stamp.batchID.toHex().slice(0, 12)}… (depth ${stamp.depth})`)
@@ -821,7 +819,7 @@
         )
       } else {
         push(
-          `❌ NOT retrievable within ~${SELF_CHECK_POLL_MS[SELF_CHECK_POLL_MS.length - 1] / 1000}s → this node does not serve back recently-written chunks. Cross-device coordination (lock/intent/presence SOCs) cannot work here, and normal sync/download will be unreliable too.`,
+          `❌ NOT retrievable within ~${SELF_CHECK_POLL_MS[SELF_CHECK_POLL_MS.length - 1] / 1000}s → this node does not serve back recently-written chunks. Devices cannot read each other's published state here, and normal sync/download will be unreliable too.`,
         )
       }
     } catch (error) {

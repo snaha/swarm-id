@@ -63,6 +63,7 @@ type ProxyInternals = {
   downloadPulls: Map<string, unknown>
   drives: Map<string, DriveWritePath>
   primaryBatchId: string | undefined
+  signalingUrl: string | undefined
 }
 
 function makeData(length: number): Uint8Array<ArrayBuffer> {
@@ -669,6 +670,7 @@ describe("streaming across the bridge", () => {
     )
     proxy.drives.set(LOCKED_BATCH_ID, drive)
     proxy.primaryBatchId = LOCKED_BATCH_ID
+    proxy.signalingUrl = "ws://signaling.test"
   }
 
   describe("a write queued behind a streaming upload to the same drive", () => {
