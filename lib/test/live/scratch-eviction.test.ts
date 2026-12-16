@@ -85,8 +85,6 @@ describe.skipIf(!liveEnv.configured || !liveEnv.readBeeUrl)(
           ctx.batchID,
           ctx.depth,
           makeInMemoryCache(),
-          new EthAddress("00".repeat(20)),
-          new Uint8Array(ID_BYTES),
           undefined,
           { scratch: true },
         )

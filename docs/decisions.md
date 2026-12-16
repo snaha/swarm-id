@@ -7,6 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-16 A stamper's saved counters are plain rows, not chunks to be
+
+**Context.** The stamper saves its counters in the browser so a reload starts from them. Each row
+was also given the encryption key and address it would have as a chunk on Swarm, in a bucket clear
+of the published state's, and the published state was kept clear of theirs. No row is uploaded:
+what another device resumes from is the lane's published state.
+
+**Decision.** A row is the counters and nothing else. The keys, the addresses, the remembered
+buckets of the published state and the stamper's encryption key are removed, and so is the bus
+lease's hook for publishing something before a handover, which nothing used.
+
+**Why.** The buckets were kept clear of chunks that do not exist. A publish still places its own
+chunks clear of each other, of the state it replaces and of the pointer entries a search needs.
+This clears the ground for one tab per browser assigning the slots (#1178).
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

@@ -68,11 +68,6 @@ const INITIAL_DEPTH = 20
 /** Post-dilute depth — 4× the slots per bucket, so `maxSlot` moves visibly. */
 const DILUTED_DEPTH = 22
 
-const STAMPER_OPTIONS = {
-  owner: new EthAddress(ACCOUNT_ID_HEX),
-  encryptionKey: new Uint8Array(32).fill(1),
-}
-
 function stamp(): PostageStamp {
   return {
     batchID: BATCH_ID,
@@ -112,13 +107,13 @@ describe('getStamper after a dilute', () => {
   it('stamps against the new depth once the stamp records it', async () => {
     const account = accountsStore.add(record())
 
-    const before = await postageStampsStore.getStamper(BATCH_ID, STAMPER_OPTIONS)
+    const before = await postageStampsStore.getStamper(BATCH_ID)
     expect(before?.depth).toBe(INITIAL_DEPTH)
     expect(before?.maxSlot).toBe(2 ** (INITIAL_DEPTH - BUCKET_DEPTH))
 
     account.updateStamp(BATCH_ID, { depth: DILUTED_DEPTH })
 
-    const after = await postageStampsStore.getStamper(BATCH_ID, STAMPER_OPTIONS)
+    const after = await postageStampsStore.getStamper(BATCH_ID)
     expect(after?.depth).toBe(DILUTED_DEPTH)
     expect(after?.maxSlot).toBe(2 ** (DILUTED_DEPTH - BUCKET_DEPTH))
     expect(after?.getUtilizationState().batchDepth).toBe(DILUTED_DEPTH)

@@ -3,7 +3,6 @@
 
 import { describe, it, expect } from "vitest"
 import { BatchId } from "@ethersphere/bee-js"
-import { makeEncryptedContentAddressedChunk } from "../chunk"
 import {
   CHUNK_SIZE,
   DATA_COUNTER_START,
@@ -13,12 +12,10 @@ import {
   UtilizationAwareStamper,
   dataSlot,
   partitionCapacity,
-  deriveUtilizationChunkKey,
   deserializeUint32Array,
   extractChunk,
   getChunkIndexForBucket,
   getChunkLayout,
-  hasBucketCapacity,
   updateAfterWrite,
   calculateUtilization,
   initializeBatchUtilization,
@@ -27,8 +24,7 @@ import {
   mergeChunk,
   serializeUint32Array,
 } from "./batch-utilization"
-import { EthAddress, PrivateKey } from "@ethersphere/bee-js"
-import { uint8ArrayToHex } from "./hex"
+import { PrivateKey } from "@ethersphere/bee-js"
 import type {
   BatchMetadata,
   ChunkCacheEntry,
@@ -94,7 +90,7 @@ describe("extractChunk / mergeChunk", () => {
 })
 
 describe("initializeBatchUtilization", () => {
-  it("seeds the per-partition counter at 0 and matches the layout's chunk count", () => {
+  it("seeds the per-partition counter at 0", () => {
     const state = initializeBatchUtilization(TEST_BATCH_ID, 24)
     expect(state.batchDepth).toBe(24)
     expect(state.dataCounters.length).toBe(NUM_BUCKETS)
@@ -102,7 +98,6 @@ describe("initializeBatchUtilization", () => {
     // slot formula (`dataSlot`), not in the counter.
     expect(state.dataCounters[0]).toBe(0)
     expect(state.dataCounters[NUM_BUCKETS - 1]).toBe(0)
-    expect(state.chunks.length).toBe(64)
   })
 })
 
@@ -129,51 +124,6 @@ describe("regression: serializeUint32Array round-trip", () => {
     expect(bytes.byteLength).toBe(source.length * 4)
     const decoded = deserializeUint32Array(bytes)
     expect(Array.from(decoded)).toEqual(Array.from(source))
-  })
-})
-
-/**
- * `UtilizationAwareStamper.flush()` writes `contentHash` as the hex of the BMT
- * address of the encrypted chunk for the dirty plaintext + the stamper's
- * encryption key. These tests pin the underlying property: for a
- * given (plaintext, key) pair the BMT-of-encrypted address is deterministic,
- * and any change to either input produces a different address.
- */
-describe("BMT-of-encrypted chunk address (contentHash invariant)", () => {
-  const KEY_A = new Uint8Array(32).map((_, i) => i + 1)
-  const KEY_B = new Uint8Array(32).map((_, i) => 255 - i)
-
-  function bmtHex(data: Uint8Array, key: Uint8Array): string {
-    return uint8ArrayToHex(
-      makeEncryptedContentAddressedChunk(data, key).address.toUint8Array(),
-    )
-  }
-
-  it("is deterministic for the same plaintext + key", () => {
-    const data = new Uint8Array(CHUNK_SIZE)
-    for (let i = 0; i < data.length; i++) data[i] = (i * 31) & 0xff
-    expect(bmtHex(data, KEY_A)).toBe(bmtHex(data, KEY_A))
-  })
-
-  it("changes when a single counter byte flips", () => {
-    const data = new Uint8Array(CHUNK_SIZE)
-    for (let i = 0; i < data.length; i++) data[i] = (i * 31) & 0xff
-    const before = bmtHex(data, KEY_A)
-    data[1234] ^= 0x01
-    const after = bmtHex(data, KEY_A)
-    expect(after).not.toBe(before)
-  })
-
-  it("changes when the encryption key changes", () => {
-    const data = new Uint8Array(CHUNK_SIZE)
-    for (let i = 0; i < data.length; i++) data[i] = (i * 17) & 0xff
-    expect(bmtHex(data, KEY_A)).not.toBe(bmtHex(data, KEY_B))
-  })
-
-  it("returns a 64-hex-char (32-byte) address", () => {
-    const data = new Uint8Array(CHUNK_SIZE)
-    const hash = bmtHex(data, KEY_A)
-    expect(hash).toMatch(/^[0-9a-f]{64}$/)
   })
 })
 
@@ -210,48 +160,6 @@ describe("MIN_USABLE_BATCH_DEPTH (#538, #566)", () => {
   })
 })
 
-describe("deriveUtilizationChunkKey", () => {
-  const SWARM_KEY = new Uint8Array(32).map((_, i) => (i * 7 + 1) & 0xff)
-
-  it("is deterministic for the same inputs", async () => {
-    const a = await deriveUtilizationChunkKey(SWARM_KEY, TEST_BATCH_ID, 5, 0)
-    const b = await deriveUtilizationChunkKey(SWARM_KEY, TEST_BATCH_ID, 5, 0)
-    expect(Array.from(a)).toEqual(Array.from(b))
-    expect(a.length).toBe(32)
-  })
-
-  it("varies with chunkIndex, nonce, and batchId", async () => {
-    const base = await deriveUtilizationChunkKey(SWARM_KEY, TEST_BATCH_ID, 5, 0)
-    const otherIndex = await deriveUtilizationChunkKey(
-      SWARM_KEY,
-      TEST_BATCH_ID,
-      6,
-      0,
-    )
-    const otherNonce = await deriveUtilizationChunkKey(
-      SWARM_KEY,
-      TEST_BATCH_ID,
-      5,
-      1,
-    )
-    const otherBatch = await deriveUtilizationChunkKey(
-      SWARM_KEY,
-      new BatchId("11".repeat(32)),
-      5,
-      0,
-    )
-    expect(Array.from(base)).not.toEqual(Array.from(otherIndex))
-    expect(Array.from(base)).not.toEqual(Array.from(otherNonce))
-    expect(Array.from(base)).not.toEqual(Array.from(otherBatch))
-  })
-
-  it("rejects a swarmEncryptionKey of the wrong length", async () => {
-    await expect(
-      deriveUtilizationChunkKey(new Uint8Array(16), TEST_BATCH_ID, 0, 0),
-    ).rejects.toThrow(/swarmEncryptionKey length/)
-  })
-})
-
 /**
  * The partition-aware stamper is the load-bearing piece of sharing one batch
  * between devices: when two devices stamp into the same shared
@@ -265,8 +173,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
   const TEST_SIGNER_KEY = new PrivateKey(
     new Uint8Array(32).map((_, i) => (i + 1) & 0xff),
   ).toHex()
-  const TEST_OWNER = new EthAddress("00".repeat(20))
-  const TEST_ENC_KEY = new Uint8Array(32).map((_, i) => (i * 5 + 2) & 0xff)
   // Depth 24 → maxSlot per bucket = 256, comfortably above the 50 stamps
   // per device the tests below push into a single bucket.
   const TEST_DEPTH = 24
@@ -317,8 +223,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
         TEST_BATCH_ID,
         depth,
         cache,
-        TEST_OWNER,
-        TEST_ENC_KEY,
       )
     }
 
@@ -396,16 +300,12 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     const device1 = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
 
     device0.bindPartition({
@@ -465,8 +365,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -502,8 +400,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
       undefined,
       { scratch: true },
     )
@@ -549,16 +445,12 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     const b = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
 
     const BUCKET = 0x4321
@@ -578,8 +470,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     expect(() =>
       stamper.bindPartition({
@@ -596,8 +486,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -625,8 +513,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -652,8 +538,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -683,8 +567,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -719,8 +601,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 1,
@@ -745,8 +625,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
 
     stamper.invalidateLease()
@@ -765,8 +643,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -789,8 +665,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -811,8 +685,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -844,8 +716,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
       () => clock,
     )
     stamper.bindPartition({
@@ -870,8 +740,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 1,
@@ -906,8 +774,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     // Bind to partition 0 to prove the slot comes from the EXPLICIT
     // reservation (partition 1 here), not `this.partition`.
@@ -950,8 +816,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -992,8 +856,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -1036,8 +898,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     stamper.bindPartition({
       partition: 0,
@@ -1073,8 +933,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     const BUCKET = 0xa5a5
     const SKEW = 3
@@ -1098,8 +956,6 @@ describe("UtilizationAwareStamper partition awareness", () => {
       TEST_BATCH_ID,
       TEST_DEPTH,
       makeEmptyCache(),
-      TEST_OWNER,
-      TEST_ENC_KEY,
     )
     // No bindPartition: the slot recorded at marking time is the one used,
     // whatever lane the stamper is bound to when the chunk is stamped.
@@ -1117,8 +973,6 @@ describe("UtilizationAwareStamper synced reference", () => {
   const TEST_SIGNER_KEY_LM = new PrivateKey(
     new Uint8Array(32).map((_, i) => (i + 7) & 0xff),
   ).toHex()
-  const TEST_OWNER_LM = new EthAddress("11".repeat(20))
-  const TEST_ENC_KEY_LM = new Uint8Array(32).fill(0x42)
   const TEST_DEPTH_LM = 24
 
   function makeRecordingCache(): UtilizationStoreDB {
@@ -1150,8 +1004,6 @@ describe("UtilizationAwareStamper synced reference", () => {
       TEST_BATCH_ID,
       TEST_DEPTH_LM,
       cache,
-      TEST_OWNER_LM,
-      TEST_ENC_KEY_LM,
     )
   }
 
@@ -1173,79 +1025,6 @@ describe("UtilizationAwareStamper synced reference", () => {
     await stamper.setSyncedPointer(0, zeroNext)
     expect(await stamper.getSyncedPointer(0)).toEqual(zeroNext)
     expect(await stamper.getSyncedPointer(1)).toEqual(one)
-  })
-
-  it("persists protected state buckets and restores them on create", async () => {
-    const cache = makeRecordingCache()
-    const stamper = await makeStamper(cache)
-    stamper.bindPartition({
-      partition: 1,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-
-    await stamper.setProtectedStateBuckets(1, [7, 99, 1234])
-    const protectedNow = stamper.getProtectedBuckets()
-    expect(protectedNow.has(7)).toBe(true)
-    expect(protectedNow.has(99)).toBe(true)
-    expect(protectedNow.has(1234)).toBe(true)
-
-    // A reload (fresh stamper over the same cache) keeps avoiding them.
-    const reloaded = await makeStamper(cache)
-    reloaded.bindPartition({
-      partition: 1,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-    expect(reloaded.getProtectedBuckets().has(1234)).toBe(true)
-  })
-
-  it("scopes protection to the bound partition and survives setSyncedPointer", async () => {
-    const cache = makeRecordingCache()
-    const stamper = await makeStamper(cache)
-    await stamper.setProtectedStateBuckets(0, [11])
-    await stamper.setProtectedStateBuckets(1, [22])
-    // Persisting a synced pointer must not drop the protected buckets
-    // (both live in the same metadata record).
-    await stamper.setSyncedPointer(0, { seq: 1, referenceHex: "ref-zero" })
-
-    const reloaded = await makeStamper(cache)
-    reloaded.bindPartition({
-      partition: 0,
-      partitionCount: PARTITION_COUNT,
-      localCounter: new Uint32Array(NUM_BUCKETS),
-    })
-    expect(reloaded.getProtectedBuckets().has(11)).toBe(true)
-    // Partition 1's set does not leak into partition 0's saves.
-    expect(reloaded.getProtectedBuckets().has(22)).toBe(false)
-    expect(await reloaded.getSyncedPointer(0)).toEqual({
-      seq: 1,
-      referenceHex: "ref-zero",
-    })
-  })
-})
-
-describe("hasBucketCapacity (partition-aware, #416)", () => {
-  // dataCounters hold the per-partition `j`, so capacity is the partition's
-  // lane (partitionCapacity), NOT the raw slots-per-bucket.
-  const DEPTH = 24 // 2^(24-16)=256 slots/bucket → partitionCapacity(2)=127
-
-  it("is full when j reaches the partition capacity, not the raw slot count", () => {
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    expect(hasBucketCapacity(cap - 1, DEPTH, PARTITION_COUNT)).toBe(true)
-    // j === cap means the lane is full — the bug let this through (127 < 256).
-    expect(hasBucketCapacity(cap, DEPTH, PARTITION_COUNT)).toBe(false)
-  })
-
-  it("defaults to PARTITION_COUNT so callers get the partitioned capacity", () => {
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    expect(hasBucketCapacity(cap, DEPTH)).toBe(false)
-  })
-
-  it("K=1 uses the full lane (raw slots minus the reserved slot)", () => {
-    const cap = partitionCapacity(DEPTH, 1)
-    expect(hasBucketCapacity(cap - 1, DEPTH, 1)).toBe(true)
-    expect(hasBucketCapacity(cap, DEPTH, 1)).toBe(false)
   })
 })
 

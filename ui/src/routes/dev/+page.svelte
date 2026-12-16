@@ -775,10 +775,7 @@
       const identifier = new Identifier(randomBytes())
       const owner = signer.publicKey().address()
 
-      const stamper = await postageStampsStore.getStamper(stamp.batchID, {
-        owner,
-        encryptionKey,
-      })
+      const stamper = await postageStampsStore.getStamper(stamp.batchID)
       if (!stamper) {
         push('❌ Could not build a stamper for that batch.')
         return

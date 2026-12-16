@@ -61,10 +61,7 @@ export const postageStampsStore = {
     return findStamp(batchID)?.stamp
   },
 
-  async getStamper(
-    batchID: BatchId,
-    options: { owner: EthAddress; encryptionKey: Uint8Array },
-  ): Promise<UtilizationAwareStamper | undefined> {
+  async getStamper(batchID: BatchId): Promise<UtilizationAwareStamper | undefined> {
     const found = findStamp(batchID)
     if (!found) return undefined
 
@@ -73,8 +70,6 @@ export const postageStampsStore = {
       found.stamp.batchID,
       found.stamp.depth,
       getUtilizationStore(),
-      options.owner,
-      options.encryptionKey,
     )
   },
 

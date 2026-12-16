@@ -66,8 +66,6 @@ export function makeInMemoryCache(): UtilizationStoreDB {
     putChunk: async (entry: ChunkCacheEntry) => {
       chunks.set(`${entry.batchId}:${entry.chunkIndex}`, { ...entry })
     },
-    getChunk: async (batchId: string, chunkIndex: number) =>
-      chunks.get(`${batchId}:${chunkIndex}`),
     getMetadata: async (batchId: string) => meta.get(batchId),
     putMetadata: async (metadata: BatchMetadata) => {
       meta.set(metadata.batchId, { ...metadata })

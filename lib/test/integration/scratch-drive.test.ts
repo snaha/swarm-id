@@ -13,12 +13,7 @@
  * reads it back from a node that never held it (#884).
  */
 import { describe, it, expect, inject } from "vitest"
-import {
-  BatchId,
-  EthAddress,
-  Identifier,
-  PrivateKey,
-} from "@ethersphere/bee-js"
+import { BatchId, Identifier, PrivateKey } from "@ethersphere/bee-js"
 import { mineIdentifierInBucket } from "../soc-bucket"
 import { uploadSOC } from "../../src/proxy/upload"
 import { downloadSOC } from "../../src/proxy/download-data"
@@ -51,8 +46,6 @@ describe("scratch drive (live Bee)", () => {
         batchId,
         TEST_STAMP_DEPTH,
         emptyCache,
-        new EthAddress("00".repeat(20)),
-        new Uint8Array(ID_BYTES),
         undefined,
         { scratch: true },
       )

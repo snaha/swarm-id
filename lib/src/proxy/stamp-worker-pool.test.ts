@@ -21,7 +21,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
-import { BatchId, PrivateKey, Stamper } from "@ethersphere/bee-js"
+import { BatchId, Stamper } from "@ethersphere/bee-js"
 import type { EnvelopeWithBatchId } from "@ethersphere/bee-js"
 import {
   stamp,
@@ -328,8 +328,6 @@ describe("StampWorkerPool over a partition-bound UtilizationAwareStamper", () =>
       new BatchId(BATCH_ID_HEX),
       LANE_DEPTH,
       cache,
-      new PrivateKey(SIGNER_KEY_HEX).publicKey().address(),
-      new Uint8Array(ADDRESS_LENGTH).fill(0x07),
     )
     stamper.bindPartition({
       partition: PARTITION,
@@ -458,8 +456,6 @@ describe("uploadData through a StampWorkerPool", () => {
       new BatchId(BATCH_ID_HEX),
       LANE_DEPTH,
       cache,
-      new PrivateKey(SIGNER_KEY_HEX).publicKey().address(),
-      new Uint8Array(ADDRESS_LENGTH).fill(0x07),
     )
     stamper.bindPartition({
       partition: PARTITION,

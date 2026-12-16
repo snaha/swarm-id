@@ -88,8 +88,6 @@ describe.skipIf(!liveEnv.configured)(
         ctx.batchID,
         ctx.depth,
         cache,
-        keys.owner,
-        encryptionKey,
       )
 
       let acquiredAt = 0

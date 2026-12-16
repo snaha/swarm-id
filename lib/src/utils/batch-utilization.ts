@@ -10,29 +10,19 @@
  * `slot = partitionCount + partition + partitionCount·j`. The first
  * `partitionCount` slots of every bucket are reserved, one per partition, for
  * that partition's published state (its chunks and its state-pointer SOC).
- *
- * Per-chunk encryption keys are derived deterministically from the account's
- * `swarmEncryptionKey` plus the chunk index and a small nonce. The nonce is
- * bumped only when an upload would land in the same bucket as a lower-index
- * chunk in the same save, so the on-chain placement of utilisation chunks is
- * tidy and dedup stays stable across re-saves.
  */
 
 import type { StatePointer } from "../sync/partition-state"
 import {
   type Stamper,
   BatchId,
-  EthAddress,
   PrivateKey,
   type EnvelopeWithBatchId,
 } from "@ethersphere/bee-js"
-import {
-  makeEncryptedContentAddressedChunk,
-  type ContentAddressedChunk,
-} from "../chunk"
-import { stamp as stampAtSlot, Bytes } from "@ethersphere/core-sdk"
+import type { ContentAddressedChunk } from "../chunk"
+import { stamp as stampAtSlot } from "@ethersphere/core-sdk"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
-import { uint8ArrayToHex, webBytes, hexToUint8Array } from "./hex"
+import { uint8ArrayToHex } from "./hex"
 
 // ============================================================================
 // Errors
@@ -106,33 +96,6 @@ export function getChunkLayout(): ChunkLayout {
 // ============================================================================
 
 /**
- * Metadata for a single utilization chunk
- */
-export interface ChunkMetadata {
-  /** Chunk index within the depth-dependent layout */
-  index: number
-
-  /**
-   * Content hash / CAC reference (same thing for content-addressed chunks)
-   * Empty string means never uploaded
-   */
-  contentHash: string
-
-  /** Last upload timestamp */
-  lastUpload: number
-
-  /** Whether this chunk needs uploading */
-  dirty: boolean
-
-  /**
-   * Encryption-key nonce that produced this chunk's `contentHash`. Used as
-   * the starting point for the next save's bucket-collision search so
-   * unchanged plaintexts reuse the same key (and skip re-upload).
-   */
-  nonce: number
-}
-
-/**
  * Utilization state for a postage batch
  *
  * The counters are cached in IndexedDB as 64 rows of uint32 ({@link getChunkLayout}).
@@ -152,12 +115,6 @@ export interface BatchUtilizationState {
    * cross-device handoff all derive from it.
    */
   dataCounters: Uint32Array // [65536]
-
-  /** Metadata for each utilization chunk */
-  chunks: ChunkMetadata[]
-
-  /** Last sync timestamp */
-  lastSync: number
 }
 
 // ============================================================================
@@ -268,196 +225,6 @@ export function mergeChunk(
 }
 
 // ============================================================================
-// Dirty Chunk Tracking
-// ============================================================================
-
-/**
- * Tracks which utilization chunks have been modified and need uploading
- */
-export class DirtyChunkTracker {
-  private dirtyChunks = new Set<number>()
-
-  /**
-   * Mark a bucket as dirty (marks its containing chunk)
-   * @param bucketIndex - Bucket index (0-65535)
-   */
-  markDirty(bucketIndex: number): void {
-    const chunkIndex = getChunkIndexForBucket(bucketIndex)
-    this.dirtyChunks.add(chunkIndex)
-  }
-
-  /**
-   * Mark a chunk as clean (uploaded successfully)
-   * @param chunkIndex - Chunk index
-   */
-  markClean(chunkIndex: number): void {
-    this.dirtyChunks.delete(chunkIndex)
-  }
-
-  /**
-   * Get array of dirty chunk indices
-   * @returns Sorted array of chunk indices that need uploading
-   */
-  getDirtyChunks(): number[] {
-    return Array.from(this.dirtyChunks).sort((a, b) => a - b)
-  }
-
-  /**
-   * Check if there are any dirty chunks
-   * @returns true if there are chunks waiting to be uploaded
-   */
-  hasDirtyChunks(): boolean {
-    return this.dirtyChunks.size > 0
-  }
-
-  /**
-   * Clear all dirty markers
-   */
-  clear(): void {
-    this.dirtyChunks.clear()
-  }
-
-  /**
-   * Get number of dirty chunks
-   * @returns Count of chunks waiting to be uploaded
-   */
-  get count(): number {
-    return this.dirtyChunks.size
-  }
-}
-
-// ============================================================================
-// Per-chunk Encryption Key Derivation
-// ============================================================================
-
-/** Domain-separation tag for utilisation-chunk key derivation. */
-const UTIL_CHUNK_KEY_DOMAIN = "swarm-id-util-chunk-v1"
-
-/** Length of the SHA-256 HMAC output in bytes (also the chunk key length). */
-const KEY_LENGTH = 32
-
-/** Bytes to encode `chunkIndex` and `nonce` (each big-endian uint32). */
-const UINT32_BYTES = 4
-
-/**
- * Resolved per-chunk-index encryption material.
- *
- * `nonce` is the smallest non-negative integer that placed the chunk in a
- * bucket distinct from every chunk with a lower `chunkIndex` during the
- * current save. `key` is the HMAC-derived 32-byte key used to produce the
- * encrypted-CAC address (and therefore the chunk's bucket).
- */
-export interface UtilizationChunkKey {
-  key: Uint8Array
-  nonce: number
-}
-
-/**
- * Derive the per-chunk encryption key used for utilisation chunks.
- *
- * `chunkKey = HMAC-SHA256(swarmEncryptionKey, "swarm-id-util-chunk-v1" || batchId || chunkIndex || nonce)`
- *
- * Same inputs → same key, so dedup at the upload path stays stable across
- * re-saves whenever neither the plaintext nor the chosen nonce changes.
- */
-export async function deriveUtilizationChunkKey(
-  swarmEncryptionKey: Uint8Array,
-  batchId: BatchId,
-  chunkIndex: number,
-  nonce: number,
-): Promise<Uint8Array> {
-  if (swarmEncryptionKey.length !== KEY_LENGTH) {
-    throw new Error(
-      `Invalid swarmEncryptionKey length: ${swarmEncryptionKey.length} (expected ${KEY_LENGTH})`,
-    )
-  }
-
-  const domain = new TextEncoder().encode(UTIL_CHUNK_KEY_DOMAIN)
-  const batchIdBytes = batchId.toUint8Array()
-  const indexBytes = new Uint8Array(UINT32_BYTES)
-  new DataView(indexBytes.buffer).setUint32(0, chunkIndex, false)
-  const nonceBytes = new Uint8Array(UINT32_BYTES)
-  new DataView(nonceBytes.buffer).setUint32(0, nonce, false)
-  const message = Bytes.concat(domain, batchIdBytes, indexBytes, nonceBytes)
-
-  const cryptoKey = await crypto.subtle.importKey(
-    "raw",
-    webBytes(swarmEncryptionKey),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  )
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    cryptoKey,
-    webBytes(message),
-  )
-  return new Uint8Array(signature)
-}
-
-/**
- * Resolve the encryption key for a single utilisation chunk so it lands in a
- * bucket distinct from every other chunk in the same save, against a set of
- * already-claimed buckets. Mutates `claimedBuckets` to add the chosen one.
- *
- * Stability rule: callers process chunks in
- * ascending `chunkIndex` order, and the first chunk to claim a bucket keeps
- * it. Each chunk starts its search from its `priorNonce`, so unchanged
- * plaintexts whose previously-chosen nonce still produces a distinct bucket
- * reuse the same key (and therefore the same CAC address) across saves.
- */
-async function chooseUtilizationChunkKey(args: {
-  swarmEncryptionKey: Uint8Array
-  batchId: BatchId
-  chunkIndex: number
-  plaintext: Uint8Array
-  priorNonce: number
-  claimedBuckets: Set<number>
-}): Promise<{
-  key: Uint8Array
-  nonce: number
-  bucket: number
-  address: Uint8Array
-}> {
-  const { swarmEncryptionKey, batchId, chunkIndex, plaintext, claimedBuckets } =
-    args
-  let nonce = args.priorNonce
-  while (true) {
-    const key = await deriveUtilizationChunkKey(
-      swarmEncryptionKey,
-      batchId,
-      chunkIndex,
-      nonce,
-    )
-    const encrypted = makeEncryptedContentAddressedChunk(plaintext, key)
-    const address = encrypted.address.toUint8Array()
-    const bucket = toBucket(address)
-    if (!claimedBuckets.has(bucket)) {
-      claimedBuckets.add(bucket)
-      return { key, nonce, bucket, address }
-    }
-    nonce++
-  }
-}
-
-/**
- * Collect the set of buckets currently claimed by clean utilisation chunks
- * (those whose `contentHash` already reflects the upload). Dirty chunks
- * must steer clear of these buckets when picking a key.
- */
-function claimedBucketsForCleanChunks(
-  state: BatchUtilizationState,
-): Set<number> {
-  const claimed = new Set<number>()
-  for (const meta of state.chunks) {
-    if (!meta.dirty && meta.contentHash) {
-      claimed.add(toBucket(hexToUint8Array(meta.contentHash)))
-    }
-  }
-  return claimed
-}
-
-// ============================================================================
 // Serialization
 // ============================================================================
 
@@ -498,8 +265,7 @@ export function deserializeUint32Array(bytes: Uint8Array): Uint32Array {
 // ============================================================================
 
 /**
- * Initialize a new batch utilization state: every bucket's counter at 0 (no
- * data slot used) and one metadata entry per cache row.
+ * A batch's counters before anything is written: every bucket at 0.
  */
 export function initializeBatchUtilization(
   batchId: BatchId,
@@ -508,29 +274,7 @@ export function initializeBatchUtilization(
   // Per-partition local counter `j`, 0-based. Slot = partitionCount +
   // partition + partitionCount·j, so j=0 maps to the first data slot above
   // the reserved range; no headroom offset is baked into the counter itself.
-  const dataCounters = new Uint32Array(NUM_BUCKETS)
-
-  const { numUtilizationChunks } = getChunkLayout()
-
-  // Initialize metadata for all utilization chunks
-  const chunks: ChunkMetadata[] = []
-  for (let i = 0; i < numUtilizationChunks; i++) {
-    chunks.push({
-      index: i,
-      contentHash: "", // Will be set on first upload
-      lastUpload: 0, // Never uploaded
-      dirty: true, // Mark as dirty for initial upload
-      nonce: 0,
-    })
-  }
-
-  return {
-    batchId,
-    batchDepth,
-    dataCounters,
-    chunks,
-    lastSync: Date.now(),
-  }
+  return { batchId, batchDepth, dataCounters: new Uint32Array(NUM_BUCKETS) }
 }
 
 /**
@@ -538,22 +282,6 @@ export function initializeBatchUtilization(
  */
 export function calculateMaxSlotsPerBucket(batchDepth: number): number {
   return Math.pow(2, batchDepth - BUCKET_DEPTH)
-}
-
-/**
- * Check if a bucket has capacity for more chunks.
- *
- * `dataCounter` is the per-partition `j`, so it must be compared against the
- * partition's lane capacity — not the raw slots-per-bucket. Comparing against
- * the latter let `j` run past the lane and only surfaced as a mid-stamp bee-js
- * throw with counters already incremented (#416).
- */
-export function hasBucketCapacity(
-  dataCounter: number,
-  batchDepth: number,
-  partitionCount: number = PARTITION_COUNT,
-): boolean {
-  return dataCounter < partitionCapacity(batchDepth, partitionCount)
 }
 
 /**
@@ -617,118 +345,24 @@ export const MIN_USABLE_BATCH_DEPTH = ((): number => {
 })()
 
 // ============================================================================
-// Storage Operations (Async with Cache Hierarchy)
+// Local cache
 // ============================================================================
 
 /**
- * Load utilization state with cache hierarchy
- *
- * Load order:
- * 1. Try IndexedDB cache (all chunks for the depth's layout)
- * 2. If a bucket has no cached chunk, seed it with a zeroed default
- * 3. If nothing is cached, initialize new state
- *
- * The on-Swarm counter is resumed via the partition-state feed (see
- * `sync/partition-state.ts`), not here — this only reads the local cache.
- *
- * @param batchId - Batch ID
- * @param options - Load options (local IndexedDB cache)
- * @returns Utilization state
+ * Load a batch's counters from the local cache; a row it does not hold reads
+ * as zeros. The published counter is resumed from the partition state
+ * (`sync/partition-state.ts`), not here.
  */
 export async function loadUtilizationState(
   batchId: BatchId,
   batchDepth: number,
-  options: {
-    cache: UtilizationStoreDB
-  },
+  { cache }: { cache: UtilizationStoreDB },
 ): Promise<BatchUtilizationState> {
-  const { cache } = options
-
-  const { bucketsPerChunk, numUtilizationChunks } = getChunkLayout()
-
-  // Step 1: Try loading from IndexedDB cache
-  const cachedChunks = await cache.getAllChunks(batchId.toHex())
-
-  // Step 2: If we have all chunks in cache, reconstruct state
-  if (cachedChunks.length === numUtilizationChunks) {
-    try {
-      const dataCounters = new Uint32Array(NUM_BUCKETS)
-      const chunks: ChunkMetadata[] = []
-
-      // Reconstruct dataCounters from cached chunks
-      for (const cached of cachedChunks) {
-        mergeChunk(dataCounters, cached.chunkIndex, cached.data)
-
-        chunks.push({
-          index: cached.chunkIndex,
-          contentHash: cached.contentHash,
-          lastUpload: cached.lastAccess, // Use lastAccess as lastUpload
-          dirty: false, // Not dirty if loaded from cache
-          nonce: cached.nonce,
-        })
-      }
-
-      return {
-        batchId,
-        batchDepth,
-        dataCounters,
-        chunks,
-        lastSync: Date.now(),
-      }
-    } catch (error) {
-      console.warn(`[BatchUtil] Failed to reconstruct from cache:`, error)
-      // Fall through to per-chunk seeding below.
-    }
+  const state = initializeBatchUtilization(batchId, batchDepth)
+  for (const row of await cache.getAllChunks(batchId.toHex())) {
+    mergeChunk(state.dataCounters, row.chunkIndex, row.data)
   }
-
-  // Step 2: Seed any bucket without a cached chunk with a zeroed default.
-
-  const dataCounters = new Uint32Array(NUM_BUCKETS)
-  const chunks: ChunkMetadata[] = []
-
-  // Seed a default chunk's worth of counters once; reused via mergeChunk.
-  // The per-partition counter is 0-based `j`, so a never-written bucket
-  // starts at 0.
-  const defaultCounters = new Uint32Array(bucketsPerChunk)
-  const defaultChunkData = serializeUint32Array(defaultCounters)
-
-  for (let i = 0; i < numUtilizationChunks; i++) {
-    // Check if we have this chunk in cache
-    const cached = cachedChunks.find((c) => c.chunkIndex === i)
-
-    if (cached) {
-      // Use cached chunk
-      mergeChunk(dataCounters, i, cached.data)
-
-      chunks.push({
-        index: i,
-        contentHash: cached.contentHash,
-        lastUpload: cached.lastAccess,
-        dirty: false,
-        nonce: cached.nonce,
-      })
-      continue
-    }
-
-    // No cached chunk for this bucket range — seed a zeroed default.
-    mergeChunk(dataCounters, i, defaultChunkData)
-
-    chunks.push({
-      index: i,
-      contentHash: "", // Will be set on first upload
-      lastUpload: 0,
-      dirty: true, // Mark as dirty for upload
-      nonce: 0,
-    })
-  }
-
-  return {
-    batchId,
-    batchDepth,
-    dataCounters,
-    chunks,
-    lastSync: Date.now(),
-  }
+  return state
 }
 
 // ============================================================================
@@ -736,66 +370,28 @@ export async function loadUtilizationState(
 // ============================================================================
 
 /**
- * Update utilization state after writing data chunks
- *
- * This function:
- * 1. Loads current state from the local cache
- * 2. Updates bucket counters for new data chunks
- * 3. Marks affected utilization chunks as dirty
- * 4. Returns state and tracker for later upload
- *
- * @param batchId - Batch ID
- * @param dataChunks - Data chunks that were written
- * @param batchDepth - Batch depth parameter
- * @param options - Load options (local IndexedDB cache)
- * @returns Updated state and dirty chunk tracker
+ * The cached counters of a batch with `dataChunks` counted on top. Nothing is
+ * stored.
  */
 export async function updateAfterWrite(
   batchId: BatchId,
   dataChunks: ContentAddressedChunk[],
   batchDepth: number,
-  options: {
-    cache: UtilizationStoreDB
-  },
-): Promise<{
-  state: BatchUtilizationState
-  tracker: DirtyChunkTracker
-}> {
-  // Load current state
+  options: { cache: UtilizationStoreDB },
+): Promise<BatchUtilizationState> {
   const state = await loadUtilizationState(batchId, batchDepth, options)
-
-  // Create tracker for dirty chunks
-  const tracker = new DirtyChunkTracker()
-
-  // Assign buckets and slots to data chunks
+  // The counter is the per-partition `j`, so a bucket is full at the lane's
+  // capacity, not at the raw slots per bucket (#416).
+  const capacity = partitionCapacity(batchDepth, PARTITION_COUNT)
   for (const chunk of dataChunks) {
     const bucket = toBucket(chunk.address.toUint8Array())
     const slot = state.dataCounters[bucket]
-
-    // Check capacity
-    if (!hasBucketCapacity(slot, batchDepth)) {
+    if (slot >= capacity) {
       throw new Error(`Bucket ${bucket} is full (slot ${slot})`)
     }
-
-    // Increment counter
     state.dataCounters[bucket]++
-
-    // Mark the utilization chunk containing this bucket as dirty
-    tracker.markDirty(bucket)
   }
-
-  // Log dirty chunks
-  const dirtyChunks = tracker.getDirtyChunks()
-
-  // Mark chunks as dirty in state metadata
-  for (const chunkIndex of dirtyChunks) {
-    state.chunks[chunkIndex].dirty = true
-  }
-
-  return {
-    state,
-    tracker,
-  }
+  return state
 }
 
 /**
@@ -853,7 +449,6 @@ export interface SlotAssigner {
 export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   private utilizationState: BatchUtilizationState
   private cache: UtilizationStoreDB
-  private readonly encryptionKey: Uint8Array
   private dirty: boolean = false
   private dirtyBuckets: Set<number> = new Set()
 
@@ -940,14 +535,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
    */
   private readonly now: () => number
 
-  /**
-   * Per-partition buckets of the latest published partition-state chunks.
-   * Utilisation saves must not place chunks in these buckets (same reserved
-   * slot → overstamp → the published resume point is evicted from the
-   * reserve). Mirrors `BatchMetadata.stateChunkBuckets`; restored on create.
-   */
-  private protectedStateBuckets = new Map<number, ReadonlySet<number>>()
-
   readonly signer: PrivateKey
   readonly batchId: BatchId
   readonly depth: number
@@ -989,59 +576,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     return this.partition !== undefined
       ? this.utilizationState.dataCounters
       : undefined
-  }
-
-  /**
-   * All buckets a utilisation save must avoid: the
-   * buckets of the latest published partition-state chunks for the partition
-   * this stamper writes reserved slots in (`partition ?? 0`). A utilisation
-   * chunk landing in a published state chunk's bucket would overstamp the
-   * same reserved slot and evict the published chunk from the reserve —
-   * destroying the resume point a later takeover depends on.
-   */
-  getProtectedBuckets(): ReadonlySet<number> {
-    const set = new Set<number>()
-    const stateBuckets = this.protectedStateBuckets.get(this.partition ?? 0)
-    for (const bucket of stateBuckets ?? []) {
-      set.add(bucket)
-    }
-    return set
-  }
-
-  /**
-   * Buckets occupied by this stamper's current CLEAN utilisation chunks.
-   * The partition-state publish avoids them so a randomly-keyed state chunk
-   * does not evict a live utilisation chunk from the reserve.
-   */
-  getCleanChunkBuckets(): ReadonlySet<number> {
-    return claimedBucketsForCleanChunks(this.utilizationState)
-  }
-
-  /**
-   * Record the buckets occupied by the latest published partition-state
-   * chunks for `partition` (in memory + persisted in the batch metadata, so
-   * a reload keeps avoiding them). Called after every successful publish
-   * (`LaneState.publish`) and after every successful state read
-   * (`LaneState.resume`) — the set is replaced wholesale; only the latest
-   * publish needs protection, superseded chunks are dead.
-   */
-  async setProtectedStateBuckets(
-    partition: number,
-    buckets: number[],
-  ): Promise<void> {
-    this.protectedStateBuckets.set(partition, new Set(buckets))
-    const batchId = this.batchId.toHex()
-    const existing = await this.cache.getMetadata(batchId)
-    await this.cache.putMetadata({
-      batchId,
-      lastSync: existing?.lastSync ?? Date.now(),
-      chunkCount: existing?.chunkCount ?? 0,
-      syncedPointers: existing?.syncedPointers,
-      stateChunkBuckets: {
-        ...(existing?.stateChunkBuckets ?? {}),
-        [partition]: buckets,
-      },
-    })
   }
 
   /**
@@ -1183,7 +717,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     batchId: BatchId,
     depth: number,
     cache: UtilizationStoreDB,
-    encryptionKey: Uint8Array,
     utilizationState: BatchUtilizationState,
     now: () => number,
     scratch: boolean,
@@ -1194,7 +727,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     this.maxSlot = calculateMaxSlotsPerBucket(depth)
     this.scratch = scratch
     this.cache = cache
-    this.encryptionKey = encryptionKey
     this.utilizationState = utilizationState
     this.now = now
   }
@@ -1206,8 +738,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
    * @param batchId - Postage batch ID
    * @param depth - Batch depth
    * @param cache - Utilization cache database
-   * @param _owner - Owner address (required for validation, reserved for future Swarm upload)
-   * @param encryptionKey - Encryption key used to compute the canonical Swarm chunk address on local flush. Both call sites already pass the account's encryption key; "anything stable" works for now, will be tied to multi-device collision avoidance later.
    * @returns New UtilizationAwareStamper instance
    */
   static async create(
@@ -1215,13 +745,10 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     batchId: BatchId,
     depth: number,
     cache: UtilizationStoreDB,
-    owner: EthAddress,
-    encryptionKey: Uint8Array,
     now: () => number = () => performance.now(),
     options: { scratch?: boolean } = {},
   ): Promise<UtilizationAwareStamper> {
     const scratch = options.scratch === true
-    // Initialize utilization state (always, since owner is now required)
     const utilizationState = initializeBatchUtilization(batchId, depth)
 
     // Try to load utilization state from cache
@@ -1241,37 +768,15 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
       )
     }
 
-    const instance = new UtilizationAwareStamper(
+    return new UtilizationAwareStamper(
       new PrivateKey(privateKey),
       batchId,
       depth,
       cache,
-      encryptionKey,
       utilizationState,
       now,
       scratch,
     )
-
-    // Restore the protected partition-state buckets so saves keep avoiding
-    // the published resume point across reloads. Tolerates minimal caches
-    // (tests stub only getAllChunks/putChunk).
-    try {
-      const meta = await cache.getMetadata?.(batchId.toHex())
-      for (const [p, buckets] of Object.entries(
-        meta?.stateChunkBuckets ?? {},
-      )) {
-        instance.protectedStateBuckets.set(Number(p), new Set(buckets))
-      }
-    } catch (error) {
-      console.warn(
-        `[UtilizationAwareStamper] Failed to restore protected state buckets:`,
-        error,
-      )
-    }
-
-    void owner // currently unused; reserved for a future Swarm upload path.
-
-    return instance
   }
 
   /**
@@ -1381,71 +886,27 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   }
 
   /**
-   * Flush dirty utilization chunks to cache
-   *
-   * This persists any bucket state changes made during stamping.
-   * Should be called after all stamping operations are complete.
+   * Save the counters changed since the last flush to the local cache. Call
+   * it after all stamping operations are complete.
    */
   async flush(): Promise<void> {
     if (!this.dirty) {
       return
     }
 
-    // Mark utilization chunks as dirty for the affected buckets
-    const dirtyChunkIndexes = new Set<number>()
+    const rows = new Set<number>()
     for (const bucket of this.dirtyBuckets) {
-      const chunkIndex = getChunkIndexForBucket(bucket)
-      dirtyChunkIndexes.add(chunkIndex)
-      this.utilizationState.chunks[chunkIndex].dirty = true
+      rows.add(getChunkIndexForBucket(bucket))
     }
 
-    // Save dirty chunks to cache. Nothing is uploaded here; `contentHash`
-    // records the BMT address of the encrypted chunk for this plaintext + the
-    // per-chunk derived key.
     try {
-      const claimedBuckets = claimedBucketsForCleanChunks(this.utilizationState)
-      // Also reserve the latest published partition-state chunks' buckets —
-      // they share this partition's reserved slot, and overstamping one
-      // evicts the resume point a later takeover depends on.
-      for (const bucket of this.protectedStateBuckets.get(
-        this.partition ?? 0,
-      ) ?? []) {
-        claimedBuckets.add(bucket)
-      }
-      const sortedDirtyChunkIndexes = Array.from(dirtyChunkIndexes).sort(
-        (a, b) => a - b,
-      )
-      for (const chunkIndex of sortedDirtyChunkIndexes) {
-        const chunkData = extractChunk(
-          this.utilizationState.dataCounters,
-          chunkIndex,
-        )
-
-        const resolved = await chooseUtilizationChunkKey({
-          swarmEncryptionKey: this.encryptionKey,
-          batchId: this.batchId,
-          chunkIndex,
-          plaintext: chunkData,
-          priorNonce: this.utilizationState.chunks[chunkIndex].nonce,
-          claimedBuckets,
-        })
-        const contentHash = uint8ArrayToHex(resolved.address)
-
+      for (const chunkIndex of rows) {
         await this.cache.putChunk({
           batchId: this.batchId.toHex(),
           chunkIndex,
-          data: chunkData,
-          contentHash,
-          nonce: resolved.nonce,
-          lastAccess: Date.now(),
+          data: extractChunk(this.utilizationState.dataCounters, chunkIndex),
         })
-        this.utilizationState.chunks[chunkIndex].contentHash = contentHash
-        this.utilizationState.chunks[chunkIndex].nonce = resolved.nonce
-        this.utilizationState.chunks[chunkIndex].dirty = false
       }
-
-      // Update lastSync timestamp
-      this.utilizationState.lastSync = Date.now()
     } catch (error) {
       console.error(
         `[UtilizationAwareStamper] Failed to flush to cache:`,
@@ -1504,7 +965,7 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   /**
    * Record the published partition state this device's local counter is now
    * in sync with (after a download or a publish). Merges into the existing
-   * batch metadata so other fields / partitions are preserved.
+   * batch metadata so the other partitions are preserved.
    */
   async setSyncedPointer(
     partition: number,
@@ -1514,13 +975,10 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     const existing = await this.cache.getMetadata(batchId)
     await this.cache.putMetadata({
       batchId,
-      lastSync: existing?.lastSync ?? Date.now(),
-      chunkCount: existing?.chunkCount ?? 0,
       syncedPointers: {
         ...(existing?.syncedPointers ?? {}),
         [partition]: pointer,
       },
-      stateChunkBuckets: existing?.stateChunkBuckets,
     })
   }
 

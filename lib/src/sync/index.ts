@@ -57,7 +57,6 @@ export type { FoldAccountResult } from "./fold-account-from-swarm"
 export type {
   AccountsStoreInterface,
   PostageStampsStoreInterface,
-  StamperOptions,
   FlushableStamper,
 } from "./store-interfaces"
 

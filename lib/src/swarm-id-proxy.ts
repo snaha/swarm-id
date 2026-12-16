@@ -2166,7 +2166,6 @@ export class SwarmIdProxy {
       this.utilizationStore = new UtilizationStoreDB()
     }
 
-    // Create utilization-aware stamper with owner and encryption key
     let stamper: UtilizationAwareStamper
     try {
       stamper = await UtilizationAwareStamper.create(
@@ -2174,8 +2173,6 @@ export class SwarmIdProxy {
         new BatchId(batchId),
         stampDepth,
         this.utilizationStore,
-        accountInfo.owner,
-        accountInfo.encryptionKey,
         undefined,
         { scratch },
       )

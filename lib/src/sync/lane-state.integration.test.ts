@@ -112,21 +112,14 @@ function makeLaneState(): LaneState {
 function makeRememberingStamper(
   rows = new Map<string, unknown>(),
 ): Promise<UtilizationAwareStamper> {
-  return UtilizationAwareStamper.create(
-    "11".repeat(32),
-    TEST_BATCH_ID,
-    20,
-    {
-      getAllChunks: async () => [],
-      putChunk: async () => undefined,
-      getMetadata: async (id: string) => rows.get(id),
-      putMetadata: async (meta: { batchId: string }) => {
-        rows.set(meta.batchId, meta)
-      },
-    } as unknown as UtilizationStoreDB,
-    OWNER,
-    TEST_ENC_KEY,
-  )
+  return UtilizationAwareStamper.create("11".repeat(32), TEST_BATCH_ID, 20, {
+    getAllChunks: async () => [],
+    putChunk: async () => undefined,
+    getMetadata: async (id: string) => rows.get(id),
+    putMetadata: async (meta: { batchId: string }) => {
+      rows.set(meta.batchId, meta)
+    },
+  } as unknown as UtilizationStoreDB)
 }
 
 function makeLaneStateOf(stamper: UtilizationAwareStamper): LaneState {
@@ -234,17 +227,6 @@ describe("readPartitionState / writePartitionState round-trip", () => {
     expect(written.frame).toEqual({ base: 0, width: 0 })
     expect(written.stateBuckets).toHaveLength(2)
     expect(new Set(written.stateBuckets).size).toBe(2)
-
-    // A taking-over device derives the same protection set from the
-    // reference chunk it downloads.
-    const read = await partitionState.readPartitionState({
-      bee: bee,
-      owner: OWNER,
-      swarmEncryptionKey: TEST_ENC_KEY,
-      batchId: TEST_BATCH_ID,
-      partition: 0,
-    })
-    expect(new Set(read.stateBuckets)).toEqual(new Set(written.stateBuckets))
   })
 
   it("returns the per-leaf references (incl. sentinels) and the frame for the caller to seed", async () => {

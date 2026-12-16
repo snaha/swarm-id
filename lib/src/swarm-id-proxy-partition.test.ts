@@ -2285,7 +2285,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         .mocked(UtilizationAwareStamper.create)
         .mock.calls.map((call) => ({
           batchId: (call[1] as BatchId).toHex(),
-          scratch: call[7]?.scratch === true,
+          scratch: call[5]?.scratch === true,
         }))
       expect(options).toEqual([
         { batchId: BATCH_ID_HEX, scratch: false },

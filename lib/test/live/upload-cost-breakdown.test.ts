@@ -60,8 +60,6 @@ describe.skipIf(!liveEnv.configured)(
         ctx.batchID,
         ctx.depth,
         makeInMemoryCache(),
-        keys.owner,
-        encryptionKey,
       )
       const coordinator = new BatchWriteCoordinator({
         bee: ctx.bee,
