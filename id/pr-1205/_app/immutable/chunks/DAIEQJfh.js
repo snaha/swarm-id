@@ -1,0 +1,1 @@
+import{I as e,P as t,Tt as n,ot as r,rt as i}from"./DOX2pn3o.js";import{t as a}from"./BBpQduAC.js";import{t as o}from"./CVCZXc3M.js";var s=e(`<header class="flex w-full items-center gap-2 p-8"><!> <div class="flex flex-1 items-center justify-end"><!></div></header>`);function c(e){var c=s(),l=i(c);a(l,{height:30});var u=r(l,2),d=i(u);o(d,{}),n(u),n(c),t(e,c)}export{c as t};
