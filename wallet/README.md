@@ -1,6 +1,6 @@
 # @swarm-id/wallet
 
-Connects an Ethereum wallet for the identity UI, on an origin of its own. Why, and the protocol:
+Connects an Ethereum wallet for the identity UI, and takes payments with one, on an origin of its own. Why, and the protocol:
 [docs/Wallet-Origin-Isolation.md](../docs/Wallet-Origin-Isolation.md).
 
 It has its own lockfile. From the repository root: `pnpm dev:wallet` (`:5530`), `pnpm build:wallet`,
@@ -8,6 +8,11 @@ It has its own lockfile. From the repository root: `pnpm dev:wallet` (`:5530`), 
 
 `PUBLIC_IDENTITY_ORIGINS` names the origins a build takes tasks from, separated by spaces. A build
 without it serves nobody.
+
+The WalletConnect project id is committed (`src/wallet-connect.ts`). `PUBLIC_WALLETCONNECT_PROJECT_ID`
+picks another Reown project; register every origin the app is served from with it.
+
+`pnpm --dir wallet test:live` asks Relay's real API for prices. It needs `RELAY_API_KEY`.
 
 ## Deployment
 

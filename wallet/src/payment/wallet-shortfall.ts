@@ -1,7 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /** Whether the connected wallet is known to be short of what a payment charges. */
-import { type Charge, type PaymentToken, displayBalance } from '$lib/payment/payment-rail'
+import { displayBalance } from '$ui/payment/display-amount'
+
+import type { Charge, PaymentToken } from './payment-rail'
 
 /**
  * The first charge the wallet is known not to cover, as one sentence, or ''.

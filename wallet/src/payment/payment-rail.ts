@@ -13,12 +13,12 @@
  *
  * Relay cannot run locally — a local chain is invisible to a hosted quoting API
  * and to solvers paying out on real Gnosis — so the dev rail
- * (`$lib/dev/local-payment-rail`) stands in for it, taking a genuine signature
+ * (`../dev/local-payment-rail.ts`) stands in for it, taking a genuine signature
  * on a local source chain and having the baked faucet play the solver. The
  * direct rail needs no stand-in: it is the same code locally.
  *
  * Everything downstream of a rail is untouched production code: whatever was
- * delivered is swapped to BZZ by `swapDelivered` and spent by the postage
+ * delivered is swapped to BZZ by the identity UI (`settleFunding`) and spent by the postage
  * engine, on both rails alike.
  *
  * This module is deliberately a LEAF — it defines the contract and imports no
@@ -28,8 +28,16 @@
  */
 import { withTimeout } from '@snaha/swarm-id'
 import type { SwapInput } from '@swarm-id/multichain'
-import { type Chain, formatUnits } from 'viem'
+import type { Chain } from 'viem'
 import { arbitrum, base, gnosis, mainnet, optimism, polygon } from 'viem/chains'
+
+import type { PayRequest } from '$ui/wallet-app/protocol'
+
+/** Where the identity UI told us to look, per payment. */
+export type PaymentEndpoints = Pick<
+  PayRequest,
+  'gnosisRpcUrl' | 'relayQuoteUrl' | 'devSourceRpcUrl'
+>
 
 /** Native-token sentinel for "the chain's own currency". */
 export const NATIVE_CURRENCY = '0x0000000000000000000000000000000000000000'
@@ -85,110 +93,6 @@ export interface QuoteRequest {
   gasXdaiWei: bigint
 }
 
-/** Significant digits in a displayed price. */
-const AMOUNT_PRECISION_DIGITS = 4
-const USD_DECIMALS = 2
-/** The dollar figure below which cents are all zeros. */
-const CENT = 0.01
-/** Significant digits for a sub-cent dollar figure. */
-const SUB_CENT_DIGITS = 2
-
-/**
- * `amount` at `digits` significant figures, spelled out in full.
- *
- * `toPrecision` is what this is not. It reaches for exponential notation
- * outside a narrow middle band — at four significant digits, from 10000 up and
- * below 1e-7 — and these figures are rendered verbatim beside a token symbol,
- * where "1.235e+4" is not a price anyone can read and the exponent invites
- * being read as part of the amount. `toLocaleString` spells the same rounding
- * out instead, and pads no trailing zeros back on ("0.0005", not "0.00050") —
- * padding is not precision, and it reads as a different figure beside a
- * rounded one.
- *
- * The locale is pinned rather than the user's: this is a machine-shaped money
- * figure that the screens put next to a symbol and, in the breakdown rows,
- * beside amounts formatted from wei. A comma for a decimal point would change
- * what it says.
- */
-function significantDigits(amount: number, digits: number): string {
-  return amount.toLocaleString('en-US', { maximumSignificantDigits: digits, useGrouping: false })
-}
-
-/**
- * A source-token price as the screens show it: a few significant digits, no
- * trailing zeros.
- *
- * Normalising here rather than trusting each rail is the point. Rails hand back
- * wildly different precision — Relay's `amountFormatted` carries the full wei
- * expansion (`0.000043465998997394` for a native token), the dev rail derives
- * its own — and the pay screen puts this figure directly above breakdown rows
- * that ARE rounded. Eighteen decimals over four reads as a different product
- * depending on which rail happens to be behind it.
- */
-export function displayAmount(value: string | number): string {
-  const amount = Number(value)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return ''
-  }
-  return significantDigits(amount, AMOUNT_PRECISION_DIGITS)
-}
-
-/**
- * A wallet's balance, from base units, at the digits a price shows. Rounded
- * down rather than to nearest: a balance shown rounded up would claim money the
- * wallet lacks, and could read as the very price it falls short of. Unlike a
- * price, zero is a figure: "0", not blank.
- */
-export function displayBalance(value: bigint, decimals: number): string {
-  const dropped = value.toString().length - AMOUNT_PRECISION_DIGITS
-  const unit = dropped > 0 ? 10n ** BigInt(dropped) : 1n
-  return formatUnits((value / unit) * unit, decimals)
-}
-
-/**
- * A dollar figure as the screens show it: cents normally, significant digits
- * below a cent. The one USD formatter in the app — the pay screen's total and
- * the drive dialogs' cost estimate both come through here, so the two cannot
- * drift into rendering the same money differently.
- *
- * Empty for anything that is not a positive number, INCLUDING zero: every
- * caller renders this behind a truthiness check, and a figure that could not be
- * priced must read as absent, not as free — returning `'0.00'` for a quote
- * missing its `currencyIn` would render "~0.00 USD total" under a blank cost
- * line.
- *
- * Sub-cent is not a rounding artefact either — extending a small drive genuinely
- * costs a fraction of a cent, and "0.00 USD" would read as free rather than as
- * cheap.
- */
-export function displayUsd(value: string | number): string {
-  const amount = Number(value)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return ''
-  }
-  return amount < CENT ? significantDigits(amount, SUB_CENT_DIGITS) : amount.toFixed(USD_DECIMALS)
-}
-
-/** What a payment leaves at the batch-owner address, for the swap that follows. */
-export interface Delivery {
-  /** Which asset — `bzz` means the operation is already funded and no swap runs. */
-  input: SwapInput
-  /**
-   * How much of it the operation settles from, in that asset's own units — the
-   * full leg, including any residual already at the owner address that the
-   * rail credited rather than transferred.
-   *
-   * Asymmetric on purpose, and only the token legs are settled from it. A
-   * token leg is swapped whole, so this IS the figure to swap. Native xDAI is
-   * not: the caller's swap input also contains whatever xDAI was already
-   * parked at the owner address, which the rail never carried and cannot see —
-   * so `settleWith` (`funding.ts`) keeps the caller's figure there and reads
-   * only `input`. Sizing the swap from what the rail delivered would leave that
-   * residual unswapped, one buffer short of what the operation needs.
-   */
-  amount: bigint
-}
-
 export interface PaymentQuote {
   /**
    * Rail-private payload, consumed only by the rail that produced it — Relay
@@ -201,18 +105,16 @@ export interface PaymentQuote {
   handle: unknown
   /**
    * Source-token amount the user pays, DISPLAY-READY (e.g. "0.00000872").
-   * Produce it with {@link displayAmount} — a rail's own figure is not it.
+   * Produce it with `displayAmount` — a rail's own figure is not it.
    */
   amountFormatted: string
-  /** USD value of the payment, display-ready (e.g. "0.17") — {@link displayUsd}. */
+  /** USD value of the payment, display-ready (e.g. "0.17") — `displayUsd`. */
   amountUsd: string
   /**
-   * What lands at the owner address for the BZZ leg, which decides the swap
-   * that follows. Stated by the rail rather than inferred, because only the
-   * rail knows what it actually sent — and the swap spending the wrong asset
-   * fails at the far end of a payment that already succeeded.
+   * Which asset lands at the owner address for the BZZ leg. Stated by the rail,
+   * because only it knows what it sends; `bzz` needs no swap.
    */
-  delivers: Delivery
+  delivers: SwapInput
   /**
    * What the wallet pays out of each asset — empty when the rail cannot say.
    * Source-chain gas is not included.

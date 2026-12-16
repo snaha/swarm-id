@@ -50,7 +50,7 @@ timers above are the server's own, in [`src/server.ts`](./src/server.ts).
 ## Relay quotes
 
 The same process answers one plain HTTP request that has nothing to do with the bus:
-`POST /relay/quote/v3`, which the UI's bridged payment rail (`ui/src/lib/payment/relay.ts`) prices
+`POST /relay/quote/v3`, which the wallet app's bridged payment rail (`wallet/src/payment/relay.ts`) prices
 a payment with. Relay requires an API key for it, and this is where the key lives so that no
 browser has it. [`src/relay-quote.ts`](./src/relay-quote.ts) accepts only the request that rail
 makes (an exact amount of native xDAI on Gnosis) from an allowed origin. Everything after the
@@ -80,8 +80,9 @@ Three environment variables:
 | `ALLOWED_ORIGINS` | unset   | Comma-separated origin allowlist. When set, a WebSocket upgrade or a quote request whose `Origin` is not listed is refused. Unset means no check, so set it wherever `RELAY_API_KEY` is. |
 | `RELAY_API_KEY`   | unset   | Relay's API key, for the quotes below. Unset, they answer `503` and everything else works.                                                                                               |
 
-Production sets `ALLOWED_ORIGINS` to `https://swarm-id.snaha.net` and `https://swarm.snaha.net`
-(the GitHub Pages builds, per-PR previews included) in `.do/swarm-id-app.yaml`.
+Production sets `ALLOWED_ORIGINS` to `https://swarm-id.snaha.net`, `https://swarm.snaha.net` (the
+GitHub Pages builds, per-PR previews included) and `https://wallet.swarm-id.snaha.net` (the wallet
+app, for quotes) in `.do/swarm-id-app.yaml`.
 
 The UI reaches it through `PUBLIC_BUS_SIGNALING_URL` (baked in at build time); in dev it falls
 back to `ws://localhost:5520`. In production it is the `bus-signaling` service of

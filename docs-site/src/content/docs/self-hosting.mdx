@@ -20,8 +20,9 @@ embeds `swarm-id.snaha.net`, both under `snaha.net`.
    server reports `canUpload: false` with `no-account-bus`. Give it a Relay API key as
    `RELAY_API_KEY` if your users should be able to pay for storage from networks other than
    Gnosis: the server asks for those prices on the site's behalf. Set `ALLOWED_ORIGINS` to the
-   identity origin with it, or any site can use up your key's quota.
-2. To let users secure their account with an Ethereum wallet, build the wallet app too
+   identity origin and the wallet app's origin (step 2) with it, or any site can use up your
+   key's quota.
+2. To let users secure their account or pay for storage with an Ethereum wallet, build the wallet app too
    (`pnpm build:wallet`, output in `wallet/dist`) with `PUBLIC_IDENTITY_ORIGINS` set to your
    identity origin, and build `ui/` with `PUBLIC_WALLET_APP_URL` set to its address. Serve it
    from another subdomain of the same site: on the identity origin itself, the third-party

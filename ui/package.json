@@ -16,7 +16,6 @@
     "format": "prettier --write . && eslint . --fix",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:live": "svelte-kit sync && vitest run --config vitest.live.config.ts",
     "test:cluster": "playwright test --config=playwright.cluster.config.ts",
     "test:devices": "playwright test --config=playwright.devices.config.ts",
     "test:streaming": "playwright test --config=playwright.streaming.config.ts"
@@ -59,14 +58,9 @@
   "dependencies": {
     "@ethersphere/bee-js": "14.0.0",
     "@internationalized/date": "3.12.4",
-    "@relayprotocol/relay-sdk": "9.2.1",
     "@scure/bip39": "1.6.0",
     "@snaha/swarm-id": "workspace:*",
     "@swarm-id/multichain": "workspace:*",
-    "@web3-onboard/coinbase": "2.4.2",
-    "@web3-onboard/core": "2.24.1",
-    "@web3-onboard/injected-wallets": "2.11.3",
-    "@web3-onboard/walletconnect": "2.6.3",
     "bits-ui": "2.22.0",
     "viem": "2.55.13",
     "zod": "4.6.7"

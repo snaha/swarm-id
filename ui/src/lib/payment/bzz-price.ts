@@ -6,7 +6,7 @@
  * There is no price oracle here and no third-party feed: the same SushiSwap
  * pool the funding flow actually buys through is asked what BZZ costs in xDAI,
  * and xDAI — a dollar stablecoin — is taken as the dollar, as the pay screen's
- * own rail does (`gnosis-direct.ts`), so the forms agree with the screen they
+ * own rail does (`wallet/src/payment/gnosis-direct.ts`), so the forms agree with the screen they
  * lead to.
  *
  * A RATE is what this module answers with, and only that: the swap headroom
@@ -32,7 +32,7 @@ import { formatUnits } from 'viem'
 
 import { postageChain } from '$lib/payment/chain'
 import { cachedChainRead } from '$lib/payment/chain-cache'
-import { displayUsd } from '$lib/payment/payment-rail'
+import { displayUsd } from '$lib/payment/display-amount'
 
 /** 1 BZZ, the trade the rate is quoted from. Large enough that the quote is
  * not lost to integer rounding, small enough to sit near spot in a pool this

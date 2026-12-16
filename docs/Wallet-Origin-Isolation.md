@@ -192,13 +192,15 @@ later.
 
 ### Layout
 
-- `wallet/` (`@swarm-id/wallet`): a Vite page without a framework. It is its own pnpm root with its
+- `wallet/` (`@swarm-id/wallet`): a Vite page. It is its own pnpm root with its
   own `pnpm-lock.yaml`, so its packages and their advisories stay out of the repository's lockfile
   and audit.
 - `ui/src/lib/wallet-app/`: the identity side. `protocol.ts` holds the Zod schemas and imports
   nothing but `zod`. The wallet app compiles it, and the few files both sides need, from `ui/`
-  through the `$ui` alias. Those shared files move to `wallet/` with `pay`, when the identity UI
-  stops using them.
+  through the `$ui` alias. `knip.ts` in `ui/` lists them. Nothing there may reach a store or `$app/*`. The app also
+  compiles `multichain/src`, and two dependency-free modules of `lib/src/utils`.
+- The payment screens are Svelte components, with the identity UI's dialog, button and select and its
+  theme (`ui/src/lib/theme.css`), so they look like part of the page they are drawn over.
 
 ### Protocol
 
@@ -210,17 +212,37 @@ later.
 4. The identity UI sends one request on the port. Events come back until the task ends, and the
    identity UI then removes the app.
 
-| On the port     | Direction  | Carries                                                         |
-| --------------- | ---------- | --------------------------------------------------------------- |
-| `sign-access`   | → app      | `mode` (`enroll` or `unlock`) and the message to sign           |
-| `signed`        | → identity | `walletAddress`, `signature`                                    |
-| `failed`        | → identity | a message to show                                               |
-| `interactive`   | → identity | whether the app is drawing something, so clicks should reach it |
-| `open-app`      | → identity | a WalletConnect link to open from the top-level page            |
-| `pay` (next)    | → app      | owner address, amounts, rail: public inputs only                |
-| `cancel` (next) | → app      | asks to stop; a payment under way may refuse                    |
+| On the port   | Direction  | Carries                                                                                                                                         |
+| ------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sign-access` | → app      | `mode` (`enroll` or `unlock`) and the message to sign                                                                                           |
+| `pay`         | → app      | owner address, missing BZZ and xDAI, the Gnosis endpoint, the Relay quote address, the theme; in a dev build, the local source chain's endpoint |
+| `cancel`      | → app      | asks to take the payment screens away                                                                                                           |
+| `signed`      | → identity | `walletAddress`, `signature`                                                                                                                    |
+| `paid`        | → identity | which asset arrived at the owner address                                                                                                        |
+| `paying`      | → identity | whether the wallet holds a payment that cannot be called back                                                                                   |
+| `left`        | → identity | the user left while `paying`: nothing is drawn any more, and the outcome follows                                                                |
+| `unconfirmed` | → identity | the payment was sent but not confirmed, with a message                                                                                          |
+| `cancelled`   | → identity | nothing was sent                                                                                                                                |
+| `back`        | → identity | return to the method chooser                                                                                                                    |
+| `failed`      | → identity | a message to show                                                                                                                               |
+| `interactive` | → identity | whether the app is drawing something, so clicks should reach it                                                                                 |
+| `open-app`    | → identity | a WalletConnect link to open from the top-level page                                                                                            |
 
-`sign-access` needs no `cancel`: removing the app ends it.
+`sign-access` needs no `cancel`: removing the app ends it. A payment does, because only the app knows
+whether the wallet already holds it. An app that does not answer within two seconds, and has not said
+`paying`, is removed.
+
+No message carries a delivered amount. After `paid` the identity UI reads the owner address's balances
+on Gnosis and swaps what it finds (docs/Drive-Payment-Flow.md, "Settling from what is there").
+
+### Which wallets
+
+Both tasks share the app's origin, and so the wallets' stored sessions. Paying allows a Coinbase Smart
+Wallet; `sign-access` cannot, because its signature cannot be turned into a key twice. So each task
+builds its own picker (`wallet/src/onboard.ts`): `pay` with every Coinbase wallet, `sign-access` with
+EOAs only, after it forgets a Smart Wallet session an earlier payment left
+(`wallet/src/coinbase-signer.ts`). The app runs one task per load, so the two pickers never meet. The
+cost is that paying with a Smart Wallet after an unlock connects it again.
 
 ### Local development and deployment
 
@@ -239,9 +261,9 @@ project's allowlist. The steps are in `wallet/README.md`.
 
 ### Pull requests
 
-1. **`sign-access`**: the app, the protocol, its deployment. `ui/` keeps the wallet packages for the
+1. **`sign-access`** (done): the app, the protocol, its deployment. `ui/` keeps the wallet packages for the
    payment.
-2. **`pay`** and `cancel`: the wallet screens of `payment-dialog.svelte`, `relay.ts`,
+2. **`pay`** and `cancel` (done): the wallet screens of `payment-dialog.svelte`, `relay.ts`,
    `wallet-chain-record.ts`, `provider-events.ts` and `wallet-disconnect.ts` move. The identity UI
    reads the owner address's balances on Gnosis before it settles. `ui/` drops `@web3-onboard/*`
    and `@relayprotocol/relay-sdk`.

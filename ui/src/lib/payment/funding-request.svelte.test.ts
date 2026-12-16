@@ -1,16 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The settlement half of the funding seam: which quote the swap ends up
- * spending, and what a cancel does to a request the user cannot call back.
+ * The settlement half of the funding seam: what the settlement is
+ * told, and what a cancel does to a request the user cannot call back.
  */
+import type { SwapInput } from '@swarm-id/multichain'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { FundingQuote } from '$lib/payment/funding'
-import type { PaymentRail } from '$lib/payment/payment-rail'
 import type { Account } from '$lib/types'
 
-import { PaymentCancelledError } from './drive-operation'
+import { type OperationNeed, PaymentCancelledError } from './drive-operation'
 import {
   type FundingRequester,
   UseCardError,
@@ -18,71 +17,40 @@ import {
   createFundingRequester,
 } from './funding-request.svelte'
 
-const XDAI = 10n ** 18n
-
-const swapDelivered = vi.fn<(key: string, quote: FundingQuote) => Promise<void>>(() =>
-  Promise.resolve(),
-)
-const resolvePaymentRail = vi.fn()
+const settleFunding = vi.fn<
+  (key: string, need: OperationNeed, paidWith: SwapInput) => Promise<void>
+>(() => Promise.resolve())
 
 vi.mock('$lib/payment/funding', () => ({
-  swapDelivered: (key: string, quote: FundingQuote) => swapDelivered(key, quote),
-}))
-vi.mock('$lib/payment/resolve-rail', () => ({
-  resolvePaymentRail: () => resolvePaymentRail(),
+  settleFunding: (key: string, need: OperationNeed, paidWith: SwapInput) =>
+    settleFunding(key, need, paidWith),
 }))
 
-const rail: PaymentRail = {
-  chains: [],
-  tokens: () => [],
-  quote: () => Promise.reject(new Error('the screens do the quoting')),
-  execute: () => Promise.reject(new Error('the screens do the paying')),
-}
-
-const need = { destination: '0xowner', bzz: 5n, xdai: 0n }
+const need = { destination: '0xowner', bzz: 5n, bzzNeeded: 7n, xdai: 0n }
 const account = () => ({ derivationKey: 'aa' }) as unknown as Account
-
-/** A quote asking for `xdaiWei` on top of a fixed swap input. */
-function quote(xdaiWei: bigint): FundingQuote {
-  return {
-    xdaiWei,
-    xdaiForBzzWei: 6n * XDAI,
-    xdaiForGasWei: XDAI / 100n,
-    bzzPlur: 5n,
-    priceImpactPercent: 0,
-    paidWith: 'xdai',
-    paidAmount: 6n * XDAI,
-  }
-}
 
 describe('createFundingRequester', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    resolvePaymentRail.mockResolvedValue(rail)
   })
 
-  it('surfaces the need and its rail as one pending payment, unpriced', async () => {
+  it('surfaces the need as one pending payment, unpriced', async () => {
     // No quote here: the screens open on the method chooser, whose default
     // method needs none, and the built-in path prices itself when chosen.
     const requester = createFundingRequester(account)
     void requester.request(need)
     await vi.waitFor(() => expect(requester.pending).toBeDefined())
-    expect(requester.pending?.need).toBe(need)
-    expect(requester.pending?.rail).toBe(rail)
+    expect(requester.pending).toBe(need)
   })
 
-  it('swaps the quote the payment settled against, not the one it opened with', async () => {
-    // A failed attempt is re-priced before the user pays again, and the second
-    // delivery is sized by that second quote — spending the first one's figure
-    // would swap money that was never delivered.
+  it('settles the need it raised, with the asset the payment was made in', async () => {
     const requester = createFundingRequester(account)
     const running = requester.request(need)
     await vi.waitFor(() => expect(requester.pending).toBeDefined())
 
-    const repriced = { ...quote(XDAI / 2n), xdaiForBzzWei: 5n * XDAI }
-    requester.resolve(repriced)
+    requester.resolve('usdc')
     await running
-    expect(swapDelivered).toHaveBeenCalledWith('aa', repriced)
+    expect(settleFunding).toHaveBeenCalledWith('aa', need, 'usdc')
     expect(requester.pending).toBeUndefined()
   })
 
@@ -93,7 +61,7 @@ describe('createFundingRequester', () => {
 
     requester.cancel()
     await expect(running).rejects.toBeInstanceOf(PaymentCancelledError)
-    expect(swapDelivered).not.toHaveBeenCalled()
+    expect(settleFunding).not.toHaveBeenCalled()
   })
 
   it('keeps a request alive when the cancel came with a payment in flight', async () => {
@@ -104,12 +72,11 @@ describe('createFundingRequester', () => {
     const running = requester.request(need)
     await vi.waitFor(() => expect(requester.pending).toBeDefined())
 
-    const settled = quote(XDAI)
     requester.cancel({ reason: 'payment-in-flight' })
     expect(requester.pending).toBeUndefined()
-    requester.resolve(settled)
+    requester.resolve('xdai')
     await running
-    expect(swapDelivered).toHaveBeenCalledWith('aa', settled)
+    expect(settleFunding).toHaveBeenCalledWith('aa', need, 'xdai')
   })
 
   /**
@@ -123,12 +90,11 @@ describe('createFundingRequester', () => {
     const running = requester.request(need)
     await vi.waitFor(() => expect(requester.pending).toBeDefined())
 
-    const settled = quote(XDAI)
     requester.cancel({ reason: 'payment-in-flight' })
     requester.cancel()
-    requester.resolve(settled)
+    requester.resolve('xdai')
     await running
-    expect(swapDelivered).toHaveBeenCalledWith('aa', settled)
+    expect(settleFunding).toHaveBeenCalledWith('aa', need, 'xdai')
   })
 
   /**
@@ -152,7 +118,7 @@ describe('createFundingRequester', () => {
 
     // And past the settlement: the money is spent, so cancelling the rest of
     // the operation is no cheaper than it was a moment ago.
-    requester.resolve(quote(XDAI))
+    requester.resolve('xdai')
     await running
     expect(requester.armed).toBe(true)
   })
@@ -186,7 +152,7 @@ describe('createFundingRequester', () => {
     requester.cancel({ reason: 'payment-in-flight' })
     requester.cancel({ reason: 'wallet-rejected' })
     await expect(running).rejects.toBeInstanceOf(PaymentCancelledError)
-    expect(swapDelivered).not.toHaveBeenCalled()
+    expect(settleFunding).not.toHaveBeenCalled()
   })
 
   /**
@@ -204,7 +170,7 @@ describe('createFundingRequester', () => {
     requester.cancel({ reason: 'payment-in-flight' })
     requester.cancel({ reason: 'payment-unconfirmed', error: unconfirmed })
     await expect(running).rejects.toBe(unconfirmed)
-    expect(swapDelivered).not.toHaveBeenCalled()
+    expect(settleFunding).not.toHaveBeenCalled()
   })
 
   /**
@@ -221,7 +187,7 @@ describe('createFundingRequester', () => {
     requester.cancel({ reason: 'use-widget' })
     await expect(running).rejects.toBeInstanceOf(UseWidgetError)
     expect(requester.pending).toBeUndefined()
-    expect(swapDelivered).not.toHaveBeenCalled()
+    expect(settleFunding).not.toHaveBeenCalled()
   })
 
   // The extend dialog opens the card shop's popup on exactly this type; any
@@ -234,13 +200,6 @@ describe('createFundingRequester', () => {
     requester.cancel({ reason: 'use-card' })
     await expect(running).rejects.toBeInstanceOf(UseCardError)
     expect(requester.pending).toBeUndefined()
-    expect(swapDelivered).not.toHaveBeenCalled()
-  })
-
-  it('refuses the operation when no rail can carry the money', async () => {
-    const requester = createFundingRequester(account)
-    resolvePaymentRail.mockResolvedValue(undefined)
-    await expect(requester.request(need)).rejects.toThrow(/No payment route/)
-    expect(requester.pending).toBeUndefined()
+    expect(settleFunding).not.toHaveBeenCalled()
   })
 })

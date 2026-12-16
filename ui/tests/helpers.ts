@@ -461,7 +461,7 @@ export const DRIVE_FUNDING = {
  * means `quoteFunding` always comes back needing zero, so a suite that calls
  * this gets the method chooser (which opens either way) but never the pay
  * screens behind it, and never exercises a payment rail
- * (`gnosis-direct.ts` and friends) — those are covered by
+ * (`wallet/src/payment/`) — those are covered by
  * `payment-rail.test.ts` and the multichain unit/fork tests, not here.
  */
 export async function fundPostageSigner(

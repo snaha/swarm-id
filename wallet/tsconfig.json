@@ -4,7 +4,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node", "vite/client"],
+    "types": ["node", "svelte", "vite/client"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
@@ -13,6 +13,19 @@
     // Files shared with the identity UI resolve their imports here, not in `ui/`.
     "paths": {
       "$ui/*": ["../ui/src/lib/*"],
+      "$lib/*": ["../ui/src/lib/*"],
+      "@snaha/swarm-id": ["./src/swarm-id.ts"],
+      "@swarm-id/multichain": ["../multichain/src/index.ts"],
+      "@swarm-id/multichain/dev": ["../multichain/src/dev.ts"],
+      "@internationalized/date": ["./node_modules/@internationalized/date"],
+      "@lucide/svelte/*": ["./node_modules/@lucide/svelte/dist/*"],
+      "bits-ui": ["./node_modules/bits-ui"],
+      "cafe-utility": ["./node_modules/cafe-utility"],
+      "clsx": ["./node_modules/clsx"],
+      "svelte": ["./node_modules/svelte"],
+      "svelte/*": ["./node_modules/svelte/*"],
+      "tailwind-merge": ["./node_modules/tailwind-merge"],
+      "tailwind-variants": ["./node_modules/tailwind-variants"],
       "viem": ["./node_modules/viem"],
       "viem/*": ["./node_modules/viem/*"],
       "zod": ["./node_modules/zod"]

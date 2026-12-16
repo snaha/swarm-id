@@ -245,7 +245,8 @@ well as the app's secret, and the iframe began keeping the session across reload
 - **Wallet libraries were added to the identity site.** WalletConnect and Coinbase Wallet
   made a wallet usable on browsers with no extension. The cost is a large set of third-party
   code running on the origin that holds the vault
-  ([#734](https://github.com/snaha/swarm-id/issues/734)).
+  ([#734](https://github.com/snaha/swarm-id/issues/734)). They have since moved to an origin
+  of their own ([#1139](https://github.com/snaha/swarm-id/issues/1139)).
 - **Self-hosting became a supported deployment.** It moves the trust from one host to the
   app's own. It also raised the next question: the app, not the user, picks the identity
   site the user types their phrase into

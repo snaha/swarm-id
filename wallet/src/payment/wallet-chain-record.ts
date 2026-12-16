@@ -28,7 +28,7 @@
  */
 import type { Chain } from 'viem'
 
-import { type EthereumProvider, switchWalletChain } from '$lib/payment/payment-rail'
+import { type EthereumProvider, switchWalletChain } from './payment-rail'
 
 export function createWalletChainRecord() {
   let recorded: number | undefined

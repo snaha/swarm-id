@@ -59,7 +59,7 @@ Master Key (from the account's BIP-39 seed entropy)
 - **demo/**: Demo dApp showing library integration
 - **docs-site/** ([AGENTS.md](docs-site/AGENTS.md)): Starlight (Astro) documentation website
 - **signaling/**: `@swarm-id/signaling` — account-bus signaling and relay server
-- **wallet/**: `@swarm-id/wallet` — connects Ethereum wallets for the identity UI, on an origin of its own ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md)). Outside the pnpm workspace, with its own lockfile: `pnpm install:wallet`, `pnpm --dir wallet <script>`. It compiles a few files from `ui/src/lib`, so a package it lacks breaks it there
+- **wallet/**: `@swarm-id/wallet` — connects Ethereum wallets and takes payments for the identity UI, on an origin of its own ([docs/Wallet-Origin-Isolation.md](docs/Wallet-Origin-Isolation.md)). Outside the pnpm workspace, with its own lockfile: `pnpm install:wallet`, `pnpm --dir wallet <script>`. It compiles files from `ui/src/lib`, `multichain/src` and `lib/src/utils`, so a package it lacks breaks it there
 - **multichain/**: `@swarm-id/multichain` — postage contract writes, cross-chain funding, the local solver
 - **eslint-rules/**: `@swarm-id/eslint-rules` — the license-header lint rules every package shares
 - **scripts/**: `swarm-id-scripts` — one-off benchmarks, outside the pnpm workspace
@@ -143,7 +143,7 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 - E2E and browser tests (`tests/*.test.ts` in `ui/` and `demo/`): Playwright
 - Integration tests against a local Bee cluster (`lib/test/integration/`): Vitest, run in CI by
   `integration-tests.yml`
-- Live tests against a real Bee (`lib/test/live/`, `ui/`'s `test:live`): Vitest/Playwright, opt-in
+- Live tests against a real Bee (`lib/test/live/`, `wallet/`'s `test:live`): Vitest, opt-in
 
 ## Version control conventions
 

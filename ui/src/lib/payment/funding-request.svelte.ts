@@ -3,19 +3,17 @@
 /**
  * The dialogs' funding seam: turns a `FundingNeed` raised mid-operation into a
  * pending payment the UI surfaces, resolving once the money has landed.
- *
- * A rail is the only way to fund an operation; when none resolves, this throws.
  */
+import type { SwapInput } from '@swarm-id/multichain'
+
 import {
-  type FundingNeed,
+  type OperationNeed,
   type OperationStep,
   PaymentCancelledError,
   type RequestFunding,
 } from '$lib/payment/drive-operation'
-import { type FundingQuote, swapDelivered } from '$lib/payment/funding'
+import { settleFunding } from '$lib/payment/funding'
 import { CARD_SHOP_HOST, WIDGET_HOST } from '$lib/payment/multichain-widget'
-import type { PaymentRail } from '$lib/payment/payment-rail'
-import { resolvePaymentRail } from '$lib/payment/resolve-rail'
 import type { Account } from '$lib/types'
 
 /**
@@ -73,16 +71,6 @@ export class UseCardError extends Error {
 }
 
 /**
- * A need awaiting payment, with the rail it would be paid through. Not the
- * quote: the default method needs none, so pricing is deferred to the screen
- * that chose the built-in engine rather than held in front of the dialog.
- */
-export interface PendingPayment {
-  need: FundingNeed
-  rail: PaymentRail
-}
-
-/**
  * How a pending request is being abandoned. No options is the ordinary case:
  * the user backed out, or the dialog went away, with nothing signed.
  *
@@ -122,7 +110,7 @@ export type CancelOptions =
 
 export interface FundingRequester {
   /** The payment currently awaiting the user, or undefined. */
-  readonly pending: PendingPayment | undefined
+  readonly pending: OperationNeed | undefined
   /**
    * Whether a funding request has been raised and not since let go. From that
    * moment the money is either with the wallet or already spent, and nothing
@@ -135,25 +123,18 @@ export interface FundingRequester {
   /** Pass to `runExtend`/`runResize` as their funding seam. */
   request: RequestFunding
   /**
-   * Called by the payment dialog once the source payment has settled, with the
-   * quote that payment was finally made against — a failed attempt is re-priced
-   * before the user pays again, and the swap must spend the figure the delivery
-   * was sized for.
+   * Called by the payment dialog once the payment is reported as arrived, with
+   * the asset it was made in: a hint for the settlement, which reads what the
+   * owner address really holds.
    */
-  resolve: (settled: FundingQuote) => void
+  resolve: (paidWith: SwapInput) => void
   /** Abandon a pending request (dialog closed / user cancelled). */
   cancel: (options?: CancelOptions) => void
 }
 
 export function createFundingRequester(account: () => Account): FundingRequester {
-  // RAW, deliberately. Plain `$state` deep-proxies what it holds, and a
-  // `PendingPayment` holds the rail — whose chain descriptors are handed
-  // straight to the wallet. A wallet sits behind a postMessage bridge, so its
-  // arguments are structured-cloned, and a Proxy cannot be cloned: the payment
-  // died on `wallet_addEthereumChain` with "could not be cloned". Nothing here
-  // mutates the value in place, only replaces it, so raw is also what it means.
-  let pending = $state.raw<PendingPayment | undefined>(undefined)
-  let settle: { resolve: (quote: FundingQuote) => void; reject: (error: Error) => void } | undefined
+  let pending = $state.raw<OperationNeed | undefined>(undefined)
+  let settle: { resolve: (paidWith: SwapInput) => void; reject: (error: Error) => void } | undefined
   // Whether a signature is with the wallet. Remembered here rather than left to
   // the screens, because the cancels that arrive afterwards come from elsewhere
   // — a closed drive dialog, an unmount — and none of them can call the wallet
@@ -172,30 +153,18 @@ export function createFundingRequester(account: () => Account): FundingRequester
   }
 
   const request: RequestFunding = async (need) => {
-    const rail = await resolvePaymentRail()
-    if (!rail) {
-      throw new Error('No payment route is available for this operation.')
-    }
     paymentInFlight = false
-    // Straight to the screens, unpriced. The default method is the widget,
-    // which needs no quote of ours at all, so pricing the built-in rail here
-    // would hold an empty dialog behind an RPC round-trip nobody had asked for
-    // yet. The built-in path prices itself when it is chosen — including the
-    // "already covered, nothing to pay" case, which it settles rather than
-    // showing.
-    pending = { need, rail }
+    // Unpriced: the default method, the widget, needs no quote of ours, and the
+    // built-in one prices itself when it is chosen.
+    pending = need
     // From here the operation is committed enough that cancelling it costs the
     // user money; see `armed` on the interface.
     armed = true
-    // Settles with the quote the payment was finally made against: the screens
-    // re-price after a failed attempt, and the swap has to spend the figure
-    // the delivery that actually happened was sized for.
-    const quote = await new Promise<FundingQuote>((resolve, reject) => {
+    const paidWith = await new Promise<SwapInput>((resolve, reject) => {
       settle = { resolve, reject }
     })
-    // The rail delivered xDAI to the owner address; turn it into the BZZ the
-    // operation needs. Not attempt-guarded — the payment already happened.
-    await swapDelivered(account().derivationKey, quote)
+    // Not attempt-guarded: the payment already happened.
+    await settleFunding(account().derivationKey, need, paidWith)
   }
 
   return {
@@ -206,12 +175,12 @@ export function createFundingRequester(account: () => Account): FundingRequester
       return armed
     },
     request,
-    resolve(settled) {
+    resolve(paidWith) {
       pending = undefined
       paymentInFlight = false
       // `armed` deliberately stays: the payment landed, so from here to the end
       // of the operation a cancel spends money for nothing.
-      settle?.resolve(settled)
+      settle?.resolve(paidWith)
       settle = undefined
     },
     cancel(options) {

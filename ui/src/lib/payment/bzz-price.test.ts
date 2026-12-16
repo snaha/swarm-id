@@ -11,7 +11,7 @@ const XDAI = 10n ** 18n
 
 /**
  * The conversion only. How the resulting dollars are rendered belongs to
- * `displayUsd`, and is pinned in payment-rail.test.ts.
+ * `displayUsd`, and is pinned in display-amount.test.ts.
  */
 describe('usdForPlur', () => {
   it('prices a whole BZZ at the quoted rate', () => {

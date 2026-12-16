@@ -22,7 +22,7 @@ import type { Chain } from 'viem'
  * withholding it from the repo protects nothing, and would cost a setup step on
  * every dev machine and a configured value in every deployment — which is how a
  * picker silently ends up injected-only in one of them. Same shape as
- * `busSignalingUrl` in `$lib/bus-signaling-url`.
+ * `busSignalingUrl` in the identity UI.
  *
  * What keeps a committed id from being someone else's free relay quota is the
  * allowlist on the Reown project, which must name every origin that serves this

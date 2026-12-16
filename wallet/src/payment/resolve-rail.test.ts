@@ -3,14 +3,15 @@
 import { foundry, gnosis, mainnet } from 'viem/chains'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ChainIdentity } from '$lib/payment/chain'
+import type { ChainIdentity } from '$ui/payment/chain-client'
+
 import {
   NATIVE_CURRENCY,
   type PaymentRail,
   type PaymentToken,
   type QuoteRequest,
-} from '$lib/payment/payment-rail'
-import { combineRails, resolvePaymentRail } from '$lib/payment/resolve-rail'
+} from './payment-rail'
+import { combineRails, resolvePaymentRail } from './resolve-rail'
 
 const USDC: PaymentToken = {
   address: '0x2a22f9c3b484c3629090feed35f17ff8f88f76f0',
@@ -32,10 +33,10 @@ const { chainIdentity, resolveLocalRail, resolveGnosisDirectRail } = vi.hoisted(
   resolveGnosisDirectRail: vi.fn(),
 }))
 
-vi.mock('$lib/payment/chain', () => ({ chainIdentity }))
-vi.mock('$lib/payment/dev-funding', () => ({ resolveLocalRail }))
-vi.mock('$lib/payment/gnosis-direct', () => ({ resolveGnosisDirectRail }))
-vi.mock('$lib/payment/relay', () => ({ relayRail: stubRail([mainnet], {}) }))
+vi.mock('$ui/payment/chain-client', () => ({ chainIdentity }))
+vi.mock('../dev-rail', () => ({ resolveLocalRail }))
+vi.mock('./gnosis-direct', () => ({ resolveGnosisDirectRail }))
+vi.mock('./relay', () => ({ createRelayRail: () => stubRail([mainnet], {}) }))
 
 function stubRail(chains: PaymentRail['chains'], tokens: Record<number, PaymentToken[]>) {
   return {
@@ -46,7 +47,7 @@ function stubRail(chains: PaymentRail['chains'], tokens: Record<number, PaymentT
         handle: undefined,
         amountFormatted: '',
         amountUsd: '',
-        delivers: { input: 'xdai' as const, amount: 0n },
+        delivers: 'xdai' as const,
         charges: [],
       }),
     ),
@@ -133,7 +134,7 @@ describe('resolvePaymentRail', () => {
     )
     resolveGnosisDirectRail.mockResolvedValue(direct)
     resolveLocalRail.mockResolvedValue(local)
-    const rail = await resolvePaymentRail()
+    const rail = await resolvePaymentRail({ gnosisRpcUrl: 'https://rpc.example' })
     return rail?.chains.map((chain) => chain.id)
   }
 
@@ -187,6 +188,8 @@ describe('resolvePaymentRail', () => {
   it('has no rail to give when neither half resolves', async () => {
     chainIdentity.mockImplementation(identity('unsupported'))
     resolveGnosisDirectRail.mockResolvedValue(undefined)
-    await expect(resolvePaymentRail()).resolves.toBeUndefined()
+    await expect(
+      resolvePaymentRail({ gnosisRpcUrl: 'https://rpc.example' }),
+    ).resolves.toBeUndefined()
   })
 })

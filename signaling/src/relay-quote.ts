@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The keyed half of the bridged payment rail (`ui/src/lib/payment/relay.ts`).
+ * The keyed half of the bridged payment rail (`wallet/src/payment/relay.ts`).
  *
  * Relay prices a payment only for a request that carries an API key, and a key
  * in the UI's bundle is a published key. So the UI asks here, and this adds the
@@ -21,7 +21,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 
-/** Where the UI posts. Its own copy is in `ui/src/lib/payment/relay.ts`. */
+/** Where the wallet app posts. The other copy is in `ui/src/lib/payment/relay-quote-url.ts`. */
 export const RELAY_QUOTE_PATH = '/relay/quote/v3'
 
 const RELAY_API_URL = 'https://api.relay.link'

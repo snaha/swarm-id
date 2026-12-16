@@ -28,6 +28,8 @@
     leading?: Snippet
     /** Hide the X button while an operation is pending. */
     dismissable?: boolean
+    /** False where the page underneath draws its own (the wallet app's frame). */
+    backdrop?: boolean
     onclose: () => void
     class?: string
     children: Snippet
@@ -38,6 +40,7 @@
     label,
     leading,
     dismissable = true,
+    backdrop = true,
     onclose,
     class: className,
     children,
@@ -133,7 +136,12 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<div class="bg-background/60 fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm">
+<div
+  class={cn(
+    'fixed inset-0 z-50 flex items-center justify-center',
+    backdrop && 'bg-background/60 backdrop-blur-sm',
+  )}
+>
   <div
     bind:this={panel}
     role="dialog"

@@ -8,7 +8,12 @@ const config: KnipConfig = {
     'src/env.ts',
     'src/routes/**/*',
     'src/**/*.{test,spec}.ts',
-    // The wallet app (`wallet/`), outside the workspace, imports it too.
+    // What the wallet app (`wallet/`), outside the workspace, imports as `$ui`.
+    'src/lib/attempt.ts',
+    'src/lib/components/swarm-mark.ts',
+    'src/lib/components/ui/{button,dialog,select}/index.ts',
+    'src/lib/crypto/signature.ts',
+    'src/lib/payment/{chain-client,display-amount,funding-quote}.ts',
     'src/lib/wallet-app/protocol.ts',
   ],
   paths: {

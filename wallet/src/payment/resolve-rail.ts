@@ -8,11 +8,12 @@
  * no risk of an initialisation cycle. This module is where knowing about every
  * rail is allowed.
  */
-import { chainIdentity } from '$lib/payment/chain'
-import { resolveLocalRail } from '$lib/payment/dev-funding'
-import { resolveGnosisDirectRail } from '$lib/payment/gnosis-direct'
-import type { PaymentRail, PaymentToken } from '$lib/payment/payment-rail'
-import { relayRail } from '$lib/payment/relay'
+import { chainIdentity } from '$ui/payment/chain-client'
+
+import { resolveLocalRail } from '../dev-rail'
+import { resolveGnosisDirectRail } from './gnosis-direct'
+import type { PaymentEndpoints, PaymentRail, PaymentToken } from './payment-rail'
+import { createRelayRail } from './relay'
 
 /**
  * Present several rails as one, dispatching on the chain AND token the user
@@ -89,7 +90,7 @@ export function combineRails(rails: PaymentRail[]): PaymentRail {
  *   user-editable, so a shipped build can reach this.
  * - **A production build never fakes a payment.** What keeps the dev rail out
  *   of the bundle is not this check — a dead branch does not remove a static
- *   import — but the build-time swap behind `$lib/payment/dev-funding`.
+ *   import — but the build-time swap behind `../dev-rail`.
  * - **On a PROVEN dev chain, a bridged rail exists only if the local source
  *   chain is up.** Without one there is still the direct path, which needs
  *   nothing but the chain the app is already talking to.
@@ -99,23 +100,25 @@ export function combineRails(rails: PaymentRail[]): PaymentRail {
  *   offered is the honest answer.
  *
  * @returns the rail to pay through, or undefined when there is none — which is
- *   an error at the funding seam, not a licence to conjure the money.
+ *   an error on the pay screens, not a licence to conjure the money.
  */
-export async function resolvePaymentRail(): Promise<PaymentRail | undefined> {
-  const direct = await resolveGnosisDirectRail()
-  const bridged = await resolveBridgedRail()
+export async function resolvePaymentRail(
+  endpoints: PaymentEndpoints,
+): Promise<PaymentRail | undefined> {
+  const direct = await resolveGnosisDirectRail(endpoints.gnosisRpcUrl)
+  const bridged = await resolveBridgedRail(endpoints)
   const rails = [direct, bridged].filter((rail) => rail !== undefined)
   return rails.length > 0 ? combineRails(rails) : undefined
 }
 
 /** The rail for chains other than the destination itself. */
-async function resolveBridgedRail(): Promise<PaymentRail | undefined> {
-  const identity = await chainIdentity().catch(() => undefined)
+async function resolveBridgedRail(endpoints: PaymentEndpoints): Promise<PaymentRail | undefined> {
+  const identity = await chainIdentity(endpoints.gnosisRpcUrl).catch(() => undefined)
   // Relay's delivery chain is fixed (`toChainId` in `relay.ts`) and no quote can
   // redirect it, so it is offered only where the app watches that same chain —
   // in a shipped build as much as a dev one.
   if (identity?.kind === 'mainnet') {
-    return relayRail
+    return createRelayRail(endpoints.relayQuoteUrl)
   }
   if (!import.meta.env.DEV) {
     return undefined
@@ -123,5 +126,5 @@ async function resolveBridgedRail(): Promise<PaymentRail | undefined> {
   // Proven, not merely "not mainnet" — the same rule `chain.ts` states for the
   // dev answer, and the same one `resolveGnosisDirectRail` applies: an
   // unidentified or non-Gnosis endpoint gets no local rail to sign into.
-  return identity?.kind === 'dev' ? resolveLocalRail() : undefined
+  return identity?.kind === 'dev' ? resolveLocalRail(endpoints) : undefined
 }

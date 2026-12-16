@@ -20,7 +20,7 @@
   } from '@snaha/swarm-id/internal'
   import { gnosisMainnetSettings } from '@swarm-id/multichain'
   import { DEV_FAUCET_ADDRESS } from '@swarm-id/multichain/dev'
-  import { type Chain, formatUnits, parseUnits } from 'viem'
+  import { formatUnits, parseUnits } from 'viem'
 
   import { resolve } from '$app/paths'
 
@@ -36,7 +36,6 @@
   import { Select } from '$lib/components/ui/select'
   import { Switch } from '$lib/components/ui/switch'
   import { Tabs } from '$lib/components/ui/tabs'
-  import { onboard } from '$lib/crypto/onboard'
   import {
     ANVIL_ACCOUNT,
     DEV_BATCH_DEPTH,
@@ -49,18 +48,22 @@
     sendFromFaucet,
   } from '$lib/dev/chain-funding'
   import {
+    type WalletNetwork,
+    addWalletNetwork,
+    connectInjectedWallet,
+    walletNetworks,
+  } from '$lib/dev/injected-wallet'
+  import {
     localSourceRpcUrl,
     sourceEthBalance,
     sourceUsdcBalance,
-  } from '$lib/dev/local-payment-rail'
+  } from '$lib/dev/local-source-chain'
   import { postageStampsStore } from '$lib/dev/postage-stamps.svelte'
   import { syncStore } from '$lib/dev/sync.svelte'
   import { DRIVE_SIZE_BREAKPOINTS, formatBytes } from '$lib/drives'
   import { chainIdentity, evictChainCaches, probeChainId } from '$lib/payment/chain'
   import { fetchExistingBatchFromChain } from '$lib/payment/contract'
   import { CARD_SHOP_HOST, WIDGET_HOST } from '$lib/payment/multichain-widget'
-  import { type EthereumProvider, switchWalletChain } from '$lib/payment/payment-rail'
-  import { resolvePaymentRail } from '$lib/payment/resolve-rail'
   import routes from '$lib/routes'
   import { accountsStore } from '$lib/stores/accounts.svelte'
   import { devSettingsStore } from '$lib/stores/dev-settings.svelte'
@@ -408,22 +411,14 @@
    *
    * The signer prefill above is the address an operation SPENDS from; the
    * wallet is the one it is paid from, and testing a payment starts with that
-   * one holding something. Through the same web3-onboard instance the payment
-   * screens use, so there is one wallet picker and one notion of "connected"
-   * — an already-connected wallet is read from its state rather than prompted
-   * for again.
+   * one holding something. The injected wallet only: any other is
+   * connected inside the wallet app, so paste its address instead.
    */
   async function useConnectedWallet() {
     faucetError = ''
     faucetWalletBusy = true
     try {
-      const connected = onboard.state.get().wallets
-      const wallets = connected.length > 0 ? connected : await onboard.connectWallet()
-      const address = wallets[0]?.accounts[0]?.address
-      if (!address) {
-        throw new Error('No wallet connected — select one and try again.')
-      }
-      connectedWallet = new EthAddress(address).toChecksum()
+      connectedWallet = new EthAddress(await connectInjectedWallet()).toChecksum()
       faucetTo = connectedWallet
     } catch (error) {
       // A declined prompt leaves the recipient box exactly as it was.
@@ -665,39 +660,24 @@
 
   // RAW: these descriptors are handed to a wallet, which structured-clones its
   // arguments, and a `$state` proxy cannot be cloned.
-  let walletChains = $state.raw<Chain[]>([])
+  let offeredNetworks = $state.raw<WalletNetwork[]>([])
   let walletMessage = $state('')
 
-  // Read from the resolved rails rather than listed here, so this offers
-  // exactly the chains the payment screens will ask the wallet for.
   $effect(() => {
     if (activeTab === 'chain') {
-      void resolvePaymentRail().then((rail) => {
-        walletChains = rail ? [...rail.chains] : []
-      })
+      const rpcUrl = networkSettingsStore.gnosisRpcUrl
+      void chainIdentity(rpcUrl)
+        .then((identity) => (offeredNetworks = walletNetworks(identity.kind, rpcUrl)))
+        .catch(() => (offeredNetworks = []))
     }
   })
 
-  /**
-   * Add a chain to the injected wallet, and switch to it.
-   *
-   * Adding is what makes a wallet show a balance for a network at all, so doing
-   * it here means the payment screens are reached with something already
-   * visible rather than an account that looks empty.
-   */
-  async function addChainToWallet(chain: Chain) {
+  /** Adding a network is what makes a wallet show a balance for it at all. */
+  async function addNetworkToWallet(target: WalletNetwork) {
     walletMessage = ''
-    const injected = (window as { ethereum?: EthereumProvider }).ethereum
-    if (!injected) {
-      walletMessage = '❌ No injected wallet found — is MetaMask installed and enabled here?'
-      return
-    }
     try {
-      // MetaMask ignores chain requests from a site it has never been connected
-      // to, so ask for accounts first even though nothing here needs one.
-      await injected.request({ method: 'eth_requestAccounts' })
-      await switchWalletChain(injected, chain.id, walletChains)
-      walletMessage = `✅ ${chain.name} added — the wallet is on it now.`
+      await addWalletNetwork(target)
+      walletMessage = `✅ ${target.chainName} added — the wallet is on it now.`
     } catch (e) {
       walletMessage = `❌ ${e instanceof Error ? e.message : String(e)}`
     }
@@ -1708,15 +1688,15 @@ Check console logs for details:
         a second RPC for one ("network already exists") — so a switch keeps landing on the real chain
         and every payment is refused at the genesis check.
       </p>
-      {#if walletChains.length === 0}
+      {#if offeredNetworks.length === 0}
         <p class="text-muted-foreground text-sm">
           No payment chains resolved — is the Gnosis RPC in Network settings reachable?
         </p>
       {:else}
         <div class="flex flex-wrap items-center gap-2">
-          {#each walletChains as chain (chain.id)}
-            <Button variant="secondary" onclick={() => addChainToWallet(chain)}>
-              Add {chain.name}
+          {#each offeredNetworks as network (network.chainId)}
+            <Button variant="secondary" onclick={() => addNetworkToWallet(network)}>
+              Add {network.chainName}
             </Button>
           {/each}
         </div>

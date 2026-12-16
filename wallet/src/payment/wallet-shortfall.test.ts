@@ -3,7 +3,7 @@
 import { parseUnits } from 'viem'
 import { describe, expect, it } from 'vitest'
 
-import { type Charge, NATIVE_CURRENCY } from '$lib/payment/payment-rail'
+import { type Charge, NATIVE_CURRENCY } from './payment-rail'
 
 import { shortfallMessage } from './wallet-shortfall'
 

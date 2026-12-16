@@ -26,7 +26,7 @@
  * surfaces as the rail's own "taken but never delivered" error instead.
  */
 import { PrivateKey } from '@ethersphere/bee-js'
-import { type Page, expect, test } from '@playwright/test'
+import { type FrameLocator, type Page, expect, test } from '@playwright/test'
 
 import {
   CHAIN_RPC_URL,
@@ -41,10 +41,15 @@ const SOURCE_RPC_URL = process.env.SOURCE_RPC_URL ?? 'http://localhost:31337'
 const SOURCE_CHAIN_ID = 31337
 /** The destination chain, which is also a source you can pay from directly. */
 const GNOSIS_CHAIN_ID = 100
+/** The wallet app, which draws every screen past the method chooser (`wallet/`). */
+const WALLET_APP_URL = 'http://localhost:5530'
 const BEE_NODE_URL = 'http://localhost:1633/'
 
 /** Deposit → solver fill → swap → createBatch spans a lot of chain time. */
 const PAYMENT_TIMEOUT_MS = 180_000
+
+/** The wallet app loading for the first time, from a dev server. */
+const WALLET_APP_TIMEOUT_MS = 30_000
 
 /** Anvil's first prefunded account — the "wallet" the injected provider is. */
 const WALLET_ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
@@ -60,6 +65,9 @@ const BATCHES_SELECTOR = '0xc81e25ab'
 const ZERO_ADDRESS_WORD = '0'.repeat(64)
 
 const PROBE_TIMEOUT_MS = 2000
+
+/** What the injected wallet logs per transaction: its frame is gone once the payment ends. */
+const SEND_MARKER = 'test-wallet: eth_sendTransaction'
 
 async function sourceChainReachable(): Promise<boolean> {
   try {
@@ -100,7 +108,7 @@ async function injectPayingWallet(
   { misroutedGnosis = false, address = WALLET_ADDRESS } = {},
 ) {
   await page.addInitScript(
-    ([sourceRpc, gnosisRpc, address, sourceChainId, gnosisChainId, misrouted]) => {
+    ([sourceRpc, gnosisRpc, address, sourceChainId, gnosisChainId, misrouted, sendMarker]) => {
       const sourceHex = `0x${Number(sourceChainId).toString(16)}`
       const gnosisHex = `0x${Number(gnosisChainId).toString(16)}`
       // Both chains a wallet can be asked to pay from: the destination itself
@@ -121,11 +129,6 @@ async function injectPayingWallet(
       // knows chain 100 — that is the whole trap.
       const added = new Set<string>(misrouted ? [gnosisHex] : [])
       const listeners: Array<(value: unknown) => void> = []
-      // Signature count, for asserting HOW MANY times the flow asked the user
-      // to sign — one deposit for a native payment, approve + deposit for a
-      // token one.
-      let sends = 0
-      Object.defineProperty(window, '__walletSends', { get: () => sends })
 
       async function rpc(method: string, params: unknown[]) {
         const response = await fetch(endpoints[chainId] ?? (sourceRpc as string), {
@@ -196,7 +199,9 @@ async function injectPayingWallet(
             }
             default:
               if (method === 'eth_sendTransaction') {
-                sends += 1
+                // For asserting HOW MANY times the flow asked the user to sign —
+                // one deposit for a native payment, approve + deposit for a token one.
+                console.log(sendMarker)
               }
               return rpc(method, params)
           }
@@ -217,6 +222,7 @@ async function injectPayingWallet(
       SOURCE_CHAIN_ID,
       GNOSIS_CHAIN_ID,
       misroutedGnosis,
+      SEND_MARKER,
     ] as const,
   )
 }
@@ -235,6 +241,21 @@ async function seedPaidEnvironment(page: Page) {
     },
     [CHAIN_RPC_URL, BEE_NODE_URL, SOURCE_RPC_URL] as const,
   )
+}
+
+function walletApp(page: Page): FrameLocator {
+  return page.frameLocator(`iframe[src^="${WALLET_APP_URL}"]`)
+}
+
+/** How many transactions the wallet was asked to sign, counted in its own frame. */
+function countSends(page: Page): { sends: number } {
+  const counted = { sends: 0 }
+  page.on('console', (message) => {
+    if (message.text() === SEND_MARKER) {
+      counted.sends += 1
+    }
+  })
+  return counted
 }
 
 /** The batch the account ended up with, read out of its stored record. */
@@ -362,12 +383,14 @@ async function openPaymentAndConnect(
     timeout: PAYMENT_TIMEOUT_MS,
   })
 
-  // 2. Connect, through web3-onboard's own wallet chooser. This is the step
-  //    that was unreachable until the overlay z-index was fixed. Connecting
-  //    also offers the chain to the wallet, so a balance is visible before Pay.
+  // 2. Connect, through web3-onboard's own wallet chooser, in the wallet app.
+  //    Connecting also offers the chain to the wallet, so a balance is visible
+  //    before Pay.
   await page.getByRole('button', { name: 'Connect wallet' }).click()
-  await page.getByRole('button', { name: 'MetaMask' }).click()
-  await expect(page.getByText('Connected wallet')).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
+  const app = walletApp(page)
+  await app.getByRole('button', { name: 'MetaMask' }).click({ timeout: WALLET_APP_TIMEOUT_MS })
+  await expect(app.getByText('Connected wallet')).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
+  return app
 }
 
 /**
@@ -382,12 +405,12 @@ async function buyPayingFrom(
   chainId: number,
   { tokenAddress, misroutedGnosis }: { tokenAddress?: string; misroutedGnosis?: boolean } = {},
 ) {
-  await openPaymentAndConnect(page, { misroutedGnosis })
+  const app = await openPaymentAndConnect(page, { misroutedGnosis })
 
   // 3. Pick the chain — and token — to pay from, rather than relying on what
   //    leads the list: the ordering is a product decision and should not
   //    silently decide which route this test covers.
-  const dialog = page.getByRole('dialog')
+  const dialog = app.getByRole('dialog')
   await chooseOption(dialog.getByRole('combobox').first(), String(chainId))
   if (tokenAddress) {
     await chooseOption(dialog.getByRole('combobox').nth(1), tokenAddress)
@@ -395,10 +418,10 @@ async function buyPayingFrom(
 
   // 4. A quote has to arrive before Pay is live — the button is disabled until
   //    the rail prices the delivery.
-  const pay = page.getByRole('button', { name: 'Pay with your wallet' })
+  const pay = app.getByRole('button', { name: 'Pay with your wallet' })
   await expect(pay).toBeEnabled({ timeout: PAYMENT_TIMEOUT_MS })
   // The breakdown is priced in the source token, per the designs.
-  await expect(page.getByText(/xBZZ/)).toBeVisible()
+  await expect(app.getByText(/xBZZ/)).toBeVisible()
 
   // 5. Pay. The wallet starts on Ethereum mainnet, so this negotiates a network
   //    switch to whichever chain was chosen before it can send anything.
@@ -434,13 +457,14 @@ test('paying from another chain goes through the rail and its solver', async ({ 
   test.setTimeout(PAYMENT_TIMEOUT_MS * 2)
   // The chain is long-lived and other runs have paid into it, so the deposit is
   // judged by a rise rather than by the balance being non-zero.
+  const wallet = countSends(page)
   const depositedBefore = await sourceBalance(LOCAL_SOLVER_ADDRESS)
   await buyPayingFrom(page, SOURCE_CHAIN_ID)
   // The deposit was real: the wallet's money actually reached the solver on
   // the source chain, rather than the flow completing on a faucet transfer.
   expect(await sourceBalance(LOCAL_SOLVER_ADDRESS)).toBeGreaterThan(depositedBefore)
   // One signature: the deposit is the payment, nothing to approve first.
-  expect(await page.evaluate(() => (window as { __walletSends?: number }).__walletSends)).toBe(1)
+  expect(wallet.sends).toBe(1)
   await expectDriveOwnedBySigner(page)
 })
 
@@ -459,11 +483,12 @@ test('paying in a token takes an approve first, and the solver pulls it', async 
   // 100 USDC — comfortably above any quote, so the approve is what gates the
   // pull, not the balance.
   await mintUsdcTo(WALLET_ADDRESS, 100_000_000n)
+  const wallet = countSends(page)
   const pulledBefore = await sourceUsdc(LOCAL_SOLVER_ADDRESS)
   await buyPayingFrom(page, SOURCE_CHAIN_ID, { tokenAddress: SOURCE_USDC_ADDRESS })
   // Two signatures, the way Relay's own ERC-20 step model reads: the approve
   // granting the solver its pull, then the value-less deposit.
-  expect(await page.evaluate(() => (window as { __walletSends?: number }).__walletSends)).toBe(2)
+  expect(wallet.sends).toBe(2)
   // The pull was real: the solver collected the token before it filled.
   expect(await sourceUsdc(LOCAL_SOLVER_ADDRESS)).toBeGreaterThan(pulledBefore)
   await expectDriveOwnedBySigner(page)
@@ -480,14 +505,14 @@ test('a wallet short of the price is told so, and Check again lets it pay once f
     .publicKey()
     .address()
     .toChecksum()
-  await openPaymentAndConnect(page, { address })
+  const app = await openPaymentAndConnect(page, { address })
 
-  const dialog = page.getByRole('dialog')
+  const dialog = app.getByRole('dialog')
   await chooseOption(dialog.getByRole('combobox').first(), String(SOURCE_CHAIN_ID))
   await chooseOption(dialog.getByRole('combobox').nth(1), SOURCE_USDC_ADDRESS)
 
   const shortfall = dialog.getByText('not enough for this payment')
-  const pay = page.getByRole('button', { name: 'Pay with your wallet' })
+  const pay = app.getByRole('button', { name: 'Pay with your wallet' })
   await expect(shortfall).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
   await expect(pay).toBeDisabled()
 
@@ -502,12 +527,45 @@ test('a wallet short of the price is told so, and Check again lets it pay once f
 
 test('changing wallet disconnects it and brings the picker back', async ({ page }) => {
   test.setTimeout(PAYMENT_TIMEOUT_MS)
-  await openPaymentAndConnect(page)
+  const app = await openPaymentAndConnect(page)
 
-  await page.getByRole('button', { name: 'Change wallet' }).click()
+  await app.getByRole('button', { name: 'Change wallet' }).click()
+  await expect(app.getByText('Connected wallet')).toBeHidden()
+  await app.getByRole('button', { name: 'MetaMask' }).click()
+  await expect(app.getByText('Connected wallet')).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
+})
+
+test('backing out of the wallet app returns to the method chooser, and leaves no frame', async ({
+  page,
+}) => {
+  test.setTimeout(PAYMENT_TIMEOUT_MS)
+  const app = await openPaymentAndConnect(page)
+
+  await app.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByText('Connect wallet to proceed')).toBeVisible()
-  await expect(page.getByText('Connected wallet')).toBeHidden()
-  await page.getByRole('button', { name: 'Connect wallet' }).click()
-  await page.getByRole('button', { name: 'MetaMask' }).click()
-  await expect(page.getByText('Connected wallet')).toBeVisible({ timeout: PAYMENT_TIMEOUT_MS })
+  await expect(page.locator(`iframe[src^="${WALLET_APP_URL}"]`)).toHaveCount(0)
+})
+
+test('the wallet app is told the owner address, never its key', async ({ page }) => {
+  test.setTimeout(PAYMENT_TIMEOUT_MS * 2)
+  // Everything that crosses into the app, recorded from inside it.
+  const received: string[] = []
+  await page.exposeBinding('recordRequest', (_source, data: string) => void received.push(data))
+  await page.addInitScript((walletOrigin) => {
+    if (location.origin !== walletOrigin) return
+    const { recordRequest } = window as unknown as { recordRequest: (data: string) => void }
+    window.addEventListener('message', ({ ports }) => {
+      ports[0]?.addEventListener('message', ({ data }) =>
+        recordRequest(JSON.stringify(data, (_key, v) => (typeof v === 'bigint' ? String(v) : v))),
+      )
+    })
+  }, WALLET_APP_URL)
+
+  await buyPayingFrom(page, GNOSIS_CHAIN_ID)
+  const drive = await storedDrive(page)
+  const owner = new PrivateKey(drive!.signerKey).publicKey().address().toHex()
+  expect(received.join().toLowerCase()).toContain(owner.toLowerCase())
+  expect(received.join().toLowerCase()).not.toContain(
+    drive!.signerKey.replace(/^0x/, '').toLowerCase(),
+  )
 })

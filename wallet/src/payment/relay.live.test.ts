@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Contract test against the REAL Relay API — `pnpm --filter @swarm-id/ui test:live`.
+ * Contract test against the REAL Relay API — `pnpm --dir wallet test:live`.
  *
  * Relay is the production rail and nothing else can exercise it: the dev rail
  * reproduces the shape, not the service. But the risk worth insuring against is
@@ -28,15 +28,15 @@
  * the job red rather than quietly halving what was verified.
  */
 import { TimeoutError } from '@snaha/swarm-id'
-import { type SignalingServer, createSignalingServer } from '@swarm-id/signaling'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { type Server, createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { WALLET_CHAINS, displayAmount, displayUsd } from './payment-rail'
-import { PAYMENT_TOKENS, relayRail } from './relay'
+import { displayAmount, displayUsd } from '$ui/payment/display-amount'
 
-/** Where the rail asks for its quote: a server of this suite's own, holding the key. */
-const signalingUrl = vi.hoisted(() => ({ value: undefined as string | undefined }))
-vi.mock('$lib/bus-signaling-url', () => ({ busSignalingUrl: () => signalingUrl.value }))
+import { handleRelayQuote } from '../../../signaling/src/relay-quote'
+import { WALLET_CHAINS } from './payment-rail'
+import { PAYMENT_TOKENS, createRelayRail } from './relay'
 
 const RELAY_API_KEY = process.env.RELAY_API_KEY
 const RELAY_QUOTE_URL = 'https://api.relay.link/quote/v3'
@@ -181,7 +181,8 @@ describe('Relay quote contract', () => {
   /** Keyed by `Pair.key`, filled once — one quote per pair, not per assertion. */
   const outcomes = new Map<string, QuoteOutcome>()
   let quoted: RelayQuote | undefined
-  let server: SignalingServer | undefined
+  /** Where the rail asks for its quote: a server of this suite's own, holding the key. */
+  let server: Server | undefined
 
   /**
    * Quote the refused pairs again, up to `REFUSED_RETRIES` rounds, until the
@@ -213,8 +214,11 @@ describe('Relay quote contract', () => {
   }
 
   beforeAll(async () => {
-    server = await createSignalingServer({ port: 0, relayApiKey: RELAY_API_KEY })
-    signalingUrl.value = `ws://localhost:${server.port}`
+    const listening = createServer((request, response) => {
+      void handleRelayQuote(request, response, { apiKey: RELAY_API_KEY })
+    })
+    await new Promise<void>((resolve) => listening.listen(0, resolve))
+    server = listening
     const sweepDeadline = Date.now() + SWEEP_BUDGET_MS
     // ONE attempt per pair first, retrying nothing. The first pass therefore
     // always completes, so every refused route is named even when the budget
@@ -240,7 +244,7 @@ describe('Relay quote contract', () => {
     quoted = canonical?.status === 'quoted' ? canonical.quote : undefined
   })
 
-  afterAll(() => server?.close())
+  afterAll(() => void server?.close())
 
   it.skipIf(!process.env.CI)('is reachable, or the rest of this suite is moot', () => {
     // Only enforced in CI. Locally an offline developer should see skips, not a
@@ -327,9 +331,10 @@ describe('Relay quote contract', () => {
     if (!quoted) {
       return context.skip()
     }
+    const { port } = server!.address() as AddressInfo
     let priced
     try {
-      priced = await relayRail.quote({
+      priced = await createRelayRail(`http://localhost:${port}`).quote({
         chainId: BASE_CHAIN_ID,
         currency: NATIVE,
         user: PAYER_ADDRESS,

@@ -1,6 +1,8 @@
 *
 !wallet
 !ui/src/lib
+!lib/src/utils
+!multichain/src
 **/node_modules
 **/dist
 **/.env*
