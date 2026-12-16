@@ -20,6 +20,10 @@ sizes (2026-12-10, [#1169](https://github.com/snaha/swarm-id/issues/1169)):
 from, and `BusLeaseLive.tla` a liveness property. See "The state pointer on
 Swarm" and "Liveness".
 
+`LeaderTabs.tla` is about a design that is not built yet: one tab per browser
+claims the lane and assigns the slots of all its tabs
+([#1178](https://github.com/snaha/swarm-id/issues/1178)). See "One tab leads".
+
 ## The protocol being modelled
 
 - A device may write only while it holds the partition **and** has completed a
@@ -94,7 +98,7 @@ java -cp /path/to/tla2tools.jar tlc2.TLC -config Safe.cfg BusLease.tla
 
 Or every check but `Safe3.cfg`, `Safe.cfg` and `Pointer.cfg` at once, each
 against the outcome it must have (about 20 minutes; `FULL=1` adds the last
-two; Apalache from its
+two and the other long searches; Apalache from its
 [releases](https://github.com/apalache-mc/apalache/releases)):
 
 ```bash
@@ -324,6 +328,64 @@ a context that gave a lane back (its state could not be read) writes on its
 next attempt is the coordinator's, and a test of
 `batch-write-coordinator.test.ts` covers it.
 
+## One tab leads
+
+Today every tab claims a lane for itself, so one browser can hold two lanes of
+a batch. In the design `LeaderTabs.tla` models (#1178), one tab per browser and
+batch leads. It alone claims a lane, assigns slots and publishes the counter.
+The other tabs ask it for slots, then stamp and upload themselves.
+
+The model takes the lease itself from `BusLease.tla`: a tab that has been out of
+contact for `Wait` is ignored, and cannot write again on that connection. What
+it adds is the browser's lock, claims for several lanes at once, and slots that
+one tab grants and another uses.
+
+Its rules, each with the switch that turns it off:
+
+- **The lock only picks who claims.** Any tab may take it from another at any
+  moment, and the tab that lost it learns so later or never. The goals hold
+  whatever the timing, so when to steal the lock is a question of waiting, not
+  of safety.
+- **One browser, one lane (`OwnRule`).** A claim from the same browser, for any
+  lane of the batch, is treated as a claim for the lane the tab holds or wants.
+- **One win (`OneWin`).** Taking a lane drops the claims for the others in the
+  same step.
+- **A lane is let go only when its grants are over (`WaitForGrants`).** Every
+  slot granted on it has been used, given up or is past its time.
+- **A grant's time runs from the question (`AgeFromAsk`).** A tab counts it from
+  when it asked, not from when the answer arrived. The grant lasts as long as
+  the leader may itself still write.
+- **Acknowledged by the hold that granted (`SameHold`).** The leader publishes
+  its counter and acknowledges an upload only in the hold its slot came from.
+
+Three goals are checked: two tabs never write on one lane (`Exclusion`), the
+tabs of one browser never write on two lanes (`OneLanePerBrowser`), and no
+stamp lands on the slot of an acknowledged upload (`AckedIntact`).
+
+| Config                    | What it changes                                         | Result                                                     |
+| ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 111,789,988 states (85 minutes; `FULL=1`)        |
+| `TabsTwoDevices.cfg`      | two browsers, two lanes, one claim each, one slot       | all hold: 2,435,473 states (2½ minutes)                    |
+| `TabsTwoLanes.cfg`        | two tabs, two lanes, two claims each, no uploads        | not searched to the end yet                                |
+| `TabsThree.cfg`           | two tabs and a second browser, one claim each, one slot | not run yet                                                |
+| `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload) |
+| `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states           |
+| `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states            |
+| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 19 states                 |
+| `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 20 states                 |
+| `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 16 states                 |
+
+All at `TStop = Wait = 1` and clocks that keep time, on 2026-12-16. They are
+searches of those sizes and no more; nothing here is proved by induction.
+
+A tab that is frozen, suspended, closed or crashed needs no step of its own:
+every step is optional, so a run in which a tab does nothing while time passes
+is one of those searched.
+
+Not modelled: clocks at different rates, how an entry is published and found
+(`LanePointer.tla`; here a counter is on Swarm at once), and whether an upload
+ends. An upload whose leader is gone fails in this model.
+
 ## Three devices
 
 `ShortWait3.cfg` (`Wait < TStop`, one claim round per device) is violated in
@@ -351,4 +413,6 @@ of state files; point `-metadir` at a disk with room.
 | `flight`, `swarm`    | pointer entries on their way to Swarm, and there              |
 | `Resume`, `known`    | `LaneState.resume()`, and the entry it will not go below      |
 | `said`, `floor`      | `seq` on `lane-free`, and `BusLane.floorSeq`                  |
+| `lock`, `lead`       | the `swarm-write-<batchId>` Web Lock, and who thinks it leads |
+| `Grant`, `out`       | slots a leader assigns to a tab, and until when they count    |
 | `Lag`                | how long an entry on Swarm can stay unreadable                |
