@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-16 A drive's recorded utilization follows every write and only rises
+
+**Context.** "% used" and the "Storage full" warning read the utilization kept on the drive's record,
+which only Swarm ID's own account sync updated. A drive filled by apps read 0%
+([#1176](https://github.com/snaha/swarm-id/issues/1176)).
+
+**Decision.** The proxy records the fullest bucket of the partition it wrote after each write, and
+the record keeps the highest figure. A resize rescales it to the new depth. It stays a local
+figure: it is not published on its own account, and another device's writes do not raise it.
+
+**Why.** The counters are one partition's, so the last write alone would let an almost empty
+partition hide a full one. A write to the account record makes the account's other tabs publish it,
+so it is written only when the figure rises, which a drive's depth bounds.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

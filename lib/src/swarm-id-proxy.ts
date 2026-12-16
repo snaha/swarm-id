@@ -158,6 +158,7 @@ import {
 } from "./bus/account-delta"
 import {
   UtilizationAwareStamper,
+  calculateUtilization,
   loadUtilizationState,
 } from "./utils/batch-utilization"
 import {
@@ -2275,6 +2276,49 @@ export class SwarmIdProxy {
   }
 
   /**
+   * Keep the drive's recorded utilization at its fullest bucket, for the "%
+   * used" Swarm ID shows and the dApp reads. Never lowered: the counters are
+   * one partition's, and the other may be fuller. Stored only when it rises,
+   * because a write to the account document makes every other tab of the
+   * account publish it.
+   */
+  private recordUtilization(
+    batchId: string,
+    stamper: UtilizationAwareStamper,
+  ): void {
+    const account = this.findConnectionForParent()?.account
+    const stamp = account?.postageStamps.find(
+      (candidate) => candidate.batchID.toHex() === batchId,
+    )
+    if (!account || !stamp) return
+    const utilization = calculateUtilization(
+      stamper.getUtilizationState(),
+      stamp.depth,
+      account.partitionCount ?? 1,
+    )
+    if (utilization <= stamp.utilization) return
+    const postageStamps = account.postageStamps.map((candidate) =>
+      candidate === stamp ? { ...stamp, utilization } : candidate,
+    )
+    if (this.partitionAccount) {
+      this.partitionAccount = { ...this.partitionAccount, postageStamps }
+      this.refreshStoredPartitionAccount()
+      return
+    }
+    const manager = createAccountsStorageManager()
+    manager.save(
+      manager
+        .load()
+        .map((stored) =>
+          stored.id.equals(account.id) && !isSignedOutAccount(stored)
+            ? { ...stored, postageStamps }
+            : stored,
+        ),
+      { noRepublish: true },
+    )
+  }
+
+  /**
    * Save stamper bucket state to IndexedDB
    * Utilization-aware stamper persists bucket state automatically
    */
@@ -2295,6 +2339,8 @@ export class SwarmIdProxy {
       const buckets = stamper.getBucketUpdatesForBroadcast()
       const partition = stamper.currentPartition ?? 0
       const partitionCount = stamper.partitionCount
+
+      this.recordUtilization(drive.batchId, stamper)
 
       await stamper.flush()
 

@@ -9,25 +9,17 @@
  * tracking.
  */
 
-import {
-  Bee,
-  PrivateKey,
-  BatchId,
-  EthAddress,
-  type Chunk,
-} from "@ethersphere/bee-js"
+import { Bee, PrivateKey, EthAddress } from "@ethersphere/bee-js"
 import {
   deriveSecret,
   deriveSwarmEncryptionKey,
   BACKUP_KEY_LABEL,
 } from "../utils/key-derivation"
-import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
+import { hexToUint8Array } from "../utils/hex"
 import {
-  updateAfterWrite,
   calculateUtilization,
   UtilizationAwareStamper,
 } from "../utils/batch-utilization"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
 import type {
   AccountsStoreInterface,
   PostageStampsStoreInterface,
@@ -64,9 +56,6 @@ export interface SyncAccountOptions {
   /** Store providing postage stamp runtime access (stamper/utilization) */
   postageStampsStore: PostageStampsStoreInterface
 
-  /** Utilization store for browser-based utilization tracking */
-  utilizationStore: UtilizationStoreDB
-
   /**
    * This context's lanes on the account bus. A batch split into partitions
    * is written only by the context that holds one of its lanes, and a lane
@@ -83,25 +72,6 @@ export type SyncAccountFunction = (
 ) => Promise<SyncResult | undefined>
 
 /**
- * Convert chunk addresses to Chunk objects for utilization tracking
- *
- * Creates minimal chunk objects with just the address property
- * needed for bucket calculation. We don't need actual chunk data
- * since we're only tracking which buckets/slots were used.
- */
-function createChunksFromAddresses(addresses: Uint8Array[]): Chunk[] {
-  return addresses.map((address) => {
-    return {
-      address: {
-        toUint8Array: () => address,
-        toHex: () => uint8ArrayToHex(address),
-      },
-      data: new Uint8Array(0), // Not used for utilization tracking
-    } as Chunk
-  })
-}
-
-/**
  * Create a sync account function with dependency-injected stores
  *
  * @param options - Configuration options including stores and optional utilization tracking
@@ -110,59 +80,7 @@ function createChunksFromAddresses(addresses: Uint8Array[]): Chunk[] {
 export function createSyncAccount(
   options: SyncAccountOptions,
 ): SyncAccountFunction {
-  const { bee, accountsStore, postageStampsStore, utilizationStore, lanes } =
-    options
-
-  /**
-   * Handle utilization tracking after chunk upload
-   */
-  async function handleUtilizationUpdate(
-    accountId: string,
-    chunkAddresses: Uint8Array[],
-  ): Promise<void> {
-    // Get account
-    const account = accountsStore.getAccount(new EthAddress(accountId))
-    if (!account) {
-      console.warn("[SyncCoordinator] Account not found for utilization update")
-      return
-    }
-
-    // Resolve default stamp
-    const defaultStamp = account.defaultPostageStampBatchID
-
-    if (!defaultStamp) {
-      console.warn("[SyncCoordinator] No default stamp, skipping utilization")
-      return
-    }
-
-    const batchID = new BatchId(defaultStamp)
-    const stamp = postageStampsStore.getStamp(batchID)
-
-    if (!stamp) {
-      console.warn("[SyncCoordinator] Stamp not found, skipping utilization")
-      return
-    }
-
-    // Convert chunk addresses to Chunks
-    const chunks = createChunksFromAddresses(chunkAddresses)
-
-    // Count the chunks locally, for the usage the UI shows. The counters
-    // themselves travel as the lane's published state.
-    const { state: utilizationState } = await updateAfterWrite(
-      batchID,
-      chunks,
-      stamp.depth,
-      {
-        cache: utilizationStore,
-      },
-    )
-
-    // Calculate new utilization fraction
-    const newUtilization = calculateUtilization(utilizationState, stamp.depth)
-
-    // Update stamp in store (without triggering sync)
-    postageStampsStore.updateStampUtilization(batchID, newUtilization)
-  }
+  const { bee, accountsStore, postageStampsStore, lanes } = options
 
   /**
    * Capture a consistent snapshot of account state for syncing.
@@ -354,8 +272,16 @@ export function createSyncAccount(
               alone: state.metadata.devices.every(
                 (d) => d.deviceId === deviceId,
               ),
-              onChunksUploaded: (addresses) =>
-                handleUtilizationUpdate(accountId, addresses),
+              // The lane's own counters, for the usage the UI shows
+              onChunksUploaded: async () =>
+                postageStampsStore.updateStampUtilization(
+                  defaultStamp.batchID,
+                  calculateUtilization(
+                    stamper.getUtilizationState(),
+                    defaultStamp.depth,
+                    partitionCount,
+                  ),
+                ),
             }),
           { wait: "skip" },
         ),

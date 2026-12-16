@@ -19,7 +19,6 @@ import {
   getChunkIndexForBucket,
   getChunkLayout,
   hasBucketCapacity,
-  updateAfterWrite,
   calculateUtilization,
   initializeBatchUtilization,
   MIN_USABLE_BATCH_DEPTH,
@@ -1246,28 +1245,5 @@ describe("hasBucketCapacity (partition-aware, #416)", () => {
     const cap = partitionCapacity(DEPTH, 1)
     expect(hasBucketCapacity(cap - 1, DEPTH, 1)).toBe(true)
     expect(hasBucketCapacity(cap, DEPTH, 1)).toBe(false)
-  })
-})
-
-describe("updateAfterWrite capacity guard (#416)", () => {
-  const cache = {
-    getAllChunks: async () => [],
-    putChunk: async () => undefined,
-  } as unknown as UtilizationStoreDB
-
-  it("throws 'Bucket is full' at the partition capacity, before bee-js would", async () => {
-    const DEPTH = 20 // 2^(20-16)=16 slots/bucket → partitionCapacity(2)=7
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    const BUCKET = 0x1234
-    // Distinct content-addressed chunks that all hash into the same bucket.
-    const chunks = Array.from({ length: cap + 1 }, (_, i) => {
-      const c = makeAddressInBucket(BUCKET, i)
-      return {
-        address: { toUint8Array: () => c },
-      } as unknown as Parameters<typeof updateAfterWrite>[1][number]
-    })
-    await expect(
-      updateAfterWrite(TEST_BATCH_ID, chunks, DEPTH, { cache }),
-    ).rejects.toThrow(/is full/)
   })
 })

@@ -10,7 +10,6 @@ import type {
   AccountsStoreInterface,
   PostageStampsStoreInterface,
 } from "./store-interfaces"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
 import {
   TEST_ETH_ADDRESS_HEX,
   TEST_BATCH_ID_HEX,
@@ -19,7 +18,6 @@ import {
   createPostageStamp,
 } from "../test-fixtures"
 import { PartitionContendedError } from "./batch-write-coordinator"
-import { updateAfterWrite } from "../utils/batch-utilization"
 
 // ============================================================================
 // Mock Factories
@@ -59,6 +57,7 @@ function createMockStores(
         signature: new Uint8Array(65),
       }),
       flush: vi.fn().mockResolvedValue(undefined),
+      getUtilizationState: () => ({ dataCounters: new Uint32Array() }),
     },
   )
 
@@ -165,10 +164,6 @@ const MockUtilizationAwareStamper = vi.hoisted(
 )
 vi.mock("../utils/batch-utilization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/batch-utilization")>()),
-  updateAfterWrite: vi.fn().mockResolvedValue({
-    state: { chunks: new Map() },
-    tracker: { hasDirtyChunks: () => false, getDirtyChunks: () => [] },
-  }),
   calculateUtilization: vi.fn().mockReturnValue(0.01),
   UtilizationAwareStamper: MockUtilizationAwareStamper,
 }))
@@ -259,7 +254,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -287,20 +281,15 @@ describe("createSyncAccount", () => {
   // reserved slot.
   it("writes no utilisation rows to Swarm after its upload", async () => {
     const stores = createMockStores()
-    vi.mocked(updateAfterWrite).mockResolvedValueOnce({
-      state: { chunks: new Map() },
-      tracker: { hasDirtyChunks: () => true, getDirtyChunks: () => [0] },
-    } as unknown as Awaited<ReturnType<typeof updateAfterWrite>>)
 
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
 
     expect(result?.status).toBe("success")
-    expect(updateAfterWrite).toHaveBeenCalled()
+    expect(stores.postageStampsStore.updateStampUtilization).toHaveBeenCalled()
     // Once, for the write path itself.
     expect(stores.postageStampsStore.getStamper).toHaveBeenCalledTimes(1)
   })
@@ -311,7 +300,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -347,7 +335,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -367,7 +354,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -390,7 +376,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -404,7 +389,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -427,7 +411,6 @@ describe("createSyncAccount", () => {
       const syncAccount = createSyncAccount({
         bee: createMockBee(),
         ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
       })
       vi.mocked(ensureInRoster).mockClear().mockResolvedValueOnce(false)
 
@@ -452,7 +435,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -484,7 +466,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -515,7 +496,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -535,7 +515,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -565,7 +544,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -594,7 +572,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -620,7 +597,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)

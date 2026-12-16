@@ -18,6 +18,7 @@ import {
   mergeAccountSettings,
   serializePostageStamp,
   stampClocks,
+  utilizationAtDepth,
 } from '@snaha/swarm-id/internal'
 
 import { browser } from '$app/env'
@@ -546,7 +547,16 @@ export class Account {
     const now = Date.now()
     this.postageStamps = this.postageStamps.map((stamp) =>
       stamp.batchID.equals(batchID) && stamp.deletedAt === undefined
-        ? { ...stamp, ...patch, updatedAt: now }
+        ? {
+            ...stamp,
+            ...patch,
+            utilization: utilizationAtDepth(
+              stamp.utilization,
+              stamp.depth,
+              patch.depth ?? stamp.depth,
+            ),
+            updatedAt: now,
+          }
         : stamp,
     )
     this.lastModified = now
@@ -605,10 +615,15 @@ export class Account {
   // need the private `#commit` seam.
   // ==========================================================================
 
-  /** Update a stamp's volatile utilization in place, WITHOUT firing sync. */
+  /**
+   * Raise a stamp's volatile utilization in place, WITHOUT firing sync. Never
+   * lowered: the figure is one partition's, and the other may be fuller.
+   */
   updateStampUtilization(batchID: BatchId, utilization: number) {
+    const current = this.postageStamps.find((stamp) => stamp.batchID.equals(batchID))
+    if (!current || utilization <= current.utilization) return
     this.postageStamps = this.postageStamps.map((stamp) =>
-      stamp.batchID.equals(batchID) ? { ...stamp, utilization } : stamp,
+      stamp === current ? { ...stamp, utilization } : stamp,
     )
     this.#commit({ skipSync: true })
   }
