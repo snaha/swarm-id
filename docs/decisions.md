@@ -160,6 +160,27 @@ the workspace; `multichain` keeps its own small copies of what it used.
 **Why.** Each chunk is hashed and encrypted once instead of twice, the cost the entry of 2026-11-25
 left to core-sdk. Its other cost stands: a whole batch is still held before any of it is sent.
 
+## 2026-12-14 Wallet code runs in an app of its own, on its own origin
+
+**Context.** The wallet libraries run on the origin that holds the encrypted vault, so one
+compromised package could take both the access signature and the vault it opens. They and the Relay
+SDK are also about two thirds of the identity UI's production packages (#1139).
+
+**Decision.** A separate app (`wallet/`) owns whole tasks: signing for the wallet access method now,
+the built-in payment next. The identity UI embeds it and sends public inputs only, over a
+`MessageChannel` port. It has its own lockfile in this repository. It runs as a frame, and as a popup
+in Brave. The identity UI checks what comes back: it recovers the signer of a signature, and will
+read balances on Gnosis before it acts on a payment. The swap and the postage operations stay,
+because the owner key signs them.
+
+**Why.** A bridge that forwards single wallet calls would leave the Relay SDK and the payment logic
+beside the vault. Brave gives its wallet to no cross-origin frame, so a frame alone would take Brave's
+wallet away. A popup everywhere would change what every user sees. On GitHub Pages both apps share
+an origin, so nothing is isolated there. The app is hosted on fly.io rather than as a static site on
+DigitalOcean: it will need a server for the Relay quote endpoint, which is cheaper there, and one now
+lets it send `frame-ancestors`. The plan and the measurements are in
+`docs/Wallet-Origin-Isolation.md`.
+
 ## 2026-12-14 Relay quotes go through our server, which holds the API key
 
 **Context.** Relay throttles quotes without an API key since 2026-12-11 and retires `/quote/v2` on

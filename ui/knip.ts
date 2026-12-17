@@ -3,7 +3,14 @@
 import type { KnipConfig } from 'knip'
 
 const config: KnipConfig = {
-  entry: ['src/app.html', 'src/env.ts', 'src/routes/**/*', 'src/**/*.{test,spec}.ts'],
+  entry: [
+    'src/app.html',
+    'src/env.ts',
+    'src/routes/**/*',
+    'src/**/*.{test,spec}.ts',
+    // The wallet app (`wallet/`), outside the workspace, imports it too.
+    'src/lib/wallet-app/protocol.ts',
+  ],
   paths: {
     '$app/*': ['node_modules/@sveltejs/kit/src/runtime/app/*'],
     '$lib/*': ['src/lib/*'],

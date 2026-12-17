@@ -35,7 +35,7 @@ export async function createAccess(
     return { access: { type: 'passkey', credentialId: passkey.credentialId }, key: passkey.key }
   }
   if (method === 'eth-wallet') {
-    const source = await enrollWalletKeySource()
+    const source = await enrollWalletKeySource(options.signal)
     const salt = randomSalt()
     return {
       access: { type: 'eth-wallet', encryptionSalt: uint8ArrayToHex(salt) },

@@ -2,6 +2,7 @@ name: Deploy to GitHub Pages
 
 # Publishes a release's build of each app to GitHub Pages at root paths:
 #   https://swarm.snaha.net/id/    identity UI (@swarm-id/ui)
+#   https://swarm.snaha.net/wallet/  wallet app (wallet/), which /id embeds
 #   https://swarm.snaha.net/demo/  demo dApp, run against /id
 #   https://swarm.snaha.net/docs/  docs site (with a root redirect)
 #
@@ -94,6 +95,7 @@ jobs:
           PUBLIC_ID_DOMAIN: https://swarm.snaha.net/id
           # Production's signaling server, deployed from the same release (deploy-do.yml).
           PUBLIC_BUS_SIGNALING_URL: wss://swarm-id.snaha.net/bus
+          PUBLIC_WALLET_APP_URL: https://swarm.snaha.net/wallet/
         run: pnpm --filter @swarm-id/ui build
 
       - name: Create 404.html for SPA routing
@@ -104,6 +106,21 @@ jobs:
         with:
           name: id-build-main
           path: ui/build
+          retention-days: 1
+
+      # Beside the identity UI, so on its origin: no isolation on this host
+      # (docs/Wallet-Origin-Isolation.md).
+      - name: Build wallet app
+        env:
+          BASE_PATH: /wallet
+          PUBLIC_IDENTITY_ORIGINS: https://swarm.snaha.net
+        run: pnpm build:wallet
+
+      - name: Upload wallet app artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wallet-build-main
+          path: wallet/dist
           retention-days: 1
 
   # Build demo at /demo, pointed at the new UI (/id).
@@ -206,6 +223,12 @@ jobs:
         with:
           name: id-build-main
           path: build-root/id
+
+      - name: Download wallet app artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wallet-build-main
+          path: build-root/wallet
 
       - name: Download demo artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

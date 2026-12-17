@@ -154,6 +154,14 @@ jobs:
         working-directory: ./ui
         run: pnpm test
 
+      # The wallet app has a lockfile of its own (docs/Wallet-Origin-Isolation.md).
+      - name: Install and build the wallet app
+        run: pnpm build:wallet
+
+      - name: Lint, typecheck and test the wallet app
+        working-directory: ./wallet
+        run: pnpm check:all
+
       - name: Build demo
         working-directory: ./demo
         run: pnpm build

@@ -1,14 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Web3-Onboard instance for selecting and connecting a wallet.
+ * Web3-Onboard instance for selecting and connecting the wallet a payment is made
+ * from. A wallet that secures an account is connected in the wallet app instead
+ * (`wallet/`, docs/Wallet-Origin-Isolation.md), where paying is to follow.
  *
  * Using @web3-onboard (rather than a bare `window.ethereum`) lets the user pick
  * a wallet when several are installed — and lets a wallet that injects nothing
  * be offered at all, which is the only kind some browsers have.
  */
 import coinbaseModule from '@web3-onboard/coinbase'
-import Onboard, { type WalletState } from '@web3-onboard/core'
+import Onboard from '@web3-onboard/core'
 import injectedModule from '@web3-onboard/injected-wallets'
 import walletConnectModule from '@web3-onboard/walletconnect'
 
@@ -17,20 +19,15 @@ import { PUBLIC_WALLETCONNECT_PROJECT_ID } from '$app/env/public'
 import { asset } from '$app/paths'
 
 import { SWARM_MARK_SVG } from '$lib/components/swarm-mark'
-import { forgetCoinbaseSmartWallet } from '$lib/crypto/coinbase-signer'
 import { walletConnectOptions } from '$lib/crypto/wallet-connect'
 import { devWalletChains } from '$lib/payment/dev-funding'
 import { WALLET_CHAINS } from '$lib/payment/payment-rail'
 
 // Every chain onboard has to know about, or it reports the user's network as
-// unsupported. That covers two different callers: `eth-wallet.ts`'s
-// wallet-secured unlock, which only signs a plain message and stays on
-// whichever network the wallet already happens to be on — Ethereum mainnet,
-// the common default, which WALLET_CHAINS carries — and the payment flow
-// (`payment-rail.ts`), which switches the wallet to WALLET_CHAINS to sign
-// there. Each id exactly once: onboard rejects a duplicate outright, and it
-// throws while this module initialises, which takes every page down with it.
-// `devWalletChains` is empty in a production build.
+// unsupported: the payment flow (`payment-rail.ts`) switches the wallet to
+// WALLET_CHAINS to sign there. Each id exactly once: onboard rejects a duplicate
+// outright, and it throws while this module initialises, which takes every page
+// down with it. `devWalletChains` is empty in a production build.
 const walletChains = [...WALLET_CHAINS, ...devWalletChains]
 
 const injected = injectedModule()
@@ -62,19 +59,10 @@ const walletConnect = walletConnectOptions(
 // check even when nothing is passed). `false` is also what this app would want
 // if the option were still live: reloading the page out from under a disconnect
 // would discard whatever dialog the user is in the middle of.
-//
-// The module's default wallet type is `all`, which includes Coinbase Smart
-// Wallet: fine for paying, but its ERC-1271 signatures cannot be reproduced
-// into a key, so the access flow gets an EOA-only Coinbase instead — and
-// forgets a Smart Wallet the SDK remembers from paying, which it would
-// otherwise reuse over that option.
-const coinbaseOptions = { reloadOnDisconnect: false }
-const walletConnectModules = walletConnect ? [walletConnectModule(walletConnect)] : []
-const wallets = [injected, coinbaseModule(coinbaseOptions), ...walletConnectModules]
-const accessWallets = [
+const wallets = [
   injected,
-  coinbaseModule({ ...coinbaseOptions, supportedWalletType: 'eoaOnly' }),
-  ...walletConnectModules,
+  coinbaseModule({ reloadOnDisconnect: false }),
+  ...(walletConnect ? [walletConnectModule(walletConnect)] : []),
 ]
 const chains = walletChains.map((chain) => ({
   id: `0x${chain.id.toString(16)}`,
@@ -117,19 +105,3 @@ export const onboard = Onboard({
     },
   },
 })
-
-/**
- * Connect a wallet to secure or unlock an account with: the same picker, offering
- * only wallets whose message signature can be reproduced. Onboard keeps its
- * state in one module-level store, so a second instance would share it — the
- * list is swapped for the duration of the prompt and restored after.
- */
-export async function connectAccessWallet(): Promise<WalletState[]> {
-  forgetCoinbaseSmartWallet(localStorage)
-  onboard.state.actions.setWalletModules(accessWallets)
-  try {
-    return await onboard.connectWallet()
-  } finally {
-    onboard.state.actions.setWalletModules(wallets)
-  }
-}

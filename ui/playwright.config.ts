@@ -173,6 +173,15 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
+      // The wallet app, which wallet access embeds from its own origin.
+      command: 'pnpm -C .. dev:wallet',
+      port: 5530,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120000,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+    {
       // The account bus. `busSignalingUrl()` falls back to ws://localhost:5520
       // in dev, so without this the socket never opens and every delta goes
       // silently nowhere — which reads exactly like a healthy run.
