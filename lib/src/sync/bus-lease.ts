@@ -11,8 +11,9 @@
  * "free" answer: no lane rule reads it.
  *
  * A participant (the model's "device") is one context's connection: a tab or
- * an iframe, for as long as its socket lasts. Two tabs of one browser are two
- * participants, and a context that reconnects is a new one, holding nothing.
+ * an iframe, for as long as its socket lasts. Every context answers claims,
+ * and of one browser only the leading one makes them (`batch-leadership.ts`).
+ * A context that reconnects is a new participant, holding nothing.
  *
  * - A context writes only while it holds the lane AND its own connection was
  *   confirmed within `LEASE_STOP_MS` (`Holds`).
@@ -20,6 +21,9 @@
  *   everybody except the contexts that answered "free" for THIS claim has
  *   been absent for `LEASE_WAIT_MS` (`Acquire`).
  * - Two contexts claiming at once: the lower id wins.
+ * - A browser has one lane of a batch at a time (#1178): a claim names the
+ *   claimant's browser, and a holder in the same one gives its lane up,
+ *   whichever lane is claimed (`LeaderTabs.tla`).
  * - A holder that is asked hands over when idle and keeps the lane when busy.
  *   It then says so ("held"). No rule reads that answer: it only tells the
  *   claimant that waiting will not free this lane, so that it knows when
@@ -183,6 +187,10 @@ export interface BusLaneOptions {
   /** The lane was held and no longer is: handed over, or the connection went
    *  unconfirmed for too long. Not called for `release()`. */
   onLost?(): void
+  /** Another context of this browser claims a lane of the batch while this
+   *  one holds: it leads now. Stop writing, and `release()` once nothing
+   *  can be stamped on the lane any more. */
+  onSuperseded?(): void
   /** Override for tests; a fresh value per claim. */
   newRound?: () => string
 }
@@ -364,6 +372,21 @@ export class BusLane {
     this.acks.clear()
     this.refusals.clear()
     this.trySettle()
+  }
+
+  /**
+   * Another context of this browser claims a lane of the batch, this one or
+   * another. A browser has one lane of a batch at a time, so a holder gives
+   * its lane up, and of two claimants the lower id goes on, whichever lanes
+   * they claim. True once this lane is out of the way.
+   */
+  yieldTo(claimant: string): boolean {
+    if (this.mode === "holding") this.opts.onSuperseded?.()
+    if (this.mode === "claiming" && claimant < this.self) {
+      this.release()
+      this.stoodDown = true
+    }
+    return this.mode === "idle"
   }
 
   receive(message: LaneMessage): void {
@@ -564,7 +587,11 @@ export class BusLanes {
   /** Every lane this context may know an entry of, and what it published. */
   private known = new Map<
     string,
-    { key: LaneKey; published?: () => LanePointer | undefined }
+    {
+      key: LaneKey
+      deviceId?: string
+      published?: () => LanePointer | undefined
+    }
   >()
   /** The connection the room was last told on. */
   private toldAs: string | undefined
@@ -599,6 +626,7 @@ export class BusLanes {
         return
       // Named by the transport as someone else: not what it says it is.
       if (from !== undefined && from !== message.from) return
+      if (message.type === "lane-claim" && !this.yieldsTo(message)) return
       const name = laneName(message)
       const lane = this.lanes.get(name)
       if (message.type === "lane-seq") {
@@ -699,6 +727,26 @@ export class BusLanes {
     })
   }
 
+  /** Whether a claim may be answered: one from another context of this
+   *  browser not while a lane of that batch is held or claimed here. */
+  private yieldsTo(
+    claim: Extract<BusMessage, { type: "lane-claim" }>,
+  ): boolean {
+    if (claim.from === this.bus.selfId()) return true
+    const rivals = [...this.lanes].filter(([name]) => {
+      const { key, deviceId } = this.known.get(name) ?? {}
+      return (
+        deviceId === claim.device &&
+        key?.accountId === claim.accountId &&
+        key.batchId === claim.batchId
+      )
+    })
+    // Each is asked: the first that stays must not spare the rest.
+    return rivals
+      .map(([, lane]) => lane.yieldTo(claim.from))
+      .every((idle) => idle)
+  }
+
   /** How long ago this context's connection was confirmed. */
   confirmedAgoMs(): number {
     return this.bus.confirmedAgoMs()
@@ -711,10 +759,16 @@ export class BusLanes {
   /** Take part in a lane. One per lane; `close` it to stop. */
   open(
     key: LaneKey,
-    hooks: Pick<
+    {
+      deviceId,
+      ...hooks
+    }: Pick<
       BusLaneOptions,
-      "isBusy" | "published" | "onAcquired" | "onLost"
-    >,
+      "isBusy" | "published" | "onAcquired" | "onLost" | "onSuperseded"
+    > & {
+      /** This context's browser, named on its claims. */
+      deviceId: string
+    },
   ): BusLane {
     const name = laneName(key)
     if (this.lanes.has(name)) throw new Error(`Lane ${name} is already open`)
@@ -752,6 +806,7 @@ export class BusLanes {
             ...key,
             from: message.from,
             round: message.round,
+            device: deviceId,
             gentle: message.gentle,
           })
           return
@@ -780,7 +835,7 @@ export class BusLanes {
       },
     })
     this.lanes.set(name, lane)
-    this.known.set(name, { key, published: hooks.published })
+    this.known.set(name, { key, deviceId, published: hooks.published })
     return lane
   }
 

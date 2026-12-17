@@ -179,6 +179,9 @@ export class StampWorkerPool {
    * Slots are asked for before the first await, so in the order of the calls.
    * ECDSA signing is dispatched to a worker (slow, parallel).
    *
+   * `assignSlot` stands in for the stamper's own for an upload whose slots
+   * the context that leads the batch assigns.
+   *
    * Takes the same `timestampMs` as core-sdk's `Stamper.stamp`, and produces
    * the same envelope for the same inputs — `stamp-worker-pool.test.ts` holds
    * the two to that, field by field.
@@ -186,6 +189,7 @@ export class StampWorkerPool {
   async stampChunkData(
     address: Uint8Array,
     timestampMs: number = Date.now(),
+    assignSlot = this.assignSlot,
   ): Promise<EnvelopeWithBatchId> {
     // Checked before a slot is spent on a stamp nothing will sign
     if (this.workers.length === 0) {
@@ -194,7 +198,7 @@ export class StampWorkerPool {
 
     // 1. Slot assignment — the stamper's, never the pool's own
     const bucket = (address[0] << 8) | address[1]
-    const slot = await this.assignSlot(address)
+    const slot = await assignSlot(address)
     // Terminated while the slot was on its way
     if (this.workers.length === 0) {
       throw new Error(POOL_TERMINATED_MESSAGE)

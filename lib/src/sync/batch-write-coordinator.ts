@@ -8,8 +8,8 @@
  * one of its lanes**, and nothing about client communication:
  *   - taking a lane over the account bus (`bus-lease.ts`),
  *   - resuming and publishing the lane's counter (`lane-state.ts`),
- *   - the cross-tab Web Lock (`withBatchWriteLock`) and the stamper-state
- *     flush under it.
+ *   - which context of the browser leads the batch (`batch-leadership.ts`),
+ *     and the uploads of the ones that do not.
  *
  * Two consumers share it:
  *   - the proxy iframe — long-lived (`mode: "persistent"`): eager
@@ -19,9 +19,12 @@
  *     as a context alone in the room needs, and throws
  *     `PartitionContendedError` so the caller skips.
  *
- * A lane is held by a context, not by a device: every tab and iframe claims
- * for itself, and a context without a confirmed connection to the bus cannot
- * write. Nothing is stored on Swarm to say who holds a lane. See
+ * One context per browser and batch leads (#1178): it alone claims a lane,
+ * assigns its slots and publishes its counter. The others ask it for slots
+ * (`batch-follower.ts`, `slot-grants.ts`), then sign and upload by
+ * themselves, at the same time as it does. Which context leads is decided by
+ * a Web Lock; whether it may write is not, that is the bus lease's. Nothing
+ * is stored on Swarm to say who holds a lane. See
  * `docs/BatchWriteCoordinator.md`.
  *
  * ## Losing the lane during an upload
@@ -31,7 +34,9 @@
  * every confirmation, past which `stamp()` throws `PartitionLeaseLostError`,
  * so the upload stops by itself; and the hold is checked again before the
  * upload is acknowledged. A handover never lands mid-upload: a holder with a
- * write in flight answers a claim `lane-held` and keeps the lane.
+ * write in flight, its own or another context's, answers a claim `lane-held`
+ * and keeps the lane. An upload on a leader's slots fails when that leader is
+ * gone: only it knew which slots it had assigned.
  */
 
 import { Bee, BatchId, PrivateKey } from "@ethersphere/bee-js"
@@ -39,17 +44,27 @@ import { keccak256 } from "@ethersphere/core-sdk"
 import {
   PartitionLeaseLostError,
   UtilizationAwareStamper,
+  toBucket,
 } from "../utils/batch-utilization"
 import { abortedError } from "../errors"
-import { withBatchWriteLock } from "../utils/batch-write-lock"
-import { sleep, withTimeout } from "../utils/promise"
+import { TimeoutError, sleep, withTimeout } from "../utils/promise"
 import {
   LEASE_STOP_MS,
   LEASE_WAIT_MS,
   type BusLane,
   type BusLanes,
 } from "./bus-lease"
+import { BatchFollower, type FollowedUpload } from "./batch-follower"
+import { BatchLeadership, type BrowserLocks } from "./batch-leadership"
 import { LaneState } from "./lane-state"
+import { SlotGrants } from "./slot-grants"
+import {
+  SlotMessageSchema,
+  openSlotChannel,
+  type FailureReason,
+  type SlotChannel,
+  type SlotMessage,
+} from "./slot-messages"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 import type { UploadTarget } from "../proxy/upload"
 import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
@@ -97,7 +112,7 @@ const ONESHOT_WAIT_TIMEOUT_MS = LEASE_WAIT_MS + 2000
 export const NEXT_LANE_AFTER_MS = 1500
 /** How often a pending claim is looked at when nothing else wakes it. */
 const CLAIM_POLL_MS = 250
-/** A write that finds its lane gone under the lock asks again this often. */
+/** A write that finds its lane gone before it starts asks again this often. */
 const MAX_WRITE_ATTEMPTS = 3
 
 /**
@@ -155,15 +170,15 @@ export interface WithWriteOptions {
   /** Override the mode default: persistent → "block", oneshot → "skip". */
   wait?: "block" | "skip"
   /**
-   * A write aborted while it waited (for a lane, the write lock or a
+   * A write aborted while it waited (for a lane, the leading context or a
    * confirmation) stops there. A lane being taken for it is still taken.
    */
   signal?: AbortSignal
   /**
    * Hears `true` as the write starts waiting for its drive (for a lane, for an
-   * overdue confirmation before one can be taken, or for the write lock) and
-   * `false` as that wait ends. Reading the lane's published counter and the
-   * write itself are not waits.
+   * overdue confirmation before one can be taken, or for the context that
+   * leads to have one) and `false` as that wait ends. Reading the lane's
+   * published counter here and the write itself are not waits.
    */
   onWait?: (waiting: boolean) => void
 }
@@ -171,6 +186,9 @@ export interface WithWriteOptions {
 /** A lane acquisition in progress, shared by everyone waiting for it. */
 interface Acquisition {
   done: Promise<void>
+  /** `Date.now()` at which to stop asking. Each write that joins gets its
+   *  own full wait. */
+  deadline: number
   /** In a wait right now, as opposed to reading the lane's state. */
   waiting: boolean
   listeners: Set<(waiting: boolean) => void>
@@ -178,7 +196,7 @@ interface Acquisition {
 
 export interface BatchWriteCoordinatorDeps {
   bee: Bee
-  /** Postage batch id (hex) — the `withBatchWriteLock` key. */
+  /** Postage batch id (hex): what the browser's contexts share a leader for. */
   batchId: string
   /** Already created + account-bound by the caller; the coordinator only
    *  binds/unbinds the held partition on it. */
@@ -204,6 +222,20 @@ export interface BatchWriteCoordinatorDeps {
   onLeaseChange?: (info: LeaseChangeInfo) => void
   /** Fired when a lane is taken and its counter bound. */
   onLeaseAcquired?: (partition: number) => void
+  /** The browser's locks and the batch's channel in it; a test stands in for
+   *  a browser of its own. */
+  browser?: {
+    locks: BrowserLocks | undefined
+    openChannel: (batchId: string) => SlotChannel
+  }
+}
+
+/** This browser's, where it has them; Node has no Web Locks before 24. */
+const THIS_BROWSER: NonNullable<BatchWriteCoordinatorDeps["browser"]> = {
+  get locks() {
+    return typeof navigator === "undefined" ? undefined : navigator.locks
+  },
+  openChannel: openSlotChannel,
 }
 
 /**
@@ -235,8 +267,19 @@ function orAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
   })
 }
 
-/** A write found its lane gone once it had the lock: ask again. */
-const LANE_GONE = Symbol("lane-gone")
+function failureOf(error: unknown): { reason: FailureReason; message: string } {
+  return {
+    reason:
+      error instanceof PartitionLeaseLostError
+        ? "lane-lost"
+        : error instanceof AccountBusUnavailableError
+          ? "not-connected"
+          : error instanceof PartitionContendedError
+            ? "contended"
+            : "other",
+    message: error instanceof Error ? error.message : String(error),
+  }
+}
 
 export class BatchWriteCoordinator {
   private readonly deps: BatchWriteCoordinatorDeps
@@ -269,19 +312,79 @@ export class BatchWriteCoordinator {
   /** Ends every wait for a confirmation: teardown, an abort, a lost lane. */
   private confirmWaiters = new Set<() => void>()
 
+  /** This context's name among those of its browser. */
+  private readonly id = crypto.randomUUID()
+  private readonly channel: SlotChannel
+  private readonly leadership: BatchLeadership
+  private readonly follower: BatchFollower
+  private readonly grants: SlotGrants
+  /** Writes waiting to learn who leads, woken when this context does. */
+  private leadWaiters = new Set<() => void>()
+  /** Giving the lane up, until no slot granted on it can be stamped on. */
+  private leaving:
+    | {
+        timer: ReturnType<typeof setTimeout> | undefined
+        done: Promise<void>
+        finish: () => void
+      }
+    | undefined
+  /** The channel is closed: nothing more is said or heard. */
+  private closed = false
+  /** The publish under way, and the one that starts when it ends. */
+  private publishing: Promise<void> = Promise.resolve()
+  private nextPublish: Promise<void> | undefined
+
   constructor(deps: BatchWriteCoordinatorDeps) {
     this.deps = deps
-    this.stopConfirmed = deps.lanes?.onConfirmed(() => this.syncStampDeadline())
+    const browser = deps.browser ?? THIS_BROWSER
+    this.channel = browser.openChannel(deps.batchId)
+    this.channel.onmessage = (event) => this.receive(event.data)
+    const send = (message: SlotMessage) => {
+      if (!this.closed) this.channel.postMessage(message)
+    }
+    this.leadership = new BatchLeadership({
+      batchId: deps.batchId,
+      locks: browser.locks,
+      onLead: () => this.onLead(),
+      onStolen: () => this.stepDown(),
+    })
+    this.follower = new BatchFollower({
+      send,
+      errorOf: (reason, message) => this.errorOf(reason, message),
+      onLeaderChange: () => this.emitLeaseChange(),
+      // Only a context that could claim a lane itself gains by leading.
+      onLeaderSilent: () => {
+        if (this.connected()) this.leadership.steal()
+      },
+    })
+    this.grants = new SlotGrants(this.id, {
+      send,
+      begin: (wait) => this.holdFor(wait),
+      assign: (hold, buckets) => this.assignSlots(hold, buckets),
+      commit: (hold) => this.commitAndFlush(hold),
+      reasonOf: failureOf,
+      onEnd: () => {
+        this.lastActivityAt = Date.now()
+        if (this.leaving) this.letGo()
+      },
+    })
+    this.stopConfirmed = deps.lanes?.onConfirmed(() => {
+      this.syncStampDeadline()
+      this.grants.dropSilent()
+      this.announce()
+      this.follower.check()
+    })
   }
 
-  /** Current held partition, or undefined (read-only / not yet taken). */
+  /** The partition this browser writes on, taken here or by the context that
+   *  leads; undefined while it has none. */
   get currentPartition(): number | undefined {
-    return this.held
+    return this.held ?? this.follower.partition
   }
 
-  /** True when the last attempt to take a lane failed. */
+  /** True when the last attempt to take a lane failed, here or there. */
   get isReadOnly(): boolean {
-    return this.readOnly
+    return this.readOnly || this.follower.readOnly
   }
 
   /** The account this coordinator (and its batch) was built for — exposed so
@@ -298,10 +401,11 @@ export class BatchWriteCoordinator {
   // ---- write entry point --------------------------------------------------
 
   /**
-   * The single write entry point. Makes sure a lane is held, takes the
-   * cross-tab Web Lock, runs `op` against a stamper upload target, publishes
-   * the counter and flushes stamper state. Subsidised mode is NOT a
-   * coordinator concern — the proxy only calls this in stamper mode.
+   * The single write entry point. Makes sure this browser holds a lane, here
+   * or in the context that leads, runs `op` against a stamper upload target,
+   * and has the counter published. Writes run side by side, in one context
+   * and across them. Subsidised mode is NOT a coordinator concern — the proxy
+   * only calls this in stamper mode.
    */
   async withWrite<T>(
     op: (target: UploadTarget) => Promise<T>,
@@ -311,33 +415,245 @@ export class BatchWriteCoordinator {
       opts?.wait ?? (this.deps.mode === "persistent" ? "block" : "skip")
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
       if (opts?.signal?.aborted) throw abortedError(opts.signal)
-      // Outside the lock: waiting for a lane can take seconds, and the lock is
-      // shared with every other context of this browser.
+      const followed = await this.leadOrFollow(wait, opts)
+      if (followed) return this.followedWrite(followed, op, opts)
       await this.ensureLane(wait, opts)
-      const outcome = await this.lockAndFlush(opts, async () => {
-        if (opts?.signal?.aborted) throw abortedError(opts.signal)
-        if (!this.mayWrite()) return LANE_GONE
-        // Counted with no await since the check above: from here a claim is
-        // not answered, so the lane cannot be handed over under the upload.
-        this.activeUploadCount++
+      if (opts?.signal?.aborted) throw abortedError(opts.signal)
+      if (!this.mayWrite()) continue
+      // Counted with no await since the check above: from here a claim is
+      // not answered, so the lane cannot be handed over under the upload.
+      this.activeUploadCount++
+      this.lastActivityAt = Date.now()
+      const hold = this.hold
+      try {
+        const target = await this.buildStamperTarget(opts)
+        const result = await op(target)
+        await this.commit(hold)
+        return result
+      } finally {
+        this.activeUploadCount--
         this.lastActivityAt = Date.now()
-        const hold = this.hold
-        try {
-          const target = await this.buildStamperTarget(opts)
-          const result = await op(target)
-          await this.commit(hold)
-          return { result }
-        } finally {
-          this.activeUploadCount--
-          this.lastActivityAt = Date.now()
-        }
-      })
-      if (outcome !== LANE_GONE) return outcome.result
+        await this.deps.flushStamperState?.()
+      }
     }
     throw new PartitionContendedError(
       "The partition was handed to another device before the upload could start.",
       this.deps.accountId,
     )
+  }
+
+  /** `op` on slots the leading context assigns. */
+  private async followedWrite<T>(
+    upload: FollowedUpload,
+    op: (target: UploadTarget) => Promise<T>,
+    opts?: WithWriteOptions,
+  ): Promise<T> {
+    const { bee, stamper } = this.deps
+    const assignSlot = (address: Uint8Array) =>
+      upload.assignSlot(toBucket(address))
+    try {
+      const result = await op({
+        mode: "stamper",
+        bee,
+        stamper: {
+          stamp: async (address) =>
+            stamper.stampAt(address, await assignSlot(address)),
+        },
+        workerPool: await this.workerPool(opts),
+        assignSlot,
+      })
+      await orAbort(upload.commit(), opts?.signal)
+      return result
+    } finally {
+      upload.close()
+    }
+  }
+
+  /**
+   * Find out who leads the batch in this browser. Undefined once this context
+   * does; otherwise an upload the leader has opened, with a lane to write on.
+   */
+  private async leadOrFollow(
+    wait: "block" | "skip",
+    { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
+  ): Promise<FollowedUpload | undefined> {
+    if (this.disposed) {
+      throw new Error("BatchWriteCoordinator has been torn down.")
+    }
+    await this.leaving?.done
+    if (this.leadership.leading) return undefined
+    const upload = this.follower.begin(wait)
+    let led = () => {}
+    const leads = new Promise<"leads">((resolve) => {
+      led = () => resolve("leads")
+      this.leadWaiters.add(led)
+    })
+    onWait?.(true)
+    let followed = false
+    try {
+      this.leadership.lead()
+      const opened = upload.open().then(() => "opened" as const)
+      const outcome = await withTimeout(
+        orAbort(Promise.race([leads, opened]), signal),
+        wait === "block" ? LANE_ACQUIRE_TIMEOUT_MS : ONESHOT_WAIT_TIMEOUT_MS,
+        "The tab that writes to this drive did not answer in time",
+      ).catch((error: unknown) => {
+        if (!(error instanceof TimeoutError)) throw error
+        throw this.connected()
+          ? new PartitionContendedError(error.message, this.deps.accountId)
+          : new AccountBusUnavailableError(this.deps.accountId)
+      })
+      followed = outcome === "opened"
+      return followed ? upload : undefined
+    } finally {
+      onWait?.(false)
+      this.leadWaiters.delete(led)
+      if (!followed) upload.close()
+    }
+  }
+
+  // ---- leading ------------------------------------------------------------
+
+  private receive(data: unknown): void {
+    const { success, data: message } = SlotMessageSchema.safeParse(data)
+    if (!success || this.closed) return
+    if (this.leaving) {
+      // Only who has stopped stamping matters now. An upload that wants to
+      // begin asks again, and the next leader hears it.
+      if (message.type !== "open") this.grants.receive(message)
+      if (this.leadership.leading) return
+    }
+    if (!this.leadership.leading) {
+      this.follower.receive(message)
+      return
+    }
+    // A one-off context is gone again in a moment, and its uploads with it:
+    // the others wait for the next leader.
+    if (message.type === "open" && this.deps.mode === "oneshot") {
+      this.announce()
+      return
+    }
+    this.grants.receive(message)
+  }
+
+  private onLead(): void {
+    this.follower.ledHere()
+    this.announce()
+    for (const wake of [...this.leadWaiters]) wake()
+    // Not for a write only: the next one should not have to wait.
+    if (this.deps.mode === "persistent") this.warmUp()
+  }
+
+  /** Tell the browser's other contexts that this one leads, and is alive. */
+  private announce(): void {
+    if (!this.mayClaim || !this.connected()) return
+    this.channel.postMessage({
+      type: "leading",
+      leader: this.id,
+      ...(this.held === undefined ? {} : { partition: this.held }),
+      readOnly: this.readOnly,
+    })
+  }
+
+  private connected(): boolean {
+    return (this.deps.lanes?.confirmedAgoMs() ?? Infinity) < LEASE_STOP_MS
+  }
+
+  /**
+   * Another context of this browser leads, or this one is done: stop writing
+   * at once, give the lane up, then the lock.
+   */
+  private stepDown(): void {
+    if (this.leaving) return
+    let finish = () => {}
+    const done = new Promise<void>((resolve) => (finish = resolve))
+    this.leaving = { timer: undefined, done, finish }
+    this.grants.failAll(new PartitionLeaseLostError())
+    const held = this.held !== undefined
+    this.dropHeld()
+    this.wakeConfirmWaiters()
+    this.wakeClaim?.()
+    if (held) this.emitLeaseChange()
+    this.letGo()
+  }
+
+  /** Give up every lane, as soon as no slot granted on one can be stamped on. */
+  private letGo(): void {
+    const { leaving } = this
+    if (!leaving) return
+    clearTimeout(leaving.timer)
+    const outstandingMs = this.grants.outstandingMs()
+    if (outstandingMs > 0) {
+      leaving.timer = setTimeout(() => this.letGo(), outstandingMs)
+      return
+    }
+    for (const [partition, lane] of this.lanes) {
+      lane.release()
+      if (this.disposed) this.deps.lanes?.close(this.laneKey(partition))
+    }
+    this.leadership.resign()
+    this.leaving = undefined
+    if (this.disposed) {
+      this.lanes.clear()
+      this.closed = true
+      this.channel.close()
+    } else if (this.deps.mode === "persistent") {
+      this.leadership.lead()
+    }
+    leaving.finish()
+  }
+
+  /** Whether this context may ask for a lane, and bind one it was given. */
+  private get mayClaim(): boolean {
+    return (
+      !this.disposed && this.leaving === undefined && this.leadership.leading
+    )
+  }
+
+  /** A lane for another context's upload. Resolves with the hold it is in. */
+  private async holdFor(wait: "block" | "skip"): Promise<number> {
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      await this.ensureLane(wait)
+      if (this.mayWrite()) return this.hold
+    }
+    throw new PartitionContendedError(undefined, this.deps.accountId)
+  }
+
+  private async assignSlots(
+    hold: number,
+    buckets: number[],
+  ): Promise<{ slots: number[]; validForMs: number }> {
+    await this.confirmed()
+    if (this.hold !== hold || !this.mayWrite()) {
+      throw new PartitionLeaseLostError()
+    }
+    const { stamper, lanes } = this.deps
+    this.lastActivityAt = Date.now()
+    return {
+      slots: buckets.map((bucket) => stamper.assignDataSlot(bucket)),
+      validForMs: LEASE_STOP_MS - (lanes?.confirmedAgoMs() ?? Infinity),
+    }
+  }
+
+  private async commitAndFlush(hold: number): Promise<void> {
+    try {
+      await this.commit(hold)
+    } finally {
+      await this.deps.flushStamperState?.()
+    }
+  }
+
+  private errorOf(reason: FailureReason, message: string): Error {
+    switch (reason) {
+      case "lane-lost":
+        return new PartitionLeaseLostError()
+      case "contended":
+        return new PartitionContendedError(message, this.deps.accountId)
+      case "not-connected":
+        return new AccountBusUnavailableError(this.deps.accountId)
+      case "other":
+        return new Error(message)
+    }
   }
 
   /**
@@ -358,15 +674,30 @@ export class BatchWriteCoordinator {
    * are content-addressed → a retry is safe).
    */
   private async commit(hold: number): Promise<void> {
+    if (this.hold !== hold) throw new PartitionLeaseLostError()
+    // One publish at a time. Uploads that end while one runs share the next:
+    // the counter it publishes covers them all.
+    this.nextPublish ??= this.publishing
+      .catch(() => {})
+      .then(() => {
+        this.nextPublish = undefined
+        this.publishing = this.publishCounter(this.hold)
+        return this.publishing
+      })
+    await this.nextPublish
+    if (this.hold !== hold) throw new PartitionLeaseLostError()
+  }
+
+  private async publishCounter(hold: number): Promise<void> {
     const stillHeld = () => this.hold === hold && this.mayWrite()
     const confirmed = () => this.confirmed()
-    if (this.hold !== hold) throw new PartitionLeaseLostError()
     await confirmed()
     const partition = this.held
     if (!stillHeld() || partition === undefined) {
       throw new PartitionLeaseLostError()
     }
-    const localCounter = this.deps.stamper.getLocalCounter()
+    // A copy: other uploads go on taking slots while it is published.
+    const localCounter = this.deps.stamper.getLocalCounter()?.slice()
     if (localCounter === undefined) {
       // Acking here would ack an upload whose slot reservation never reached
       // Swarm. Fail loudly instead.
@@ -402,36 +733,38 @@ export class BatchWriteCoordinator {
     if (!stillHeld()) throw new PartitionLeaseLostError()
   }
 
-  /** Persistent mode: take a lane in the background so the first upload does
-   *  not pay for it. */
+  /** Persistent mode: lead when no other context of this browser does, with a
+   *  lane taken in the background so the first upload does not pay for it. */
   startLease(): void {
-    if (this.disposed) return
-    if (this.deps.mode !== "persistent") return
-    void this.ensureLane("block").catch((err) =>
+    if (this.disposed || this.deps.mode !== "persistent") return
+    if (this.leadership.leading) this.warmUp()
+    else this.leadership.lead()
+  }
+
+  private warmUp(): void {
+    void this.ensureLane("block").catch((err) => {
+      if (this.disposed || !this.leadership.leading) return
       console.warn(
         "[BatchWriteCoordinator] Background lane warm-up failed:",
         err,
-      ),
-    )
+      )
+    })
   }
 
   /**
-   * Give up every lane and stop. Used on sign-out / disconnect. Never throws.
-   * Nothing is written: the counter was published with the last upload, and a
-   * context that asks for the lane from now on is answered "free".
+   * Give up the lane, stop leading and stop. Used on sign-out / disconnect.
+   * Never throws. Nothing is written: the counter was published with the last
+   * upload, and a context that asks for the lane from now on is answered
+   * "free", once no slot granted on it can be stamped on.
    */
   teardown(): void {
+    if (this.disposed) return
     this.disposed = true
     this.stopConfirmed?.()
     this.stopConfirmed = undefined
-    for (const partition of this.lanes.keys()) {
-      this.deps.lanes?.close(this.laneKey(partition))
-    }
-    this.lanes.clear()
-    this.dropHeld()
+    this.follower.stop()
     this.readOnly = false
-    this.wakeClaim?.()
-    this.wakeConfirmWaiters()
+    this.stepDown()
     this.emitLeaseChange()
   }
 
@@ -449,14 +782,25 @@ export class BatchWriteCoordinator {
     let lane = this.lanes.get(partition)
     if (!lane) {
       lane = lanes.open(this.laneKey(partition), {
+        deviceId: this.deps.deviceId,
         isBusy: (gentle) =>
+          this.leaving !== undefined ||
           this.resuming === partition ||
+          this.grants.outstandingMs() > 0 ||
           (this.held === partition &&
             (gentle ||
               this.activeUploadCount > 0 ||
+              this.grants.active > 0 ||
               Date.now() - this.lastActivityAt < PEER_YIELD_MIN_IDLE_MS)),
         published: () => this.states.get(partition)?.publishedPointer,
-        onAcquired: () => this.wakeClaim?.(),
+        onAcquired: () => {
+          // One lane at a time: the claims of the others end in this step.
+          for (const [other, claimed] of this.lanes) {
+            if (other !== partition) claimed.release()
+          }
+          this.wakeClaim?.()
+        },
+        onSuperseded: () => this.stepDown(),
         onLost: () => {
           if (this.held === partition) {
             // `ui/tests/devices-rig.ts` reads this line as "a lane was lost
@@ -465,6 +809,7 @@ export class BatchWriteCoordinator {
               `[BatchWriteCoordinator] Partition ${partition} is no longer held; will ask again on the next write.`,
             )
             this.dropHeld()
+            this.grants.failAll(new PartitionLeaseLostError())
             this.emitLeaseChange()
             this.wakeConfirmWaiters()
           }
@@ -536,7 +881,12 @@ export class BatchWriteCoordinator {
       throw new Error("BatchWriteCoordinator has been torn down.")
     }
     if (this.mayWrite()) return
-    this.acquiring ??= this.startAcquiring(wait)
+    this.acquiring ??= this.startAcquiring()
+    this.acquiring.deadline = Math.max(
+      this.acquiring.deadline,
+      Date.now() +
+        (wait === "block" ? SLOT_WAIT_TIMEOUT_MS : ONESHOT_WAIT_TIMEOUT_MS),
+    )
     const { done, listeners, waiting } = this.acquiring
     let heardWaiting = false
     const listener = (now: boolean) => {
@@ -555,9 +905,10 @@ export class BatchWriteCoordinator {
     }
   }
 
-  private startAcquiring(wait: "block" | "skip"): Acquisition {
+  private startAcquiring(): Acquisition {
     const acquisition: Acquisition = {
       done: Promise.resolve(),
+      deadline: 0,
       waiting: false,
       listeners: new Set(),
     }
@@ -572,7 +923,7 @@ export class BatchWriteCoordinator {
       } finally {
         onWait(false)
       }
-      if (!this.mayWrite()) await this.acquire(wait, onWait)
+      if (!this.mayWrite()) await this.acquire(acquisition, onWait)
     }
     acquisition.done = withTimeout(
       take(),
@@ -637,7 +988,7 @@ export class BatchWriteCoordinator {
 
   /** Take a lane, read its published counter and bind it on the stamper. */
   private async acquire(
-    wait: "block" | "skip",
+    acquisition: Acquisition,
     onWait: (waiting: boolean) => void,
   ): Promise<void> {
     const { stamper, partitionCount, lanes } = this.deps
@@ -646,9 +997,6 @@ export class BatchWriteCoordinator {
       throw new AccountBusUnavailableError(this.deps.accountId)
     }
     const run = ++this.acquireRun
-    const deadline =
-      Date.now() +
-      (wait === "block" ? SLOT_WAIT_TIMEOUT_MS : ONESHOT_WAIT_TIMEOUT_MS)
     const home = deviceHomePartition(this.deps.deviceId, partitionCount)
     const order = Array.from(
       { length: partitionCount },
@@ -659,11 +1007,13 @@ export class BatchWriteCoordinator {
       onWait(true)
       let partition: number | undefined
       try {
-        partition = await this.claimAny(order, lanes, deadline)
+        partition = await this.claimAny(order, lanes, acquisition)
       } finally {
         onWait(false)
       }
       if (partition === undefined) {
+        // Another context leads now: the write goes to it.
+        if (!this.mayClaim && !this.disposed) return
         if (!this.disposed) this.readOnly = true
         // Nobody answered because nobody was asked: a claim cannot start
         // while the connection is unconfirmed.
@@ -727,8 +1077,8 @@ export class BatchWriteCoordinator {
         )
       }
       // The lane can go while its counter is read (the connection lapsed).
-      if (this.disposed || !lane.holds()) {
-        lane.release()
+      if (!this.mayClaim || !lane.holds()) {
+        if (!this.leaving) lane.release()
         continue
       }
       // Timed out meanwhile, and a later acquisition is at work on these
@@ -749,12 +1099,12 @@ export class BatchWriteCoordinator {
    * Ask for the lanes in `order` until one is held; the claims of the others
    * are then dropped. Gently for all at first; once every lane is known to
    * be held, insisting on one more every `NEXT_LANE_AFTER_MS`. Undefined when
-   * none was held by `deadline`.
+   * none was held by the acquisition's deadline.
    */
   private async claimAny(
     order: number[],
     lanes: BusLanes,
-    deadline: number,
+    acquisition: Acquisition,
   ): Promise<number | undefined> {
     const standDown = (except?: number) => {
       for (const partition of order) {
@@ -764,12 +1114,13 @@ export class BatchWriteCoordinator {
     /** Since when every lane is known to be held by someone. */
     let allHeldSince: number | undefined
     for (;;) {
-      if (this.disposed) return undefined
+      if (!this.mayClaim) return undefined
       const held = () =>
         order.find((partition) => this.lanes.get(partition)?.holds())
       // A claim cannot start while the connection is unconfirmed; the next
       // round asks again.
       for (const partition of order) {
+        if (held() !== undefined) break
         const lane = this.lane(partition, lanes)
         if (!lane.holds() && !lane.claiming) lane.claim({ gentle: true })
       }
@@ -793,7 +1144,7 @@ export class BatchWriteCoordinator {
         standDown(partition)
         return partition
       }
-      if (Date.now() >= deadline) {
+      if (Date.now() >= acquisition.deadline) {
         standDown()
         return undefined
       }
@@ -813,9 +1164,7 @@ export class BatchWriteCoordinator {
   private async buildStamperTarget(
     opts?: WithWriteOptions,
   ): Promise<UploadTarget> {
-    const workerPool = opts?.useWorkers
-      ? await this.deps.getWorkerPool?.(opts.workerCount)
-      : undefined
+    const workerPool = await this.workerPool(opts)
     return {
       mode: "stamper",
       bee: this.deps.bee,
@@ -823,8 +1172,7 @@ export class BatchWriteCoordinator {
       workerPool,
       // A stamp that is due while the confirmation is overdue waits for it:
       // the stamper would refuse, and the upload fail, with the lane kept.
-      // It runs under the write lock, so the wait is bounded and ends on
-      // teardown and abort.
+      // The wait is bounded and ends on teardown and abort.
       ready: async () => {
         if (this.held === undefined || !this.lanes.get(this.held)?.suspended) {
           return
@@ -837,33 +1185,19 @@ export class BatchWriteCoordinator {
     }
   }
 
-  /**
-   * Take the cross-tab Web Lock, run `op`, then flush stamper state. A
-   * `signal` that aborts while the lock is queued for ends the wait there, and
-   * `onWait` hears the wait.
-   */
-  private async lockAndFlush<T>(
-    { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
-    op: () => Promise<T>,
-  ): Promise<T> {
-    return withBatchWriteLock(
-      this.deps.batchId,
-      async () => {
-        try {
-          return await op()
-        } finally {
-          await this.deps.flushStamperState?.()
-        }
-      },
-      signal,
-      onWait,
-    )
+  private async workerPool(
+    opts?: WithWriteOptions,
+  ): Promise<StampWorkerPool | undefined> {
+    return opts?.useWorkers
+      ? this.deps.getWorkerPool?.(opts.workerCount)
+      : undefined
   }
 
   private emitLeaseChange(): void {
+    this.announce()
     this.deps.onLeaseChange?.({
       currentPartition: this.currentPartition,
-      isReadOnly: this.readOnly,
+      isReadOnly: this.isReadOnly,
     })
   }
 }

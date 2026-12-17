@@ -584,6 +584,11 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
         `localCounter must have ${NUM_BUCKETS} entries, got ${opts.localCounter.length}`,
       )
     }
+    if (this.lane !== undefined) {
+      throw new Error(
+        `Already bound to partition ${this.lane.partition}: one lane of a batch at a time`,
+      )
+    }
     this.lane = {
       partition: opts.partition,
       partitionCount: opts.partitionCount,
@@ -796,6 +801,12 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     // the coordinator set, `LEASE_STOP_MS` after the last confirmation of its
     // connection. The second stops a long op mid-stream without waiting for
     // anything to notice (Postage-Batch-Partitioning.md §12).
+    return this.assignDataSlot(toBucket(chunkAddress))
+  }
+
+  /** The next slot of the bound lane in `bucket`, for a chunk of data.
+   *  @throws PartitionLeaseLostError without a lane, or past its deadline */
+  assignDataSlot(bucket: number): number {
     const { partition, partitionCount } = this.requireLane()
     if (this.leaseLocallyLapsed()) throw new PartitionLeaseLostError()
 
@@ -805,7 +816,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
     // the lane's oldest slot, which the new stamp's later timestamp lets Bee
     // overwrite. The counter itself stays monotonic, so the partition-state
     // publish's regression tripwire holds unchanged.
-    const bucket = toBucket(chunkAddress)
     const counter = this.utilizationState.dataCounters[bucket]
     const capacity = partitionCapacity(this.depth, partitionCount)
     const slot = dataSlot(
@@ -836,11 +846,25 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
    * @returns Envelope with batch ID and signature
    */
   stamp(chunkAddress: Uint8Array, timestampMs?: number): EnvelopeWithBatchId {
+    return this.stampAt(
+      chunkAddress,
+      this.assignSlot(chunkAddress),
+      timestampMs,
+    )
+  }
+
+  /** Stamp at a slot that this stamper, or the one of the context that leads
+   *  the batch, has assigned. */
+  stampAt(
+    chunkAddress: Uint8Array,
+    slot: number,
+    timestampMs?: number,
+  ): EnvelopeWithBatchId {
     return stampAtSlot(
       this.signer,
       this.batchId,
       chunkAddress,
-      this.assignSlot(chunkAddress),
+      slot,
       timestampMs,
     )
   }
@@ -861,10 +885,12 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
       return
     }
 
-    const rows = new Set<number>()
-    for (const bucket of this.dirtyBuckets) {
-      rows.add(getChunkIndexForBucket(bucket))
-    }
+    // Taken before the first await: an upload that stamps while the rows are
+    // written marks its buckets for the next flush.
+    const buckets = [...this.dirtyBuckets]
+    this.dirtyBuckets.clear()
+    this.dirty = false
+    const rows = new Set(buckets.map(getChunkIndexForBucket))
 
     try {
       for (const chunkIndex of rows) {
@@ -879,12 +905,10 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
         `[UtilizationAwareStamper] Failed to flush to cache:`,
         error,
       )
+      for (const bucket of buckets) this.dirtyBuckets.add(bucket)
+      this.dirty = true
       throw error
     }
-
-    // Clear dirty flags
-    this.dirtyBuckets.clear()
-    this.dirty = false
   }
 
   /**

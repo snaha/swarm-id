@@ -167,8 +167,14 @@ contexts of the account over the account bus (`bus-lease.ts`), by the protocol m
 and checked in `models/bus-lease`. Nothing is written to Swarm for it.
 
 - **The participants are contexts.** Every tab and iframe takes part for itself, under
-  the name the signaling server gave its current connection. Two tabs of one browser are
-  two participants, and a context that reconnects is a new one that holds nothing.
+  the name the signaling server gave its current connection, and answers claims. A context
+  that reconnects is a new one that holds nothing.
+- **A browser holds one lane of a batch, or none** (#1178). Of its contexts only the one that
+  leads claims; the others upload on slots it assigns
+  ([`BatchWriteCoordinator.md`](./BatchWriteCoordinator.md)). A claim names the claimant's
+  browser (`device`). A context of the same one that holds a lane of the batch stops writing
+  and gives it up before it answers, whichever lane is claimed. Winning one lane drops the
+  claims for the others in the same step.
 - **Holding.** A context may stamp only while it holds the lane **and** its own connection
   was confirmed by a round trip with the server within `LEASE_STOP_MS` (6 s). The server
   asks every member to ping every 2 s. The stamper carries the deadline, so an upload in

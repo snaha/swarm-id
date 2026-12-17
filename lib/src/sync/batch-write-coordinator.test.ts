@@ -63,16 +63,6 @@ vi.mock("./lane-state", () => ({
   },
 }))
 
-// The write lock is per browser. The contexts of these tests stand for
-// different browsers sharing one process, so each gets a lock of its own:
-// where the runtime has Web Locks, one context's upload in flight would
-// otherwise hold up another's on a different lane.
-vi.mock("../utils/batch-write-lock", () => ({
-  withBatchWriteLock: vi.fn(
-    <T>(_batchId: string, op: () => Promise<T>): Promise<T> => op(),
-  ),
-}))
-
 import {
   AccountBusUnavailableError,
   BatchWriteCoordinator,
@@ -86,14 +76,29 @@ import {
   SLOT_WAIT_TIMEOUT_MS,
   deviceHomePartition,
   type BatchWriteCoordinatorDeps,
+  type WithWriteOptions,
 } from "./batch-write-coordinator"
 import { BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
-import { makeRoom, type FakeLiveness } from "./bus-lease-test-utils"
-import { withBatchWriteLock } from "../utils/batch-write-lock"
+import {
+  makeBrowser,
+  makeRoom,
+  type FakeLiveness,
+} from "./bus-lease-test-utils"
+import type { UploadTarget } from "../proxy/upload"
+import { PartitionLeaseLostError } from "../utils/batch-utilization"
+import { UPLOAD_SILENT_MS } from "./slot-grants"
+import type { SlotChannel } from "./slot-messages"
+import type { BrowserLocks } from "./batch-leadership"
 import { createTestSigner } from "../proxy/feeds/epochs/test-utils"
 
-// Chosen so the home lane at two partitions is lane 0.
+// Each context of these tests stands for a browser of its own, unless it is
+// given another's. Chosen so the home lane at two partitions is lane 0.
 const DEVICE = "device-alpha-1"
+const DEVICES: Record<string, string> = {
+  a: DEVICE,
+  b: "device-b-1",
+  c: "device-c-1",
+}
 const BATCH_ID = "ab".repeat(32)
 const ACCOUNT_ID = "aa".repeat(20)
 const PARTITION_COUNT = 2
@@ -103,7 +108,10 @@ const WALL_CLOCK_STEP_MS = 60_000
 
 /** A controllable stand-in for the bound stamper, recording call order. */
 function makeStamper(calls: string[]) {
+  let slots = 0
   return {
+    assignDataSlot: vi.fn(() => slots++),
+    stampAt: vi.fn((_address: Uint8Array, slot: number) => slot),
     unbindPartition: vi.fn(() => calls.push("unbind")),
     bindPartition: vi.fn((bound: { partition: number }) =>
       calls.push(`bind ${bound.partition}`),
@@ -138,13 +146,14 @@ function makeContext(
     bee: {} as BatchWriteCoordinatorDeps["bee"],
     batchId: BATCH_ID,
     stamper: stamper as unknown as BatchWriteCoordinatorDeps["stamper"],
-    deviceId: DEVICE,
+    deviceId: DEVICES[id] ?? DEVICE,
     accountId: ACCOUNT_ID,
     lanes,
     backupSigner: createTestSigner() as PrivateKey,
     swarmEncryptionKey: new Uint8Array(32),
     partitionCount: PARTITION_COUNT,
     mode: "persistent",
+    browser: makeBrowser(),
     onLeaseChange: (info) => changes.push(info),
     ...overrides,
   })
@@ -213,7 +222,8 @@ describe("BatchWriteCoordinator — a context alone in the room", () => {
     await a.coordinator.withWrite(async () => 3)
 
     expect(laneState.resumed).toEqual([HOME])
-    expect(laneState.published).toEqual([HOME, HOME, HOME])
+    // The first two end together, and one published counter covers both.
+    expect(laneState.published).toEqual([HOME, HOME])
   })
 
   it("fails the upload, unacknowledged, when the counter cannot be published", async () => {
@@ -531,6 +541,22 @@ describe("BatchWriteCoordinator — every lane held by a writer", () => {
       isReadOnly: true,
     })
     await release()
+  })
+
+  it("gives a write that joins a wait under way its own full wait", async () => {
+    const { release } = await occupyBothLanes()
+    const c = makeContext("c")
+    c.coordinator.startLease()
+    await advance(SLOT_WAIT_TIMEOUT_MS - 1000)
+    const write = c.coordinator.withWrite(async () => "z")
+    write.catch(() => {})
+
+    await advance(2000)
+    await release()
+    await advance(PEER_YIELD_MIN_IDLE_MS)
+    c.liveness.confirm()
+    await advance(1000)
+    expect(await write).toBe("z")
   })
 
   it("a one-off write gives up much sooner", async () => {
@@ -973,21 +999,6 @@ describe("BatchWriteCoordinator — losing the connection", () => {
 // A caller's timeout does not run while its write waits for the drive, so what
 // counts as a wait decides whether a hung step can still time out.
 describe("BatchWriteCoordinator — what a write hears of its wait", () => {
-  it("queues for the write lock with the write's signal and onWait", async () => {
-    const a = makeContext("a")
-    const { signal } = new AbortController()
-    const onWait = vi.fn()
-
-    await a.coordinator.withWrite(async () => "x", { signal, onWait })
-
-    expect(withBatchWriteLock).toHaveBeenLastCalledWith(
-      BATCH_ID,
-      expect.any(Function),
-      signal,
-      onWait,
-    )
-  })
-
   it("hears nothing when its lane is already held", async () => {
     const a = makeContext("a")
     await a.coordinator.withWrite(async () => "x")
@@ -1022,17 +1033,20 @@ describe("BatchWriteCoordinator — what a write hears of its wait", () => {
   it("does not count the read of the lane's counter, nor the write, as a wait", async () => {
     const a = makeContext("a")
     const heard: (boolean | string)[] = []
-    laneState.duringResume = () => {
+    laneState.duringResume = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1))
       heard.push("resume")
     }
 
-    await a.coordinator.withWrite(
+    const write = a.coordinator.withWrite(
       async () => {
         heard.push("op")
         return "x"
       },
       { onWait: (waiting) => heard.push(waiting) },
     )
+    await advance(1)
+    await write
 
     expect(heard.slice(-3)).toEqual([false, "resume", "op"])
   })
@@ -1047,6 +1061,7 @@ describe("BatchWriteCoordinator — what a write hears of its wait", () => {
     const second = a.coordinator.withWrite(async () => "y", {
       onWait: (waiting) => heard.push(waiting),
     })
+    await advance(0)
     expect(heard).toEqual([true])
 
     a.liveness.absentFor = LEASE_WAIT_MS
@@ -1210,5 +1225,410 @@ describe("BatchWriteCoordinator — teardown", () => {
     })
 
     expect(await again.withWrite(async () => "y")).toBe("y")
+  })
+})
+
+// One context per browser and batch leads: it alone holds a lane, and the
+// other ones upload on slots it assigns (#1178).
+describe("BatchWriteCoordinator — two tabs of one browser", () => {
+  const ADDRESS = new Uint8Array(32)
+  const TICK_MS = 2000
+  let browser: ReturnType<typeof makeBrowser>
+
+  beforeEach(() => {
+    browser = makeBrowser()
+  })
+
+  /** A tab of the browser; `frozen` ones neither hear nor say anything. */
+  function makeTab(
+    id: string,
+    overrides: Partial<BatchWriteCoordinatorDeps> = {},
+  ) {
+    const state = { frozen: false }
+    let opened: SlotChannel | undefined
+    const tab = makeContext(id, {
+      deviceId: DEVICE,
+      browser: {
+        locks: browser.locks,
+        openChannel: (batchId) => {
+          const channel = browser.openChannel(batchId)
+          const gated: SlotChannel = (opened = {
+            onmessage: null,
+            postMessage: (message) => {
+              if (!state.frozen) channel.postMessage(message)
+            },
+            close: () => channel.close(),
+          })
+          channel.onmessage = (event) => {
+            if (!state.frozen) gated.onmessage?.(event)
+          }
+          return gated
+        },
+      },
+      ...overrides,
+    })
+    return { ...tab, state, channel: () => opened! }
+  }
+  type Tab = ReturnType<typeof makeTab>
+
+  /** The server's ticks reach `tabs` for `ms`. */
+  async function tick(ms: number, ...tabs: Pick<Context, "liveness">[]) {
+    for (let spent = 0; spent < ms; spent += TICK_MS) {
+      await advance(TICK_MS)
+      for (const tab of tabs) tab.liveness.confirm()
+    }
+    await advance(0)
+  }
+
+  /** An upload that stamps on demand, and ends when told to. */
+  function upload(tab: Tab, opts?: WithWriteOptions) {
+    let finish: () => void = () => {}
+    let target: Extract<UploadTarget, { mode: "stamper" }> | undefined
+    const done = tab.coordinator.withWrite(async (given) => {
+      if (given.mode === "stamper") target = given
+      await new Promise<void>((resolve) => (finish = resolve))
+      return "uploaded"
+    }, opts)
+    const settled = vi.fn()
+    done.then(settled, settled)
+    return {
+      done,
+      settled,
+      finish: () => finish(),
+      started: () => target !== undefined,
+      stamp: async () => target!.stamper.stamp(ADDRESS),
+    }
+  }
+
+  it("hold one lane between them, and leave the other to another device", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    const other = makeContext("c")
+
+    await a.coordinator.withWrite(async () => "x")
+    await b.coordinator.withWrite(async () => "y")
+    await other.coordinator.withWrite(async () => "z")
+
+    expect(a.coordinator.currentPartition).toBe(HOME)
+    expect(b.coordinator.currentPartition).toBe(HOME)
+    expect(b.stamper.bindPartition).not.toHaveBeenCalled()
+    expect(other.coordinator.currentPartition).toBe(OTHER)
+  })
+
+  it("upload at the same time, on slots only the leader assigns", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const first = upload(a)
+    const second = upload(b)
+    await advance(0)
+    expect([first.started(), second.started()]).toEqual([true, true])
+
+    const slots = [await second.stamp(), await second.stamp()]
+
+    expect(new Set(slots).size).toBe(2)
+    expect(a.stamper.assignDataSlot).toHaveBeenCalledTimes(2)
+    expect(b.stamper.assignDataSlot).not.toHaveBeenCalled()
+    expect(b.stamper.stampAt).toHaveBeenCalledTimes(2)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+    first.finish()
+    expect(await first.done).toBe("uploaded")
+  })
+
+  it("asks for the slots of one task in one message", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+
+    await Promise.all([second.stamp(), second.stamp(), second.stamp()])
+
+    expect(browser.sent.filter(({ type }) => type === "ask")).toHaveLength(1)
+    second.finish()
+    await second.done
+  })
+
+  it("acknowledges a follower's upload only once the leader has published", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    laneState.published = []
+    let publish: () => void = () => {}
+    laneState.duringPublish = () =>
+      new Promise<void>((resolve) => (publish = resolve))
+    const second = upload(b)
+    await advance(0)
+    await second.stamp()
+    second.finish()
+    await advance(1000)
+    expect(second.settled).not.toHaveBeenCalled()
+
+    publish()
+    await advance(0)
+    expect(await second.done).toBe("uploaded")
+    expect(laneState.published).toEqual([HOME])
+  })
+
+  it("fails a follower's upload when its leader closes, and the next one leads", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+    await second.stamp()
+
+    a.coordinator.teardown()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    await advance(0)
+    second.finish()
+    await failure
+
+    expect(await b.coordinator.withWrite(async () => "again")).toBe("again")
+    expect(b.stamper.bindPartition).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not hand its lane over while a follower uploads", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    const c = makeContext("c")
+    const d = makeContext("d", { deviceId: "device-d-1" })
+    await a.coordinator.withWrite(async () => "x")
+    await c.coordinator.withWrite(async () => "z")
+    const other = c.coordinator.withWrite(() => new Promise(() => {}))
+    other.catch(() => {})
+    const second = upload(b)
+    await advance(0)
+    await second.stamp()
+    const waiting = d.coordinator.withWrite(async () => "d")
+    // Longer than the slot can be stamped on, so the open upload alone keeps it.
+    await tick(
+      LEASE_STOP_MS + PEER_YIELD_MIN_IDLE_MS + 2 * NEXT_LANE_AFTER_MS,
+      a,
+      b,
+      d,
+    )
+    expect(a.coordinator.currentPartition).toBe(HOME)
+
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+    await tick(LEASE_STOP_MS + PEER_YIELD_MIN_IDLE_MS, a, b, d)
+    await advance(1000)
+    expect(await waiting).toBe("d")
+    expect(a.coordinator.currentPartition).toBeUndefined()
+    expect(b.coordinator.currentPartition).toBeUndefined()
+  })
+
+  it("forgets a follower that went silent, once none of its slots can be stamped on", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+    await second.stamp()
+    b.state.frozen = true
+    await tick(UPLOAD_SILENT_MS + TICK_MS, a)
+
+    b.state.frozen = false
+    await expect(second.stamp()).rejects.toThrow(PartitionLeaseLostError)
+    second.finish()
+    await expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+  })
+
+  it("leaves a slot unused that arrives after its deadline, and asks for another", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+    const { onmessage } = b.channel()
+    const late: MessageEvent[] = []
+    b.channel().onmessage = (event) => {
+      if (event.data.type === "granted" && late.length === 0) late.push(event)
+      else onmessage?.(event)
+    }
+
+    const stamped = second.stamp()
+    await tick(LEASE_STOP_MS, a, b)
+    onmessage?.(late[0])
+    await advance(0)
+
+    expect(late[0].data.slots).toEqual([0])
+    expect(await stamped).toBe(1)
+    second.finish()
+    await second.done
+  })
+
+  it("keeps the lane on closing until no granted slot can be stamped on", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+    await second.stamp()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    // Gone without a word: A cannot know that nothing more is stamped.
+    b.state.frozen = true
+    b.coordinator.teardown()
+    second.finish()
+    await failure
+
+    a.coordinator.teardown()
+    const claimant = new BusLanes(join("z")).open(
+      { accountId: ACCOUNT_ID, batchId: BATCH_ID, partition: HOME },
+      { deviceId: "device-z", isBusy: () => false },
+    )
+    claimant.claim()
+    await advance(LEASE_STOP_MS - 1)
+    expect(claimant.holds()).toBe(false)
+
+    await advance(1)
+    claimant.release()
+    claimant.claim()
+    expect(claimant.holds()).toBe(true)
+  })
+
+  it("tells a follower why there is no lane", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    a.liveness.absentFor = 0
+    a.coordinator.startLease()
+    await advance(0)
+
+    const write = b.coordinator.withWrite(async () => "y", { wait: "skip" })
+    const failure = expect(write).rejects.toThrow(PartitionContendedError)
+    await tick(SLOT_WAIT_TIMEOUT_MS, a, b)
+    await failure
+  })
+
+  it("takes the lead from a leader that has gone silent, whose own upload then fails", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const first = upload(a)
+    await advance(0)
+    a.state.frozen = true
+
+    const second = upload(b)
+    await tick(LEASE_WAIT_MS - TICK_MS, b)
+    expect(second.started()).toBe(false)
+    await tick(2 * TICK_MS, b)
+    await advance(1000)
+
+    expect(second.started()).toBe(true)
+    expect(b.stamper.bindPartition).toHaveBeenCalledTimes(1)
+    expect(a.coordinator.currentPartition).toBeUndefined()
+    first.finish()
+    await expect(first.done).rejects.toThrow(PartitionLeaseLostError)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+  })
+
+  it("gives way to its own browser's claim before it hears that its lock is gone", async () => {
+    // B's lock is another one, as if B had stolen A's while A slept: A gets
+    // its own once, and never again.
+    const { locks, openChannel } = makeBrowser()
+    let granted = false
+    const once: BrowserLocks = {
+      request: (...args: unknown[]) => {
+        if (granted) return new Promise(() => {})
+        granted = true
+        return Reflect.apply(locks!.request, locks, args)
+      },
+    }
+    const a = {
+      ...makeContext("a", { browser: { locks: once, openChannel } }),
+      state: { frozen: false },
+      channel: () => openChannel(BATCH_ID),
+    }
+    await a.coordinator.withWrite(async () => "x")
+    const first = upload(a)
+    await advance(0)
+
+    const b = makeContext("b", { deviceId: DEVICE })
+    expect(await b.coordinator.withWrite(async () => "y")).toBe("y")
+
+    expect(b.coordinator.currentPartition).toBe(HOME)
+    expect(a.coordinator.currentPartition).toBeUndefined()
+    first.finish()
+    await expect(first.done).rejects.toThrow(PartitionLeaseLostError)
+  })
+
+  it("leaves a leader alone that is connected and only waits for a lane", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    a.liveness.absentFor = 0
+    b.liveness.absentFor = 0
+    a.coordinator.startLease()
+
+    const second = upload(b)
+    await tick(2 * LEASE_WAIT_MS, a, b)
+    expect(second.started()).toBe(false)
+
+    a.liveness.absentFor = LEASE_WAIT_MS
+    await tick(TICK_MS, a, b)
+    await advance(1000)
+    expect(second.started()).toBe(true)
+    expect(b.stamper.bindPartition).not.toHaveBeenCalled()
+    second.finish()
+    await second.done
+  })
+
+  it("does not take the lead while its own connection is unconfirmed", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    a.state.frozen = true
+    b.liveness.confirmedAgo = Infinity
+
+    const second = upload(b)
+    const failure = expect(second.done).rejects.toThrow(
+      AccountBusUnavailableError,
+    )
+    await advance(2 * LEASE_WAIT_MS)
+    expect(a.coordinator.currentPartition).toBe(HOME)
+
+    b.coordinator.teardown()
+    await failure.catch(() => {})
+  })
+
+  it("does not wait on a one-off context for longer than it leads", async () => {
+    const a = makeTab("a", { mode: "oneshot" })
+    const b = makeTab("b")
+    const first = upload(a)
+    await advance(0)
+    const second = upload(b)
+    await advance(1000)
+    expect(second.started()).toBe(false)
+
+    first.finish()
+    await first.done
+    a.coordinator.teardown()
+    await advance(1000)
+    expect(second.started()).toBe(true)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+  })
+
+  it("stops waiting for the leader when the write is aborted", async () => {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    a.state.frozen = true
+    const abort = new AbortController()
+    const heard: boolean[] = []
+    const second = upload(b, {
+      signal: abort.signal,
+      onWait: (waiting) => heard.push(waiting),
+    })
+    const failure = expect(second.done).rejects.toMatchObject({
+      code: "aborted",
+    })
+    await advance(0)
+    abort.abort()
+    await failure
+    expect(heard).toEqual([true, false])
+    expect(second.started()).toBe(false)
   })
 })

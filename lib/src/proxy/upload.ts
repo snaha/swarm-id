@@ -61,6 +61,7 @@ import type { SplitChunk } from "@ethersphere/core-sdk"
 import type { RedundancyLevel } from "../types"
 import type { UploadProgress } from "./types"
 import type { StampWorkerPool } from "./stamp-worker-pool"
+import type { SlotAssigner } from "../utils/batch-utilization"
 import { CPU_SLICE_MS, yieldToEventLoop } from "../utils/promise"
 import { tryCreateTag } from "../utils/tag"
 import { uint8ArrayToHex, webBytes } from "../utils/hex"
@@ -122,6 +123,8 @@ export type UploadTarget =
       bee: Bee
       stamper: ChunkStamper
       workerPool?: StampWorkerPool
+      /** Where `workerPool` takes its slots from, when not from its stamper. */
+      assignSlot?: SlotAssigner["assignSlot"]
       counter?: ChunkCounter
       signal?: AbortSignal
       /**
@@ -298,9 +301,10 @@ function makeStampFn(
   counter?: ChunkCounter,
   signal?: AbortSignal,
   ready?: () => Promise<void>,
+  assignSlot?: SlotAssigner["assignSlot"],
 ): StampChunkFn {
   const stamp: StampChunkFn = workerPool
-    ? (address) => workerPool.stampChunkData(address)
+    ? (address) => workerPool.stampChunkData(address, undefined, assignSlot)
     : async (address) => stamper.stamp(address)
   return async (address) => {
     if (signal?.aborted) throw abortedError(signal)
@@ -482,10 +486,18 @@ async function openChunkSender(
     }
   }
 
-  const { bee, stamper, workerPool, counter, signal, ready } = target
+  const { bee, stamper, workerPool, counter, signal, ready, assignSlot } =
+    target
   // Built before the stream opens, so nothing can throw between opening the
   // stream and the caller holding a sender that ends it.
-  const stamp = makeStampFn(stamper, workerPool, counter, signal, ready)
+  const stamp = makeStampFn(
+    stamper,
+    workerPool,
+    counter,
+    signal,
+    ready,
+    assignSlot,
+  )
   const tag = await stamperUploadTag(bee, options)
 
   if (options?.webSocket) {

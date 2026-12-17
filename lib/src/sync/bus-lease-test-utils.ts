@@ -8,6 +8,9 @@ import {
   type BusMessage,
   type BusMessageInput,
 } from "../bus/messages"
+import { FakeLockManager } from "../utils/fake-web-locks"
+import type { BrowserLocks } from "./batch-leadership"
+import type { SlotChannel, SlotMessage } from "./slot-messages"
 import { BusLanes, type LaneBus, type LaneLiveness } from "./bus-lease"
 
 /** Liveness answers set by the test, standing in for the signaling room. */
@@ -114,6 +117,35 @@ export function makeRoom() {
     }
   }
   return { join, deliverTo }
+}
+
+/** A browser: its locks, and the channel between its contexts. */
+export function makeBrowser() {
+  const locks = new FakeLockManager() as unknown as BrowserLocks
+  const channels = new Map<SlotChannel, string>()
+  /** Every message its contexts sent, in order. */
+  const sent: SlotMessage[] = []
+  const openChannel = (batchId: string): SlotChannel => {
+    const channel: SlotChannel = {
+      onmessage: null,
+      postMessage: (message) => {
+        sent.push(message)
+        for (const [other, batch] of channels) {
+          if (other === channel || batch !== batchId) continue
+          const data = structuredClone(message)
+          queueMicrotask(() => {
+            if (channels.has(other)) {
+              other.onmessage?.(new MessageEvent("message", { data }))
+            }
+          })
+        }
+      },
+      close: () => channels.delete(channel),
+    }
+    channels.set(channel, batchId)
+    return channel
+  }
+  return { locks, openChannel, sent }
 }
 
 /** The lanes of a context that is alone in its room: every claim succeeds at

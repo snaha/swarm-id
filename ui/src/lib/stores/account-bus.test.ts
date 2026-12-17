@@ -434,21 +434,22 @@ describe('accountBusStore', () => {
   it('answers a claim of a partition it does not hold', async () => {
     accountBusStore.join(makeAccount())
     await settle()
-    const claim = {
-      type: 'lane-claim',
+    const lane = {
       accountId: 'aa'.repeat(20),
       batchId: 'ab'.repeat(32),
       partition: 1,
-      from: 'peer-claimant',
       round: '0123456789abcdef',
     }
 
-    transports[0].deliver?.(claim, 'peer-claimant')
+    transports[0].deliver?.(
+      { ...lane, type: 'lane-claim', from: 'peer-claimant', device: 'device-claimant' },
+      'peer-claimant',
+    )
 
     // To the claimant alone.
     expect(transports[0].publish).toHaveBeenCalledWith(
       {
-        ...claim,
+        ...lane,
         type: 'lane-free',
         from: 'peer-tab',
         to: 'peer-claimant',

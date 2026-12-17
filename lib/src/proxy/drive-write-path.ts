@@ -27,7 +27,9 @@ export class DriveWritePath {
   private _coordinator: BatchWriteCoordinator | undefined
   /** Settles when `initializeStamper` for this drive is done, either way. */
   ready: Promise<void> = Promise.resolve()
-  private workerPool: StampWorkerPool | undefined
+  /** By size. Uploads run side by side, so one that asks for another size
+   *  must not stop the workers another is signing with. */
+  private workerPools = new Map<number, Promise<StampWorkerPool | undefined>>()
   private tornDown = false
 
   constructor(
@@ -90,8 +92,8 @@ export class DriveWritePath {
 
   /**
    * Get or create a StampWorkerPool for parallel signing.
-   * Lazy-initialized on first use and reused across uploads, for as long as
-   * it signs for this drive's stamper and has the requested size.
+   * Lazy-initialized on first use, one per size, and reused across uploads
+   * until this drive is torn down.
    */
   async getOrCreateWorkerPool(
     requestedCount?: number,
@@ -104,36 +106,32 @@ export class DriveWritePath {
 
     // A coordinator torn down mid-write still asks; a pool built for it now
     // would never be terminated. It signs on the main thread instead.
-    // Checked again after the build: a teardown landing while the workers
-    // spawn finds no pool to stop, and the one that then resolves would hold
-    // the signer key until the iframe unloads.
-    if (this.tornDown) return undefined
-
-    if (
-      this.workerPool?.size === desiredCount &&
-      this.workerPool.stamper === this.stamper
-    ) {
-      return this.workerPool
+    if (this.tornDown || !this.stamper) return undefined
+    let pool = this.workerPools.get(desiredCount)
+    if (!pool) {
+      pool = this.buildWorkerPool(this.stamper, desiredCount)
+      this.workerPools.set(desiredCount, pool)
     }
+    return pool
+  }
 
-    this.terminateWorkerPool()
-
-    if (!this.stamper) return undefined
-
+  private async buildWorkerPool(
+    stamper: UtilizationAwareStamper,
+    size: number,
+  ): Promise<StampWorkerPool | undefined> {
     try {
-      const pool = await StampWorkerPool.create(
-        this.signerKey,
-        this.stamper,
-        desiredCount,
-      )
+      const pool = await StampWorkerPool.create(this.signerKey, stamper, size)
+      // A teardown landing while the workers spawn finds no pool to stop, and
+      // the one that then resolves would hold the signer key until the iframe
+      // unloads.
       if (this.tornDown) {
         pool.terminate()
         return undefined
       }
-      this.workerPool = pool
       return pool
     } catch (error) {
       console.warn("[Proxy] Failed to create StampWorkerPool:", error)
+      this.workerPools.delete(size)
       return undefined
     }
   }
@@ -149,11 +147,9 @@ export class DriveWritePath {
     this.tornDown = true
     this._coordinator?.teardown()
     this._coordinator = undefined
-    this.terminateWorkerPool()
-  }
-
-  private terminateWorkerPool(): void {
-    this.workerPool?.terminate()
-    this.workerPool = undefined
+    for (const pool of this.workerPools.values()) {
+      void pool.then((built) => built?.terminate())
+    }
+    this.workerPools.clear()
   }
 }

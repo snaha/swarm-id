@@ -203,7 +203,9 @@ transient and backs off with jitter.
   never tombstoned; the roster grows per device, not per time, and needs no prune.
 - **Coordination (P2).** Who writes which partition (`lane-claim`, `lane-free`, `lane-held`) and
   utilization deltas. A lane is one partition of one batch; a context asks the room for it,
-  everyone not writing on it answers "free", and a holder that is not writing hands it over
+  everyone not writing on it answers "free", and a holder that is not writing hands it over.
+  Of one browser's contexts only the one that leads the batch asks; the slots the others get from
+  it travel on a channel of their own, inside the browser
   ([`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md) §7, the protocol of
   `models/bus-lease`). There is no fallback on Swarm: a context whose connection is not
   confirmed cannot write a partitioned batch. Every context on the bus must answer claims,
