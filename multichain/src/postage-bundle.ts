@@ -36,6 +36,7 @@ import { withGasMargin } from "./gas"
 import {
   getGasPrice,
   getMaxPriorityFeePerGas,
+  getNativeBalance,
   getTransactionCount,
   getTransactionReceipt,
 } from "./rpc"
@@ -63,7 +64,38 @@ interface BundledCall {
 const BUNDLE_GAS = 1_200_000n
 
 /**
- * Estimate with the sequential path's margin, falling back to the fixed cap
+ * Gas on top of the margined estimate for PostageStamp's ordered tree of batch
+ * balances, whose cost depends on what is mined first. An insert next to a
+ * batch with the very same balance (a purchase of the same length in the same
+ * block) only adds a key; anywhere else it adds a node and may rebalance the
+ * tree. Measured on Gnosis, the second costs up to 260k more for `createBatch`
+ * and 210k more for `topUp`, whatever the size of the estimate, so a
+ * percentage alone does not cover it.
+ */
+const TREE_HEADROOM_GAS = 300_000n
+
+/**
+ * The margined estimate plus {@link TREE_HEADROOM_GAS}, the headroom cut to
+ * what `balance` can back: a node admits a transaction only if the sender holds
+ * `gas × maxFeePerGas`, and the owner address keeps a small fixed amount of
+ * xDAI for gas (#723). The margined estimate itself is never cut.
+ */
+export function bundleGasLimit(
+  estimate: bigint,
+  balance: bigint,
+  maxFeePerGas: bigint,
+): bigint {
+  const margined = withGasMargin(estimate)
+  const wanted = margined + TREE_HEADROOM_GAS
+  const affordable = balance / maxFeePerGas
+  if (affordable >= wanted) {
+    return wanted
+  }
+  return affordable > margined ? affordable : margined
+}
+
+/**
+ * Estimate with {@link bundleGasLimit}'s headroom, falling back to the fixed cap
  * when the RPC cannot estimate a transaction with an `authorizationList` —
  * type-4 `eth_estimateGas` support is uneven across Gnosis RPCs. A simulated
  * REVERT is not that: it is the real failure, surfaced before anything is sent.
@@ -79,11 +111,13 @@ async function bundleGas(
   data: `0x${string}`,
   nonce: number,
   authorization: SignedAuthorization,
+  maxFeePerGas: bigint,
   settings: MultichainSettings,
   rpcProvider: RollingValueProvider<string>,
 ): Promise<bigint> {
+  let estimate: bigint
   try {
-    const estimate = await publicClientFor(settings, rpcProvider).estimateGas({
+    estimate = await publicClientFor(settings, rpcProvider).estimateGas({
       account: from,
       to: from,
       data,
@@ -91,7 +125,6 @@ async function bundleGas(
       authorizationList: [authorization],
       blockTag: "pending",
     })
-    return withGasMargin(estimate)
   } catch (error) {
     if (
       error instanceof BaseError &&
@@ -101,6 +134,11 @@ async function bundleGas(
     }
     return BUNDLE_GAS
   }
+  return bundleGasLimit(
+    estimate,
+    await getNativeBalance(from, settings, rpcProvider),
+    maxFeePerGas,
+  )
 }
 
 export interface ExtendBundleOptions {
@@ -212,6 +250,7 @@ async function sendBundle(
           data,
           nonce,
           authorization,
+          maxFeePerGas,
           settings,
           rpcProvider,
         ),

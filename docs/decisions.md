@@ -7,6 +7,23 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-17 A postage bundle's gas limit has a fixed headroom over its estimate
+
+**Context.** Two people bought a drive of the same length at the same moment. Both purchases landed
+in one block, and one ran out of gas at a limit of 470k. Its estimate was simulated behind the other
+purchase. Two batches with the same balance in one block share a node of PostageStamp's ordered tree,
+so there it only added a key; it was then mined first and paid for a new node and for rebalancing the
+tree. Simulated against Gnosis on 2026-12-17, that difference was 82k to 260k for 33 `createBatch`
+calls and 51k to 210k for 20 `topUp` calls.
+
+**Decision.** A bundle's limit is the estimate with its 25% margin plus 300k. The 300k is cut to
+what the owner address's xDAI can back at the fee offered; the margined estimate never is.
+
+**Why.** The difference does not grow with the estimate, so a percentage misses it exactly when the
+estimate is low. Unused gas is not charged. A node does refuse a transaction whose whole limit the
+sender cannot pay for, and the owner address holds about 0.005 xDAI for gas (#723), so the headroom
+must not be what gets a send refused.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read
