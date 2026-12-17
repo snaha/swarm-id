@@ -53,8 +53,8 @@ import {
 } from '$lib/payment/purchase'
 import type { Account } from '$lib/types'
 
-/** A funding need, with the total the operation spends: what settling checks the
- * owner address against. */
+/** A funding need, with the total BZZ the operation spends: what settling checks
+ * the owner address against. */
 export interface OperationNeed extends FundingNeed {
   /** BZZ in PLUR the owner address must end up holding. */
   bzzNeeded: bigint
@@ -129,7 +129,7 @@ async function ensureFunded(
     return
   }
   onStep?.('funding')
-  await requestFunding({ destination, bzz: shortfall.bzz, xdai: shortfall.xdai, bzzNeeded })
+  await requestFunding({ destination, bzz: shortfall.bzz, bzzNeeded, xdaiNeeded })
   const remainingShortfall = await fundingShortfall(destination, bzzNeeded, chain, xdaiNeeded)
   if (remainingShortfall.bzz > 0n || remainingShortfall.xdai > 0n) {
     throw new Error('The payment did not deliver enough funds. You can retry to finish it.')

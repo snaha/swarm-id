@@ -26,7 +26,7 @@ vi.mock('$lib/payment/funding', () => ({
     settleFunding(key, need, paidWith),
 }))
 
-const need = { destination: '0xowner', bzz: 5n, bzzNeeded: 7n, xdai: 0n }
+const need = { destination: '0xowner', bzz: 5n, bzzNeeded: 7n, xdaiNeeded: 0n }
 const account = () => ({ derivationKey: 'aa' }) as unknown as Account
 
 describe('createFundingRequester', () => {

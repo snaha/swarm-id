@@ -506,6 +506,7 @@
           xdaiWei: priced.xdaiWei,
           bzzPlur: priced.bzzPlur,
           gasXdaiWei: priced.xdaiForGasWei,
+          xdaiNeeded: request.need.xdaiNeeded,
         }),
       )
       // The pool's price impact is the SWAP's problem, so it is judged here,

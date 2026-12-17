@@ -246,7 +246,7 @@ export async function quoteDirectPayment(
     accepted.input === 'bzz'
       ? Promise.resolve(0n)
       : chain.getTokenBalance(accepted.token.address as `0x${string}`, recipient),
-    ownerGasCredit(request.recipient, chain),
+    ownerGasCredit(request.recipient, request.xdaiNeeded, chain),
   ])
   const transfer = amount > stranded ? amount - stranded : 0n
   const gasXdaiWei = request.gasXdaiWei > gasCredit ? request.gasXdaiWei - gasCredit : 0n

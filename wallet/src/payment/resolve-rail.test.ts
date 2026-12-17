@@ -75,6 +75,7 @@ const request = (chainId: number, currency: string): QuoteRequest => ({
   xdaiWei: 10n ** 18n,
   bzzPlur: 0n,
   gasXdaiWei: 0n,
+  xdaiNeeded: 0n,
 })
 
 describe('combineRails', () => {

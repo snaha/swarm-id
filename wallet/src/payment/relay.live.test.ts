@@ -342,6 +342,7 @@ describe('Relay quote contract', () => {
         xdaiWei: BigInt(XDAI_OUT_WEI),
         bzzPlur: 1_000_000_000n,
         gasXdaiWei: 1_000_000_000_000_000n,
+        xdaiNeeded: 0n,
       })
     } catch (error) {
       // The rail's own deadline, the one failure that is not ours: Relay was up

@@ -73,6 +73,7 @@ function request(xdaiWei: bigint, currency = '0x00000000000000000000000000000000
     xdaiWei,
     bzzPlur: 0n,
     gasXdaiWei: 0n,
+    xdaiNeeded: GAS_BUDGET_XDAI_WEI,
   }
 }
 
@@ -490,6 +491,21 @@ describe('paying in something other than xDAI', () => {
     expect((quote.handle as { gasXdaiWei: bigint }).gasXdaiWei).toBe(
       SWAP_GAS_XDAI_WEI - SWAP_GAS_XDAI_WEI / 4n,
     )
+  })
+
+  it('credits nothing the operation itself needs above the fixed budget', async () => {
+    chainIdentity.mockResolvedValue(identity('mainnet'))
+    quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
+    getNativeBalance.mockResolvedValue(2n * GAS_BUDGET_XDAI_WEI)
+    const gasXdaiWei = GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI
+    const rail = await resolveGnosisDirectRail(RPC_URL)
+    const quote = await rail!.quote({
+      ...request(parseUnits('9.04', 18), USDC),
+      bzzPlur: 206n * 10n ** 16n,
+      gasXdaiWei,
+      xdaiNeeded: 3n * GAS_BUDGET_XDAI_WEI,
+    })
+    expect((quote.handle as { gasXdaiWei: bigint }).gasXdaiWei).toBe(gasXdaiWei)
   })
 
   /**

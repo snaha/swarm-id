@@ -91,6 +91,9 @@ export interface QuoteRequest {
    * token balance cannot pay for either.
    */
   gasXdaiWei: bigint
+  /** xDAI (wei) the operation itself needs at `recipient`, the swap's gas not
+   * included. Only what is held above it counts against `gasXdaiWei`. */
+  xdaiNeeded: bigint
 }
 
 export interface PaymentQuote {

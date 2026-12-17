@@ -48,7 +48,12 @@ const client = {
   waitForTransactionSuccess: mocks.waitForTransactionSuccess,
 } as unknown as MultichainClient
 
-const need = { destination: OWNER, bzz: 5n * PLUR, bzzNeeded: 5n * PLUR, xdai: 0n }
+const need = {
+  destination: OWNER,
+  bzz: 5n * PLUR,
+  bzzNeeded: 5n * PLUR,
+  xdaiNeeded: GAS_BUDGET_XDAI_WEI,
+}
 
 beforeEach(() => {
   Object.assign(held, { xdai: 0n, bzz: 0n, wxdai: 0n, usdc: 0n })
@@ -119,6 +124,26 @@ describe('planSettlement', () => {
   it('has no plan without the gas, even with the BZZ there', async () => {
     held.bzz = 5n * PLUR
     expect(await planSettlement(need, 'bzz', client)).toBeUndefined()
+  })
+
+  it('waits for all the gas of an operation that needs more than the budget', async () => {
+    const xdaiNeeded = 3n * GAS_BUDGET_XDAI_WEI
+    const gasOnly = { destination: OWNER, bzz: 0n, bzzNeeded: 0n, xdaiNeeded }
+    held.xdai = xdaiNeeded - 1n
+    expect(await planSettlement(gasOnly, 'xdai', client)).toBeUndefined()
+    held.xdai = xdaiNeeded
+    expect(await planSettlement(gasOnly, 'xdai', client)).toBe('none')
+  })
+
+  it('sets the gas of a need above the budget aside from the swap', async () => {
+    const large = { ...need, xdaiNeeded: 3n * GAS_BUDGET_XDAI_WEI }
+    held.xdai = large.xdaiNeeded + SWAP_GAS_XDAI_WEI + 5n * XDAI
+    expect(await planSettlement(large, 'xdai', client)).toEqual({
+      input: 'xdai',
+      amount: 5n * XDAI,
+    })
+    held.xdai -= 1n
+    expect(await planSettlement(large, 'xdai', client)).toBeUndefined()
   })
 })
 

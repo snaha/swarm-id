@@ -46,7 +46,7 @@ describe('quoteFunding', () => {
 
   it('adds the 20% swap buffer and the gas shortfall', async () => {
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
-    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdai: XDAI / 100n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET })
     // 5 BZZ at 1 xDAI each, +20% buffer.
     expect(quote.xdaiForBzzWei).toBe(6n * XDAI)
     // An empty owner address is the whole budget short, plus the swap's own gas.
@@ -61,21 +61,19 @@ describe('quoteFunding', () => {
     // delivery is not sized for that, the funds check re-run right after finds
     // the budget one swap short and rejects a payment that fully succeeded.
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
-    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET })
     const afterSwap = quote.xdaiWei - quote.xdaiForBzzWei - SWAP_GAS_XDAI_WEI
     expect(afterSwap).toBe(GAS_BUDGET)
   })
 
   it('does not charge again for a gas leg that already landed', async () => {
     // The need is captured once, before the first payment screen opens, and
-    // every re-price after a failed attempt reuses it. Sizing the gas from that
-    // stale figure collected the gas leg a second time while the first one sat
-    // at the owner address — where the same read is meanwhile crediting it as
-    // surplus.
+    // every re-price after a failed attempt reuses it, so what has landed since
+    // shows only in the live balance.
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
-    const stale = { destination: '0x0', bzz: 5n * PLUR, xdai: GAS_BUDGET }
+    const need = { destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET }
     ownerXdai = GAS_BUDGET + SWAP_GAS_XDAI_WEI
-    const quote = await quoteFunding(stale)
+    const quote = await quoteFunding(need)
     // The budget is covered, so only the swap's own gas is still owed — and the
     // xDAI above the budget already covers that, leaving just the swap input.
     expect(quote.xdaiForGasWei).toBe(SWAP_GAS_XDAI_WEI)
@@ -87,7 +85,7 @@ describe('quoteFunding', () => {
     // it — the swap would still spend it back down.
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
     ownerXdai = GAS_BUDGET
-    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET })
     expect(quote.xdaiWei - quote.xdaiForBzzWei).toBe(SWAP_GAS_XDAI_WEI)
   })
 
@@ -98,7 +96,7 @@ describe('quoteFunding', () => {
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
     const stranded = 2n * XDAI
     ownerXdai = GAS_BUDGET + stranded
-    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET })
     // 6 xDAI of swap input + the swap's gas, less the 2 already there.
     expect(quote.xdaiWei).toBe(6n * XDAI + SWAP_GAS_XDAI_WEI - stranded)
     // The swap still spends the full input — the surplus is part of it.
@@ -110,17 +108,44 @@ describe('quoteFunding', () => {
     // is already there and carries on.
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
     ownerXdai = GAS_BUDGET + 10n * XDAI
-    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded: GAS_BUDGET })
     expect(quote.xdaiWei).toBe(0n)
   })
 
   it('skips the swap quote entirely for a gas-only shortfall', async () => {
     quoteXdaiInForBzzOut.mockClear()
-    const quote = await quoteFunding({ destination: '0x0', bzz: 0n, xdai: XDAI / 100n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 0n, xdaiNeeded: GAS_BUDGET })
     expect(quoteXdaiInForBzzOut).not.toHaveBeenCalled()
     // The gas budget, less nothing: the swap's own gas is not owed when no swap
     // runs, and the owner address holds nothing.
     expect(quote.xdaiWei).toBe(GAS_BUDGET)
+  })
+
+  /** Deleting an account sends one transaction per drive, which can need more
+   * gas than the fixed budget. */
+  it('asks for all the gas of an operation that needs more than the budget', async () => {
+    const xdaiNeeded = 3n * GAS_BUDGET
+    const quote = await quoteFunding({ destination: '0x0', bzz: 0n, xdaiNeeded })
+    expect(quote.xdaiWei).toBe(xdaiNeeded)
+    expect(quote.xdaiForGasWei).toBe(xdaiNeeded)
+  })
+
+  it('credits what is at the owner address against a need above the budget', async () => {
+    const xdaiNeeded = 3n * GAS_BUDGET
+    ownerXdai = 2n * GAS_BUDGET
+    const partly = await quoteFunding({ destination: '0x0', bzz: 0n, xdaiNeeded })
+    expect(partly.xdaiWei).toBe(GAS_BUDGET)
+    ownerXdai = xdaiNeeded
+    const covered = await quoteFunding({ destination: '0x0', bzz: 0n, xdaiNeeded })
+    expect(covered.xdaiWei).toBe(0n)
+  })
+
+  it('keeps the gas of a need above the budget out of what the swap may spend', async () => {
+    quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 0n))
+    const xdaiNeeded = 3n * GAS_BUDGET
+    ownerXdai = 2n * GAS_BUDGET
+    const quote = await quoteFunding({ destination: '0x0', bzz: 5n * PLUR, xdaiNeeded })
+    expect(quote.xdaiWei).toBe(6n * XDAI + GAS_BUDGET + SWAP_GAS_XDAI_WEI)
   })
 
   /**
@@ -132,14 +157,22 @@ describe('quoteFunding', () => {
    */
   it('reports how far the trade would move the pool', async () => {
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 1200n))
-    const quote = await quoteFunding({ destination: '0x0', bzz: 1000n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({
+      destination: '0x0',
+      bzz: 1000n * PLUR,
+      xdaiNeeded: GAS_BUDGET,
+    })
     expect(quote.priceImpactPercent).toBe(12)
     expect(quote.xdaiWei).toBeGreaterThan(0n)
   })
 
   it('reports impact within tolerance too', async () => {
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 300n))
-    const quote = await quoteFunding({ destination: '0x0', bzz: 10n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({
+      destination: '0x0',
+      bzz: 10n * PLUR,
+      xdaiNeeded: GAS_BUDGET,
+    })
     expect(quote.priceImpactPercent).toBe(3)
   })
 
@@ -149,12 +182,16 @@ describe('quoteFunding', () => {
    */
   it('measures a fraction of a percent rather than rounding it away', async () => {
     quoteXdaiInForBzzOut.mockImplementation(pricedAt(XDAI, REFERENCE_BZZ, 40n))
-    const quote = await quoteFunding({ destination: '0x0', bzz: 10n * PLUR, xdai: 0n })
+    const quote = await quoteFunding({
+      destination: '0x0',
+      bzz: 10n * PLUR,
+      xdaiNeeded: GAS_BUDGET,
+    })
     expect(quote.priceImpactPercent).toBe(0.4)
   })
 
   it('measures no impact where no swap is priced', async () => {
-    const quote = await quoteFunding({ destination: '0x0', bzz: 0n, xdai: XDAI / 100n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: 0n, xdaiNeeded: GAS_BUDGET })
     expect(quote.priceImpactPercent).toBe(0)
   })
 })
@@ -167,12 +204,17 @@ describe('quoteFunding', () => {
 describe('ownerGasCredit', () => {
   it('credits every wei above the operating budget', async () => {
     ownerXdai = GAS_BUDGET + SWAP_GAS_XDAI_WEI
-    expect(await ownerGasCredit('0x0', client)).toBe(SWAP_GAS_XDAI_WEI)
+    expect(await ownerGasCredit('0x0', GAS_BUDGET, client)).toBe(SWAP_GAS_XDAI_WEI)
   })
 
   it('credits nothing while the owner is still short of the budget', async () => {
     ownerXdai = GAS_BUDGET / 2n
-    expect(await ownerGasCredit('0x0', client)).toBe(0n)
+    expect(await ownerGasCredit('0x0', GAS_BUDGET, client)).toBe(0n)
+  })
+
+  it('credits nothing an operation above the budget still needs', async () => {
+    ownerXdai = 2n * GAS_BUDGET
+    expect(await ownerGasCredit('0x0', 3n * GAS_BUDGET, client)).toBe(0n)
   })
 })
 

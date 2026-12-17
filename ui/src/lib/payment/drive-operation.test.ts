@@ -595,14 +595,20 @@ describe('runDeleteDilution', () => {
     const count = Number(GAS_BUDGET_XDAI_WEI / GAS_PER_TRANSACTION_XDAI_WEI) + 2
     const account = makeAccount(drives(count))
 
+    const xdaiNeeded = BigInt(count) * GAS_PER_TRANSACTION_XDAI_WEI
+    // Some gas is already there: the payment is asked for the total all the same,
+    // and nets the balance itself when it is priced.
+    onchain.fundingShortfall.mockResolvedValueOnce({ bzz: 0n, xdai: 1n })
+
     await runDeleteDilution({ account, signerKey: SIGNER_KEY, keep: new Set(), requestFunding })
 
-    expect(onchain.fundingShortfall).toHaveBeenCalledWith(
-      SIGNER_ADDRESS,
-      0n,
-      chain,
-      BigInt(count) * GAS_PER_TRANSACTION_XDAI_WEI,
-    )
+    expect(onchain.fundingShortfall).toHaveBeenCalledWith(SIGNER_ADDRESS, 0n, chain, xdaiNeeded)
+    expect(requestFunding).toHaveBeenCalledWith({
+      destination: SIGNER_ADDRESS,
+      bzz: 0n,
+      bzzNeeded: 0n,
+      xdaiNeeded,
+    })
   })
 
   it('leaves a kept drive alone without reading it', async () => {
@@ -676,7 +682,7 @@ describe('runDeleteDilution', () => {
       destination: SIGNER_ADDRESS,
       bzz: 0n,
       bzzNeeded: 0n,
-      xdai: GAS_BUDGET_XDAI_WEI,
+      xdaiNeeded: GAS_BUDGET_XDAI_WEI,
     })
     expect(beforeSpend).not.toHaveBeenCalled()
     expect(onchain.increaseDepthOnChain).not.toHaveBeenCalled()
