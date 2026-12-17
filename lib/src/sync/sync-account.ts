@@ -148,7 +148,7 @@ export function createSyncAccount(
 
     // Count the chunks locally, for the usage the UI shows. The counters
     // themselves travel as the lane's published state.
-    const { state: utilizationState } = await updateAfterWrite(
+    const utilizationState = await updateAfterWrite(
       batchID,
       chunks,
       stamp.depth,
@@ -268,7 +268,7 @@ export function createSyncAccount(
     }
 
     const { snapshot: state, encryptionKey, defaultStamp } = snapshotResult
-    const partitionCount = state.metadata.partitionCount ?? 1
+    const partitionCount = state.metadata.partitionCount
 
     // Derive the account feed key (also the owner of a lane's published
     // state) + owner.
@@ -281,10 +281,7 @@ export function createSyncAccount(
     // full UtilizationAwareStamper surface — the store interface only promises
     // a FlushableStamper, so narrow at runtime instead of casting past the
     // contract.
-    const stamper = await postageStampsStore.getStamper(defaultStamp.batchID, {
-      owner,
-      encryptionKey: hexToUint8Array(encryptionKey),
-    })
+    const stamper = await postageStampsStore.getStamper(defaultStamp.batchID)
     if (!stamper) {
       const error = `Cannot create stamper for batch ${defaultStamp.batchID.toHex()}`
       console.error(`[SyncCoordinator ${timestamp()}] ${error}`)

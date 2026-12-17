@@ -270,7 +270,7 @@ export class BatchWriteCoordinator {
     this.stopConfirmed = deps.lanes?.onConfirmed(() => this.syncStampDeadline())
   }
 
-  /** Current held partition, or undefined (read-only / legacy / not yet taken). */
+  /** Current held partition, or undefined (read-only / not yet taken). */
   get currentPartition(): number | undefined {
     return this.held
   }
@@ -289,11 +289,6 @@ export class BatchWriteCoordinator {
 
   get batchId(): string {
     return this.deps.batchId
-  }
-
-  /** More than one: the batch is split, and written only over the bus. */
-  get partitionCount(): number {
-    return this.deps.partitionCount
   }
 
   // ---- write entry point --------------------------------------------------
@@ -331,11 +326,6 @@ export class BatchWriteCoordinator {
         } finally {
           this.activeUploadCount--
           this.lastActivityAt = Date.now()
-          // The lane went during the upload: the stamper was left bound so
-          // the rest of the upload failed instead of stamping at legacy slots.
-          if (this.held === undefined && this.deps.partitionCount > 1) {
-            this.deps.stamper.unbindPartition()
-          }
         }
       })
       if (outcome !== LANE_GONE) return outcome.result
@@ -364,7 +354,6 @@ export class BatchWriteCoordinator {
    * are content-addressed → a retry is safe).
    */
   private async commit(hold: number): Promise<void> {
-    if (this.deps.partitionCount <= 1) return
     const stillHeld = () => this.hold === hold && this.mayWrite()
     const confirmed = () => this.confirmed()
     if (this.hold !== hold) throw new PartitionLeaseLostError()
@@ -414,7 +403,6 @@ export class BatchWriteCoordinator {
   startLease(): void {
     if (this.disposed) return
     if (this.deps.mode !== "persistent") return
-    if (this.deps.partitionCount <= 1) return
     void this.ensureLane("block").catch((err) =>
       console.warn(
         "[BatchWriteCoordinator] Background lane warm-up failed:",
@@ -500,9 +488,8 @@ export class BatchWriteCoordinator {
     return state
   }
 
-  /** May this context stamp right now? Legacy batches have no lanes. */
+  /** May this context stamp right now? */
   private mayWrite(): boolean {
-    if (this.deps.partitionCount <= 1) return !this.disposed
     return (
       !this.disposed &&
       this.held !== undefined &&
@@ -511,16 +498,14 @@ export class BatchWriteCoordinator {
   }
 
   /**
-   * Stop stamping on the held lane. The breaker is armed first and outlives
-   * the unbind, so an upload in flight fails instead of stamping at legacy
-   * slots; with one in flight the unbind is left to its `finally`.
+   * Stop stamping on the held lane. An upload in flight fails at its next
+   * stamp: a stamper that is bound to no lane refuses.
    */
   private dropHeld(): void {
     if (this.held === undefined) return
     this.held = undefined
     this.hold++
-    this.deps.stamper.invalidateLease()
-    if (this.activeUploadCount === 0) this.deps.stamper.unbindPartition()
+    this.deps.stamper.unbindPartition()
   }
 
   /**
@@ -543,7 +528,6 @@ export class BatchWriteCoordinator {
     wait: "block" | "skip",
     { signal, onWait }: Pick<WithWriteOptions, "signal" | "onWait"> = {},
   ): Promise<void> {
-    if (this.deps.partitionCount <= 1) return
     if (this.disposed) {
       throw new Error("BatchWriteCoordinator has been torn down.")
     }

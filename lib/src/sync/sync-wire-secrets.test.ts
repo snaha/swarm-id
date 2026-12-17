@@ -105,7 +105,7 @@ const view: DeviceStateView = {
   deleted: { value: false, at: 1 },
   accountPublicKey: "02" + "ab".repeat(32),
   accountCreatedAt: 1_000_000,
-  partitionCount: 1,
+  partitionCount: 2,
 }
 
 /** The account's keys, and a store recording what is sent to Bee. */

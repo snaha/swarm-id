@@ -42,6 +42,7 @@ type ProxyInternals = {
   inFlightRequests: Map<string, AbortController>
   drives: Map<string, DriveWritePath>
   primaryBatchId: string | undefined
+  signalingUrl: string | undefined
 }
 
 /** Any odd stride walks every byte value, so neighbouring bytes differ. */
@@ -148,6 +149,7 @@ describe("a write across the bridge", () => {
       )
       proxy.drives.set(BATCH_ID, drive)
       proxy.primaryBatchId = BATCH_ID
+      proxy.signalingUrl = "ws://signaling.test"
     })
 
     it("waits its turn past its own timeout, and lands after it", async () => {

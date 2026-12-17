@@ -32,6 +32,7 @@ import {
   AccountSettingsSchemaV1,
   type AccountSettings,
   ConnectedAppSchemaV1,
+  PartitionCountSchema,
   PostageStampSchemaV1,
   type AccountStateSnapshot,
   type ConnectedApp,
@@ -88,7 +89,7 @@ export const DeviceStateSnapshotSchemaV1 = z.object({
   // across devices.
   accountPublicKey: z.string(),
   accountCreatedAt: z.number(),
-  partitionCount: z.number().int().min(1).default(1),
+  partitionCount: PartitionCountSchema,
 })
 
 export type DeviceStateSnapshot = z.infer<typeof DeviceStateSnapshotSchemaV1>
@@ -157,7 +158,7 @@ export function accountStateToDeviceView(
     deleted: { value: m.deleted ?? false, at: m.deletedAt ?? stableAt },
     accountPublicKey: m.publicKey,
     accountCreatedAt: m.createdAt,
-    partitionCount: m.partitionCount ?? 1,
+    partitionCount: m.partitionCount,
   }
 }
 
@@ -429,12 +430,9 @@ export function foldAccount(
     deleted = pickLatest(deleted, v.deleted)
   }
 
-  // Account immutables from any view that defines them — NOT just views[0],
-  // whose feed could be older/partial and omit one (partitionCount defaults to 1,
-  // which would silently disable partitioning for a multi-partition
-  // account). Fall back to the roster (min createdAt) so a fold with reachable
-  // roster but no readable device feed still has createdAt. publicKey is carried
-  // on every view (callers pass a non-empty `views`), so `views[0]` always has it.
+  // Account immutables. `createdAt` falls back to the roster (min createdAt), so
+  // a fold with a reachable roster but no readable device feed still has one.
+  // The others are carried on every view, and callers pass a non-empty `views`.
   const meta = views[0]
   const createdAt =
     meta?.accountCreatedAt ??
@@ -443,10 +441,6 @@ export function foldAccount(
       Number.MAX_SAFE_INTEGER,
     )
   const publicKey = views[0].accountPublicKey
-  const partitionCount =
-    views.find((v) => v.partitionCount > 1)?.partitionCount ??
-    meta?.partitionCount ??
-    1
 
   return {
     devices: rosterDevices,
@@ -466,6 +460,6 @@ export function foldAccount(
     publicKey,
     // No per-field clock needed: partitionCount is a fixed constant
     // (PARTITION_COUNT, set once at account creation), identical across devices.
-    partitionCount,
+    partitionCount: views[0].partitionCount,
   }
 }

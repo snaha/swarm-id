@@ -64,6 +64,7 @@ function record(withDrive: boolean): SignedInAccount {
     publicKey: '02' + 'ab'.repeat(32),
     access: { type: 'password', kdfSalt: 'a'.repeat(32), kdfIterations: 1 },
     encryptedSeed: 'ab'.repeat(44),
+    partitionCount: 2,
     devices: [],
     connectedApps: [
       { appUrl: APP_URL, appName: 'dApp', lastConnectedAt: 1, appSecret: '44'.repeat(32) },

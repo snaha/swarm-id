@@ -28,6 +28,7 @@ describe("LocalAccountSchemaV1 encryptedSeed", () => {
       publicKey: TEST_PUBLIC_KEY_HEX,
       access: { type: "password", kdfSalt: "00", kdfIterations: 100000 },
       encryptedSeed,
+      partitionCount: 2,
     }
   }
 

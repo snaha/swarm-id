@@ -74,6 +74,7 @@ async function signedInRecord() {
     publicKey: strip0x(wallet.publicKey),
     access: { type: 'password', kdfSalt: '00', kdfIterations: 1 } as const,
     encryptedSeed: 'aabbccdd',
+    partitionCount: 2,
     devices: [
       { deviceId: '550e8400-e29b-41d4-a716-446655440000', createdAt: 1, lastSignedInAt: 1 },
     ],

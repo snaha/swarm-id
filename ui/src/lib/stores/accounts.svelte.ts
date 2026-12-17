@@ -9,6 +9,7 @@ import {
   type Device,
   GRANT_CLOCKS,
   type LocalVault,
+  PARTITION_COUNT,
   type PostageStamp,
   PostageStampSchemaV1,
   type SyncedAccount,
@@ -114,7 +115,7 @@ export class Account {
   deleted = $state(false)
   deletedAt = $state<number | undefined>(undefined)
   lastModified = $state<number | undefined>(undefined)
-  partitionCount = $state<number | undefined>(undefined)
+  partitionCount = $state<number>(PARTITION_COUNT)
   // Persist-and-publish this account's change, bound to `this` in the ctor so
   // mutators just call `this.#commit()`. `skipSync: true` saves the collection
   // WITHOUT a Swarm publish: the change came from a remote fold, is a volatile
@@ -190,7 +191,7 @@ export class Account {
     this.deleted = false
     this.deletedAt = undefined
     this.lastModified = undefined
-    this.partitionCount = undefined
+    this.partitionCount = PARTITION_COUNT
   }
 
   /**

@@ -104,7 +104,7 @@ function makeDelta(accountId: string, accountName: string) {
         createdAt: 1_000_000,
         lastModified: 2_000_000,
         devices: [],
-        partitionCount: 1,
+        partitionCount: 2,
       },
       connectedApps: [],
       postageStamps: [],

@@ -117,8 +117,6 @@ async function makeBoundStamper(): Promise<UtilizationAwareStamper> {
     TEST_BATCH_ID,
     TEST_BATCH_DEPTH,
     cache,
-    OWNER,
-    TEST_ENC_KEY,
   )
   stamper.bindPartition({
     partition: PARTITION,

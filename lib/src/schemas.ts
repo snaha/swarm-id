@@ -292,6 +292,9 @@ export const LocalVaultSchemaV1 = z.object({
   encryptedSeed: z.string().regex(/^([0-9a-f]{2})+$/),
 })
 
+/** A batch is always split into lanes: one is not a count anything writes. */
+export const PartitionCountSchema = z.number().int().min(2)
+
 /**
  * Synced Account Schema V1
  *
@@ -345,13 +348,8 @@ export const SyncedAccountSchemaV1 = z.object({
   deletedAt: z.number().optional(),
   // Last-writer-wins clock for cross-device metadata merge (set on any change).
   lastModified: z.number().optional(),
-  /**
-   * Number of partitions the postage-batch slot space is divided into.
-   * Optional on the local account record (omitted → `1` = single-device
-   * legacy behaviour). New accounts set this to `PARTITION_COUNT` at
-   * creation time.
-   */
-  partitionCount: z.number().int().min(1).optional(),
+  /** Lanes a batch's slots are divided into (`PARTITION_COUNT`). */
+  partitionCount: PartitionCountSchema,
 })
 
 /**
@@ -440,13 +438,8 @@ export const AccountMetadataSchemaV1 = z.object({
   createdAt: z.number(),
   lastModified: z.number(),
   devices: z.array(DeviceSchemaV1).default([]),
-  /**
-   * Number of partitions the postage-batch slot space is divided into.
-   * `1` means "no partitioning, single-device behaviour" — this is the
-   * default for a snapshot that carries none. New accounts write the current
-   * `PARTITION_COUNT` (2) here.
-   */
-  partitionCount: z.number().int().min(1).default(1),
+  /** Lanes a batch's slots are divided into (`PARTITION_COUNT`). */
+  partitionCount: PartitionCountSchema,
 })
 
 const ACCOUNT_STATE_SNAPSHOT_VERSION = 1
@@ -542,13 +535,12 @@ export const BucketUpdateSchema = z.object({
  * context bound to the SAME lane, and the lane travels with the message: the
  * bus reaches other devices, which hold other partitions of the same batch, and
  * folding their `j` in would skip the receiver past its own unused slots.
- * Legacy single-partition writers publish `partition: 0, partitionCount: 1`.
  */
 export const UtilizationUpdateMessageSchema = z.object({
   type: z.literal("utilization-updated"),
   batchId: z.string().length(64),
   partition: z.number().int().min(0),
-  partitionCount: z.number().int().min(1),
+  partitionCount: PartitionCountSchema,
   buckets: z.array(BucketUpdateSchema),
 })
 

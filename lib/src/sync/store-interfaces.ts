@@ -13,14 +13,6 @@ import type { EthAddress, BatchId, Stamper } from "@ethersphere/bee-js"
 import type { SyncedAccount, PostageStamp } from "../schemas"
 
 /**
- * Options for creating a stamper with utilization tracking
- */
-export interface StamperOptions {
-  owner: EthAddress
-  encryptionKey: Uint8Array
-}
-
-/**
  * Extended stamper interface with optional flush capability
  *
  * Some stampers (like UtilizationAwareStamper) support flushing
@@ -50,9 +42,6 @@ export interface AccountsStoreInterface {
  */
 export interface PostageStampsStoreInterface {
   getStamp(batchID: BatchId): PostageStamp | undefined
-  getStamper(
-    batchID: BatchId,
-    options?: StamperOptions,
-  ): Promise<FlushableStamper | undefined>
+  getStamper(batchID: BatchId): Promise<FlushableStamper | undefined>
   updateStampUtilization(batchID: BatchId, utilization: number): void
 }

@@ -22,6 +22,7 @@ function accountFor(phrase: string): SignedInAccount {
     derivationKey: 'f'.repeat(64),
     access: { type: 'password', kdfSalt: '00', kdfIterations: 1 },
     encryptedSeed: '00',
+    partitionCount: 2,
     settings: { appSessionDuration: daysToMs(30) },
     // Per-field LWW clocks — must survive the round-trip so merge doesn't fall back.
     accountNameAt: 1765000001000,

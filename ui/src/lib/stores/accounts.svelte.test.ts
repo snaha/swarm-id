@@ -59,6 +59,7 @@ function record(idHex: string, name: string): AccountRecord {
     publicKey: '02' + 'ab'.repeat(32),
     access: { type: 'password', kdfSalt: 'a'.repeat(32), kdfIterations: 1 },
     encryptedSeed: 'ab'.repeat(44),
+    partitionCount: 2,
     devices: [],
     connectedApps: [],
     postageStamps: [],
@@ -202,6 +203,7 @@ function signedInRecord(): SignedInAccount {
     postageStamps: [],
     access: { type: 'password', kdfSalt: '00', kdfIterations: 100000 },
     encryptedSeed: 'aabbccdd',
+    partitionCount: 2,
   }
 }
 
