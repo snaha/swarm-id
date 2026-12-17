@@ -15,6 +15,7 @@ const OTHER_DERIVATION_KEY = "99".repeat(32)
 
 const LANE_CLAIM_MESSAGE: BusMessageInput = {
   type: "lane-claim",
+  device: "device-9",
   accountId: "a".repeat(40),
   batchId: "b".repeat(64),
   partition: 1,

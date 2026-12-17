@@ -52,4 +52,25 @@ describe("DriveWritePath", () => {
     expect(pool.terminate).toHaveBeenCalledTimes(1)
     expect(await drive.getOrCreateWorkerPool(2)).toBeUndefined()
   })
+
+  it("keeps a pool another upload signs with when one of another size is asked for", async () => {
+    const drive = attached()
+    const pools = [2, 4].map((size) => ({ terminate: vi.fn(), size }))
+    for (const pool of pools) {
+      vi.mocked(StampWorkerPool.create).mockResolvedValueOnce(
+        pool as unknown as StampWorkerPool,
+      )
+    }
+
+    const first = await drive.getOrCreateWorkerPool(2)
+    const second = await drive.getOrCreateWorkerPool(4)
+
+    expect(second).not.toBe(first)
+    expect(await drive.getOrCreateWorkerPool(2)).toBe(first)
+    expect(pools[0].terminate).not.toHaveBeenCalled()
+
+    drive.teardown()
+    await Promise.resolve()
+    for (const pool of pools) expect(pool.terminate).toHaveBeenCalledTimes(1)
+  })
 })

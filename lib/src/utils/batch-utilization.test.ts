@@ -605,6 +605,15 @@ describe("UtilizationAwareStamper partition awareness", () => {
       PartitionLeaseLostError,
     )
 
+    expect(() =>
+      stamper.bindPartition({
+        partition: 1,
+        partitionCount: PARTITION_COUNT,
+        localCounter: new Uint32Array(NUM_BUCKETS),
+      }),
+    ).toThrow("one lane of a batch at a time")
+    stamper.unbindPartition()
+
     // Re-bind → deadline cleared (undefined) → stamps work until the coordinator
     // pushes a fresh one.
     stamper.bindPartition({

@@ -2203,8 +2203,8 @@ export class SwarmIdProxy {
       onLeaseChange: () => this.emitConnectionInfoIfChanged(),
       // On first acquiring a partition, announce this device by publishing the
       // account snapshot (which includes ourselves in metadata.devices) to the
-      // shared feed. Debounced + deferred so it runs OUTSIDE the acquiring write
-      // lock (the publish re-enters the lock via the coordinator).
+      // shared feed. Debounced + deferred: the publish is itself a write
+      // through the coordinator, which is still taking the lane here.
       //
       // Fold in any delta buffered while we had no lane FIRST, and
       // synchronously: the bind that just happened seeded the counters from
@@ -6835,7 +6835,10 @@ export class SwarmIdProxy {
 
     const held = stamper?.currentPartition
     const writePartition =
-      held ?? deviceHomePartition(this.requireDeviceId(), partitionCount)
+      held ??
+      // Another tab of this browser may hold it: its published state is read.
+      drive?.coordinator?.currentPartition ??
+      deviceHomePartition(this.requireDeviceId(), partitionCount)
     const backupSigner = new PrivateKey(
       deriveSecretSync(uint8ArrayToHex(encryptionKey), BACKUP_KEY_LABEL),
     )

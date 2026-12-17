@@ -511,6 +511,8 @@ class World {
       lanes,
       busy: false,
       lane: lanes.open(LANE, {
+        // Each context stands for a browser of its own.
+        deviceId: `device-${index}`,
         isBusy: () => context.busy,
         onAcquired: () => {
           this.acquisitions += 1

@@ -72,8 +72,8 @@ state, so what a failed write leaves behind for the next holder), which
 
 In the implementation (`lib/src/sync/bus-lease.ts`) a "device" of the model is
 one context: a tab or an iframe, for as long as its connection lasts. Tabs of
-one browser are separate participants, and a context that reconnects is a new
-one. So several tabs of one device are several devices of the model, and
+one browser are separate participants, of which only the leading one claims (see
+"One tab leads"), and a context that reconnects is a new one. So several tabs of one device are several devices of the model, and
 `Stall` is what tells them apart from devices: messages reach a tab over
 `BroadcastChannel` while its view of the room is stale. What tabs of one
 browser share beyond that is storage, where the stamper remembers the newest
@@ -330,9 +330,8 @@ next attempt is the coordinator's, and a test of
 
 ## One tab leads
 
-Today every tab claims a lane for itself, so one browser can hold two lanes of
-a batch. In the design `LeaderTabs.tla` models (#1178), one tab per browser and
-batch leads. It alone claims a lane, assigns slots and publishes the counter.
+In what `LeaderTabs.tla` models (#1178), one tab per browser and batch leads. It
+alone claims a lane, assigns slots and publishes the counter.
 The other tabs ask it for slots, then stamp and upload themselves.
 
 The model takes the lease itself from `BusLease.tla`: a tab that has been out of

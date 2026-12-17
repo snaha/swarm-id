@@ -33,6 +33,7 @@ import { dirname, join } from 'node:path'
 import {
   ABSENCE_LAPSE_MS,
   ACQUIRE_TIMEOUT_MS,
+  CONNECT_TIMEOUT_MS,
   Device,
   HANDOVER_TIMEOUT_MS,
   LEASE_STOP_MS,
@@ -238,31 +239,53 @@ test.describe('three devices on two partitions', () => {
     await expectNoDualHold(all())
   })
 
-  test('a second tab of one device asks for a partition like any other context, and both tabs upload', async () => {
+  // One tab per browser and drive leads; the others upload on its slots (#1178).
+  test('the tabs of one device share one partition, upload at the same time, and leave the other to B', async () => {
     for (const device of all()) await device.ensureConnected()
-    // Hold something first; an upload takes a partition when nothing is held.
-    await A.uploadAndHoldOrSkip()
-
     const sibling = await A.openSiblingTab()
-    /** The partitions the two tabs of A hold are never the same one. */
-    const expectTabsApart = async () => {
-      const [first, second] = await Promise.all([A.partition(), A.partition(sibling)])
-      if (first !== undefined) expect(second, 'both tabs of A hold one partition').not.toBe(first)
+    /** Both tabs of A name the same partition, as soon as one has told the other. */
+    const expectTabsTogether = async () => {
+      const held = await A.partition()
+      expect(held, 'A uploaded and holds no partition').not.toBeUndefined()
+      await expect.poll(() => A.partition(sibling)).toBe(held)
     }
     try {
-      // A context of its own: it takes a free partition or is handed one, by
-      // another device or by the first tab.
+      await holdBothPartitions(A, B)
+      await expectTabsTogether()
+
+      const since = Date.now()
+      await Promise.all([
+        A.upload(undefined, undefined, MANY_CHUNKS_BYTES),
+        A.upload(sibling, undefined, MANY_CHUNKS_BYTES),
+        B.upload(undefined, undefined, MANY_CHUNKS_BYTES),
+      ])
+      await expectTabsTogether()
+      await expectNoDualHold(all())
+      expect(A.lostLaneSince(since), "A lost its partition to its own tab's upload").toBe(false)
+      expect(B.lostLaneSince(since), "B lost its partition to A's second tab").toBe(false)
+    } finally {
+      await sibling.close()
+    }
+    await A.uploadAndHoldOrSkip()
+    await expectNoDualHold(all())
+  })
+
+  test('when the tab that leads is reloaded, the tab that stays leads and uploads', async () => {
+    for (const device of all()) await device.ensureConnected()
+    const sibling = await A.openSiblingTab()
+    try {
+      await A.uploadAndHoldOrSkip()
+      // A's first tab has been open for longer, so it leads. Reloaded, it
+      // comes back behind the sibling.
+      await A.page.reload()
       await A.upload(sibling)
-      await expectTabsApart()
+      await expect(A.page.getByText(PARTITION_LINE)).toBeVisible({ timeout: CONNECT_TIMEOUT_MS })
       await A.upload()
-      await expectTabsApart()
+      expect(await A.partition()).toBe(await A.partition(sibling))
       await expectNoDualHold(all())
     } finally {
       await sibling.close()
     }
-    // The tab that stays still writes.
-    await A.uploadAndHoldOrSkip()
-    await expectNoDualHold(all())
   })
 
   test('a disconnect gives the partition up at once, and a waiting device takes it', async () => {
