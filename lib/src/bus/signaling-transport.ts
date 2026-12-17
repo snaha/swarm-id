@@ -237,6 +237,15 @@ export class SignalingTransport implements BusTransport {
     return performance.now() - since
   }
 
+  /** The same for one peer. */
+  absentForMs(peerId: string): number {
+    if (this.sessionStartedAt === undefined || this.peers.has(peerId)) return 0
+    return (
+      performance.now() -
+      Math.max(this.sessionStartedAt, this.peerLastPresentAt.get(peerId) ?? 0)
+    )
+  }
+
   /**
    * Stops reconnecting at once, but lets in-flight publishes reach the wire
    * first: `deliver` awaits envelope encryption, and callers publish a last
