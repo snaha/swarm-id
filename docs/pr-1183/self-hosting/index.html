@@ -88,7 +88,8 @@ use <code dir="auto">/id</code>), and <code dir="auto">PUBLIC_BUS_SIGNALING_URL<
 account’s devices agree over it who writes which part of a drive, and a build with no
 server reports <code dir="auto">canUpload: false</code> with <code dir="auto">no-account-bus</code>. Give it a Relay API key as
 <code dir="auto">RELAY_API_KEY</code> if your users should be able to pay for storage from networks other than
-Gnosis: the server asks for those prices on the site’s behalf.</li>
+Gnosis: the server asks for those prices on the site’s behalf. Set <code dir="auto">ALLOWED_ORIGINS</code> to the
+identity origin with it, or any site can use up your key’s quota.</li>
 <li>To let users secure their account with an Ethereum wallet, build the wallet app too
 (<code dir="auto">pnpm build:wallet</code>, output in <code dir="auto">wallet/dist</code>) with <code dir="auto">PUBLIC_IDENTITY_ORIGINS</code> set to your
 identity origin, and build <code dir="auto">ui/</code> with <code dir="auto">PUBLIC_WALLET_APP_URL</code> set to its address. Serve it
