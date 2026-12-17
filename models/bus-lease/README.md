@@ -376,7 +376,7 @@ stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 
 All at `TStop = Wait = 1` and clocks that keep time, on 2026-12-17
 (`TabsTwoLanes.cfg` on 2026-12-16). They are
-searches of those sizes and no more; nothing here is proved by induction.
+searches of those sizes and no more; the proof below covers longer runs.
 
 A tab that is frozen, suspended, closed or crashed needs no step of its own:
 every step is optional, so a run in which a tab does nothing while time passes
@@ -431,6 +431,25 @@ two slots, one claim each unless noted:
 | `TabsTakeoverNoSettled.cfg`     | no `Settled`                       | `AckedIntact` violated, trace of 13 states                |
 | `TabsTakeoverNoForgetOld.cfg`   | no `ForgetOld`, two claims each    | `AckedIntact` violated, trace of 11 states                |
 | `TabsTakeoverNoReport.cfg`      | no `Reports`                       | `AckedIntact` violated, trace of 8 states                 |
+
+**Proved by induction (`ApaTabs.tla`, Apalache).** The invariant `Inv` holds at
+the start, implies the three goals, and is kept by every step from any state that
+satisfies it. So the goals hold in every run, however long. It covers takeovers
+and all the rules of this section, with two lanes, every `TStop >= 1` with
+`Wait >= TStop`, and every way to spread the tabs over two browsers. It does not
+use `Lean`. The bounds:
+
+| Tabs | Claims each | Slots per lane | Result                        |
+| ---- | ----------- | -------------- | ----------------------------- |
+| 2    | 2           | 2              | proved (2 minutes)            |
+| 3    | 2           | 2              | proved (6 minutes)            |
+| 3    | 3           | 3              | proved (8 minutes; `FULL=1`)  |
+| 4    | 2           | 2              | proved (16 minutes; `FULL=1`) |
+
+What `Inv` says about a takeover: while a tab may still continue the hold it
+knows of, nobody else has held the lane since, nobody can take it without asking
+this tab, and no stamp of that hold has been overwritten or acknowledged. Without
+any one of the rules in either list (`AgeFromAsk` was not tried), or with `Wait < TStop`, `Inv` is not inductive.
 
 In the model the tabs that report do so in the step that takes the lane, and the
 answer to the question comes at once. The code must ignore an answer to any but

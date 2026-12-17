@@ -114,6 +114,26 @@ for c in Reachable NoReport NoOpenAnswers NoSameLink NoSettled NoForgetOld; do
   expect fail "TabsTakeover$c" tlc "TabsTakeover$c" TabsTakeover
 done
 
+# The same by induction (ApaTabs.tla), for runs of any length.
+tabs() { "$APALACHE" check --out-dir="$out/apa" --no-deadlock --cinit="$1" \
+  --init="$2" --next=Next --inv="$3" --length="$4" ApaTabs.tla; }
+for c in TabsTwo TabsThree; do
+  expect pass "tabs-base-case-$c" tabs $c Init Inv 0
+  expect pass "tabs-strong-enough-$c" tabs $c IndInit Goals 0
+  expect pass "tabs-induction-$c" tabs $c IndInit Inv 1
+  expect fail "tabs-non-vacuous-$c" tabs $c IndInit NothingToLose 0
+done
+if [ "${FULL:-}" = 1 ]; then
+  for c in TabsFour TabsThreeRound3; do
+    expect pass "tabs-base-case-$c" tabs $c Init Inv 0
+    expect pass "tabs-strong-enough-$c" tabs $c IndInit Goals 0
+    expect pass "tabs-induction-$c" tabs $c IndInit Inv 1
+  done
+fi
+for rule in Wait OwnRule OneWin WaitForGrants SameHold OpenAnswers SameLink Settled ForgetOld Reports; do
+  expect fail "tabs-induction-No$rule" tabs "No$rule" IndInit Inv 1
+done
+
 # Does Inv imply the goals (Exclusion, AckedExclusive) under `$1`?
 goals() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \
   --inv=Goals --length=0 ApaInd.tla; }
