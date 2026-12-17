@@ -71,6 +71,8 @@ const REFERENCE_PREFIX = 16
 const MAX_PAUSE_MS = 400
 /** Enough for an upload to still be stamping when its first chunk leaves. */
 const MANY_CHUNKS_BYTES = 400_000
+/** `REPORT_WAIT_MS` of `lib/src/sync/batch-write-coordinator.ts`. */
+const REPORT_WAIT_MS = 1000
 /** About 500 chunks: some 800 ms of preparation if it never gave way. */
 const PAUSE_PROBE_BYTES = 2_000_000
 
@@ -282,6 +284,40 @@ test.describe('three devices on two partitions', () => {
       await expect(A.page.getByText(PARTITION_LINE)).toBeVisible({ timeout: CONNECT_TIMEOUT_MS })
       await A.upload()
       expect(await A.partition()).toBe(await A.partition(sibling))
+      await expectNoDualHold(all())
+    } finally {
+      await sibling.close()
+    }
+  })
+
+  test('an upload goes on when the tab that leads is closed in the middle of it', async () => {
+    test.setTimeout(UPLOAD_TIMEOUT_MS * 4)
+    for (const device of all()) await device.ensureConnected()
+    const sibling = await A.openSiblingTab()
+    try {
+      await A.uploadAndHoldOrSkip()
+      // Reloaded, A's first tab comes back behind the sibling, which leads.
+      await A.page.reload()
+      await A.upload(sibling)
+      await expect(A.page.getByText(PARTITION_LINE)).toBeVisible({ timeout: CONNECT_TIMEOUT_MS })
+      const held = await A.partition(sibling)
+      // Long enough for the first tab to count as known, and to hear the
+      // sibling say that it holds the partition.
+      await sleep(LEASE_WAIT_MS + TICK_MS * 2)
+
+      const since = Date.now()
+      const underWay = A.page.waitForRequest(isDataWrite, { timeout: UPLOAD_TIMEOUT_MS })
+      const upload = A.upload(undefined, undefined, PAUSE_PROBE_BYTES)
+      upload.catch(() => undefined)
+      await underWay
+      await sibling.close()
+      const closedAt = Date.now()
+      await upload
+      // Not vacuous: it ended under the next leader, which waits that long
+      // for the uploads it goes on with.
+      expect(Date.now() - closedAt).toBeGreaterThan(REPORT_WAIT_MS)
+      expect(await A.partition()).toBe(held)
+      expect(A.lostLaneSince(since)).toBe(false)
       await expectNoDualHold(all())
     } finally {
       await sibling.close()

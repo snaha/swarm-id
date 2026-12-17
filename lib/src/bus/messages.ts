@@ -118,6 +118,18 @@ export const LaneHeldMessageSchema = z.object({
   to: PeerIdSchema,
 })
 
+/**
+ * "My claim `round` of that lane is over", to everyone in the room: given up,
+ * or the lane was `held` by it and no longer is. Nothing depends on it
+ * arriving. Whoever answered that claim "free" learns from it that the answer
+ * can no longer be used (`sync/known-holds.ts`).
+ */
+export const LaneOverMessageSchema = z.object({
+  type: z.literal("lane-over"),
+  ...laneFields,
+  held: z.boolean(),
+})
+
 const laneEntryFields = {
   accountId: laneFields.accountId,
   batchId: laneFields.batchId,
@@ -171,6 +183,7 @@ export const BusMessageSchema = z.discriminatedUnion("type", [
   LaneClaimMessageSchema,
   LaneFreeMessageSchema,
   LaneHeldMessageSchema,
+  LaneOverMessageSchema,
   LaneSeqMessageSchema,
   LaneSeqKnownMessageSchema,
   PresenceMessageSchema,

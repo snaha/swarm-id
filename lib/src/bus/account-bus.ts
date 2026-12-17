@@ -55,6 +55,7 @@ export interface BusTransport {
    * - `absentExceptMs`: for how long the service has shown no context other
    *   than the given ones, known to this context or not; `0` when another is
    *   present or the transport cannot tell.
+   * - `absentForMs`: the same for one context; `0` while it is present.
    *
    * They must come from one authority: if a context is shown absent over
    * some span, its own connection was not confirmed within that span.
@@ -70,6 +71,7 @@ export interface BusTransport {
   selfId?(): string | undefined
   confirmedAgoMs?(): number
   absentExceptMs?(peerIds: ReadonlySet<string>): number
+  absentForMs?(peerId: string): number
   onConfirmed?(handler: (unconfirmedForMs: number) => void): () => void
   /**
    * Start a round trip with the service now, without waiting for its beat.
@@ -147,6 +149,7 @@ function laneSender(message: BusMessage): string | undefined {
   return message.type === "lane-claim" ||
     message.type === "lane-free" ||
     message.type === "lane-held" ||
+    message.type === "lane-over" ||
     message.type === "lane-seq" ||
     message.type === "lane-seq-known"
     ? message.from
@@ -302,6 +305,15 @@ export class AccountBus {
   absentExceptMs(peerIds: ReadonlySet<string>): number {
     const answers = this.transports.flatMap((transport) =>
       transport.absentExceptMs ? [transport.absentExceptMs(peerIds)] : [],
+    )
+    return answers.length === 0 ? 0 : Math.min(...answers)
+  }
+
+  /** How long every such transport has shown one context to be gone; `0` with
+   *  none attached. */
+  absentForMs(peerId: string): number {
+    const answers = this.transports.flatMap((transport) =>
+      transport.absentForMs ? [transport.absentForMs(peerId)] : [],
     )
     return answers.length === 0 ? 0 : Math.min(...answers)
   }

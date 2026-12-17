@@ -7,6 +7,29 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-17 An upload outlives the tab that led it, if nobody else can have held the lane
+
+**Context.** An upload on a leader's slots failed when that leader closed (the entry below). It has
+to: another device may take the lane next and use the same slots. But most often the next holder is
+another tab of the same browser.
+
+**Decision.** The upload waits, tells the next leader which slots it used, and goes on above them
+in the new hold. This changes one rule of the entry below: an upload is acknowledged by the hold it
+is in, no longer only by the one that granted its slots. The new leader may do so only if it heard
+the old one say that it holds the lane, in reply to a question, on the connection it still has and
+at least 8 s after joining; if it has not held the lane itself since; and if no claim it answered
+"free" is still open or took the lane since. A new bus message, `lane-over`, says that a claim is
+over and whether it took the lane. An upload that does not report within a second of the lane being
+taken fails. A tab with an upload under way, not only one waiting to begin, takes the lock from a
+leader that has been silent for 8 s.
+
+**Why.** Nothing is stored and no lock is added: the tabs that are still there know what was used.
+Taking a lane needs everyone's answer, so a tab that was there knows whether someone took it. A
+simpler rule, "no other device was told the lane is free since the hold began", is wrong: an answer
+given just before the hold can be used after it. The rules are proved for the model by induction
+(`models/bus-lease/ApaTabs.tla`). Without `lane-over` one "free" answer would rule a takeover out
+for as long as the page lives.
+
 ## 2026-12-17 One tab per browser and batch leads; the others upload on its slots
 
 **Context.** Every tab and iframe claimed a lane for itself. A batch has two, so one browser with
