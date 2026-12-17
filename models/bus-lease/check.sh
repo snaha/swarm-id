@@ -98,6 +98,7 @@ expect fail LiveWeak tlc LiveWeak BusLeaseLive
 # One tab per browser leads (LeaderTabs.tla): the design, and each variant that
 # drops one of its rules.
 if [ "${FULL:-}" = 1 ]; then expect pass Tabs tlc Tabs LeaderTabs; fi
+if [ "${FULL:-}" = 1 ]; then expect pass TabsTwoLanes tlc TabsTwoLanes LeaderTabs; fi
 expect pass TabsTwoDevices tlc TabsTwoDevices LeaderTabs
 expect fail TabsReachable tlc TabsReachable LeaderTabs
 expect fail TabsNoOwnRule tlc TabsNoOwnRule LeaderTabs

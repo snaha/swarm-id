@@ -362,18 +362,18 @@ Three goals are checked: two tabs never write on one lane (`Exclusion`), the
 tabs of one browser never write on two lanes (`OneLanePerBrowser`), and no
 stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 
-| Config                    | What it changes                                         | Result                                                     |
-| ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
-| `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 111,789,988 states (85 minutes; `FULL=1`)        |
-| `TabsTwoDevices.cfg`      | two browsers, two lanes, one claim each, one slot       | all hold: 2,435,473 states (2½ minutes)                    |
-| `TabsTwoLanes.cfg`        | two tabs, two lanes, two claims each, no uploads        | not searched to the end yet                                |
-| `TabsThree.cfg`           | two tabs and a second browser, one claim each, one slot | not run yet                                                |
-| `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload) |
-| `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states           |
-| `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states            |
-| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 19 states                 |
-| `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 20 states                 |
-| `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 16 states                 |
+| Config                    | What it changes                                         | Result                                                       |
+| ------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 111,789,988 states (85 minutes; `FULL=1`)          |
+| `TabsTwoDevices.cfg`      | two browsers, two lanes, one claim each, one slot       | all hold: 2,435,473 states (2½ minutes)                      |
+| `TabsTwoLanes.cfg`        | two tabs, two lanes, two claims each, no uploads        | all hold: 32,923,712 states (14 minutes; `FULL=1`)           |
+| `TabsThree.cfg`           | two tabs and a second browser, one claim each, one slot | not finished: 228 million states in 90 minutes, no violation |
+| `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload)   |
+| `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states             |
+| `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states              |
+| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 19 states                   |
+| `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 20 states                   |
+| `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 16 states                   |
 
 All at `TStop = Wait = 1` and clocks that keep time, on 2026-12-16. They are
 searches of those sizes and no more; nothing here is proved by induction.
