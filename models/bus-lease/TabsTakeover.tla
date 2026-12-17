@@ -27,6 +27,7 @@ StartInit ==
   /\ acked = {}
   /\ damaged = FALSE
   /\ know = [t \in Tabs |-> [l \in Lanes |-> IF t \in {1, 2} THEN <<1, 1>> ELSE NoHold]]
+  /\ taken = {<<1, 1, 1>>}
   /\ fresh = {}
 StartSpec == StartInit /\ [][Next]_vars
 =============================================================================
