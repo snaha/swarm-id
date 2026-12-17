@@ -78,6 +78,9 @@ const laneFields = {
 export const LaneClaimMessageSchema = z.object({
   type: z.literal("lane-claim"),
   ...laneFields,
+  /** The claimant's browser. A context of the same one that holds a lane of
+   *  the batch, whichever, gives it up: a browser has one at a time. */
+  device: DeviceIdSchema,
   /** Asks only whether the lane is held: a holder keeps it, idle or not. */
   gentle: z.boolean().optional(),
 })

@@ -15,9 +15,8 @@ one of its lanes**, and nothing about client communication:
 
 - taking a lane over the account bus (`lib/src/sync/bus-lease.ts`), and noticing when it is gone,
 - resuming and publishing the lane's counter (`lib/src/sync/lane-state.ts`),
-- the cross-tab Web Lock (`withBatchWriteLock`, `lib/src/utils/batch-write-lock.ts`) that
-  serializes the stamper state of all writers on a batch within a browser, and the stamper-state
-  flush after every write under it.
+- which context of the browser leads the batch, and the slots the others ask it for (below),
+- the stamper-state flush after every write.
 
 It deliberately does **not** own auth/identity, the postMessage protocol, ConnectionInfo emission,
 or subsidised-gateway mode — those stay in the proxy. The coordinator is the single shared
@@ -29,7 +28,7 @@ write-path implementation: every writer of a batch goes through it.
 SwarmIdProxy (iframe)            sync-account (SwarmID UI)
         │ persistent mode                │ oneshot mode
         └────────────┬───────────────────┘
-            BatchWriteCoordinator      ← lane + published counter + write lock + stamper flush
+            BatchWriteCoordinator      ← leader or follower + lane + published counter + stamper flush
                │              │
            BusLanes        LaneState   ← who holds a lane        ← what a holder resumes and publishes
                │              │
@@ -42,8 +41,43 @@ coordinators on two batches (a per-app stamp override) contend for nothing
 
 Who holds a lane is agreed between the account's live contexts over the bus and stored nowhere;
 the protocol is `models/bus-lease`, described in
-[`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md) §7. A lane is held by a
-**context**: the proxy iframe and the SwarmID tab of one browser are two participants.
+[`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md) §7. A browser holds one lane of
+a batch or none, through the context that leads.
+
+## One context per browser leads
+
+The contexts of one browser (tabs, iframes, the SwarmID site) that share storage share one lane of
+a batch ([#1178](https://github.com/snaha/swarm-id/issues/1178); modelled in
+`models/bus-lease/LeaderTabs.tla`). An iframe whose storage the browser partitions shares neither
+lock nor channel with them, has a device id of its own, and is a browser of its own here.
+
+- **The leader** is the context holding the Web Lock `swarm-write-<batchId>`, for as long as it
+  leads (`batch-leadership.ts`). It alone claims a lane, assigns slots and publishes the counter.
+  The lock only picks who claims. Whether a context may write is the bus lease's to say: one that
+  slept through the theft of its lock still cannot write.
+- **A follower** asks the leader for slots over a `BroadcastChannel` of the batch
+  (`slot-messages.ts`), then signs and uploads by itself (`batch-follower.ts`). The leader's side is
+  `slot-grants.ts`. Slots asked for in one task travel in one message.
+- **Side by side.** Uploads of several contexts, and several of one, run at the same time. Only
+  assigning slots and publishing are serial. Uploads that end while a publish runs share the next.
+- **A grant has a deadline**, counted from when the slots were asked for: the time the leader may
+  itself still write. A slot that arrives later is left unused and another one is asked for.
+- **An upload is acknowledged** once the leader has published a counter under the hold the upload
+  began in. If the leader closes or loses the lane, the upload fails and can be retried.
+- **The lane stays while a grant can be used.** An open upload of any context counts as a write in
+  flight. A leader giving its lane up stops granting at once, and answers "free" once every slot it
+  granted is given up or past its deadline (6 s at most). A follower that has been silent for
+  `UPLOAD_SILENT_MS` no longer counts.
+- **A new leader** claims a lane like anyone else. Its claim names the browser, and a context of
+  the same browser that still holds or claims a lane of the batch, whichever, gives it up.
+- **Taking the lead.** A context queues for the lock, and gets it when the leader closes. The
+  leader tells its browser that it is alive with every confirmation of its connection. A follower
+  that waits to begin an upload, whose own connection is confirmed, and that has heard nothing for
+  `LEASE_WAIT_MS` takes the lock over (a frozen tab keeps its locks). A leader that only waits for a
+  lane says so and is left alone.
+
+Nothing here relies on a leader's timers: a hidden tab's run once a minute. It acts on messages and
+on the server's ticks.
 
 ## API
 
@@ -55,7 +89,7 @@ Dependencies are injected — no global storage-manager reach-in:
 
 | Dep                                  | Role                                                                                                                                           |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bee`, `batchId`                     | Bee client; the batch id (hex) is also the `withBatchWriteLock` key                                                                            |
+| `bee`, `batchId`                     | Bee client; the batch id (hex) also names the lock and the channel                                                                             |
 | `stamper`                            | `UtilizationAwareStamper`, already created + account-bound by the caller; the coordinator only binds/unbinds the held partition on it          |
 | `deviceId`, `accountId`              | This device's identity, which picks the lane asked for first (`deviceHomePartition`), and the account                                          |
 | `lanes`                              | This context's `BusLanes` on the account bus. Without it the batch cannot be written                                                           |
@@ -69,19 +103,19 @@ Dependencies are injected — no global storage-manager reach-in:
 
 Methods and getters:
 
-- **`withWrite(op, opts?)`** — the single write entry point. Makes sure a lane is held (outside
-  the Web Lock: that can take seconds), takes the lock, checks the hold again, builds a stamper
-  `UploadTarget` (optionally with a worker pool), runs `op(target)`, checks the hold once more,
-  publishes the counter, and flushes stamper state in the lock's `finally`. `opts`: `useWorkers` /
+- **`withWrite(op, opts?)`** — the single write entry point. Finds out who leads, makes sure a
+  lane is held, here or there, builds a stamper `UploadTarget` (optionally with a worker pool) on
+  the local stamper or on the leader's slots, runs `op(target)`, checks the hold once more, and has
+  the counter published and the stamper state flushed. `opts`: `useWorkers` /
   `workerCount` / `wait: "block" | "skip"` (default follows the mode) / `signal`.
-- **`startLease()`** — persistent mode only: take a lane in the background so the first upload
-  doesn't wait for it. No-op in oneshot mode.
+- **`startLease()`** — persistent mode only: lead if no other context of the browser does, and
+  take a lane in the background so the first upload doesn't wait for it. No-op in oneshot mode.
 - **`teardown()`** — give every lane up and invalidate-then-unbind the stamper. Writes nothing and
   never throws. Sets a `disposed` flag (see below).
 - **`currentPartition`** / **`partitionCount`** — read by the proxy's connection info: the
-  lane held, and whether the batch is split at all (a split batch needs the account bus).
+  lane the browser holds, and whether the batch is split at all (a split batch needs the account bus).
 - **`PartitionContendedError`** — thrown when no lane could be taken: every lane is held by a
-  context that is writing, or this context has no confirmed connection to the bus. Distinct from
+  browser that is writing, or this context has no confirmed connection to the bus. Distinct from
   operational errors (missing stamper, an unreadable published state), which propagate as-is so
   callers can log them differently.
 
@@ -211,38 +245,37 @@ the LWW/tombstone merges — is documented in [`Account-State.md`](./Account-Sta
 earlier single shared snapshot feed with a `publishAccountState` merge-read-rewrite + verify-won loop; see
 that doc's "Retired / legacy" note.)
 
-What the coordinator guarantees for it is unchanged: the per-device write rides the cross-tab lock +
-held lane, so two devices' feeds are slot-disjoint on the shared batch, and stamper state is flushed
-in the lock's `finally`.
+What the coordinator guarantees for it is what it guarantees any write: slots of the browser's
+lane, so two devices' feeds are slot-disjoint on the shared batch. That two contexts of one browser
+do not write the feed at once is the device-state lock's (`device-state.ts`).
 
 ## Counter coherence across instances
 
 Two coordinator instances of one browser can write the same batch (the proxy iframe and the
-SwarmID UI tab). Each is its own participant: it takes a lane for itself, and the one that
-wants the lane the other holds is handed it when the other is not writing. Whoever takes a lane
-resumes from the counter **published on Swarm**, not from the stamper cache the two share in
+SwarmID UI tab). Only the one that leads has a counter; the other's slots come from it. Whoever
+takes a lane resumes from the counter **published on Swarm**, not from the stamper cache the two share in
 IndexedDB: the cache says what some tab of this browser last wrote, not what this tab's stamper
 has in memory. A context reuses its own in-memory counter only when the newest published state
 is one it read or wrote itself.
 
-The Web Lock still serializes the two on the shared stamper cache: `withWrite` flushes stamper
-state in the lock's `finally` (`flushStamperState`). Counter updates between contexts also travel
+Counter updates between contexts also travel
 as lane-scoped `utilization-updated` messages on the account bus, folded only by a receiver on
 the same partition of the same batch ([`Account-Bus.md`](./Account-Bus.md)).
 
 ## Files and tests
 
-| File                                         | Role                                                                                          |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `lib/src/sync/batch-write-coordinator.ts`    | The coordinator                                                                               |
-| `lib/src/sync/device-state.ts`               | `publishDeviceState` — the per-device write the coordinator brackets (see `Account-State.md`) |
-| `lib/src/sync/bus-lease.ts`, `lane-state.ts` | The layers below (who holds a lane; its published counter)                                    |
-| `lib/src/utils/batch-write-lock.ts`          | `withBatchWriteLock` (Web Lock + no-`navigator.locks` fallback)                               |
-| `lib/src/swarm-id-proxy.ts`                  | Persistent consumer + publish triggers                                                        |
-| `lib/src/sync/sync-account.ts`               | Oneshot consumer                                                                              |
+| File                                                                   | Role                                                                                          |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `lib/src/sync/batch-write-coordinator.ts`                              | The coordinator                                                                               |
+| `lib/src/sync/device-state.ts`                                         | `publishDeviceState` — the per-device write the coordinator brackets (see `Account-State.md`) |
+| `lib/src/sync/bus-lease.ts`, `lane-state.ts`                           | The layers below (who holds a lane; its published counter)                                    |
+| `lib/src/sync/batch-leadership.ts`                                     | Which context of the browser leads (Web Lock; every context leads without `navigator.locks`)  |
+| `lib/src/sync/batch-follower.ts`, `slot-grants.ts`, `slot-messages.ts` | The follower's side, the leader's side, and what they say to each other                       |
+| `lib/src/swarm-id-proxy.ts`                                            | Persistent consumer + publish triggers                                                        |
+| `lib/src/sync/sync-account.ts`                                         | Oneshot consumer                                                                              |
 
 The living spec is the test suite: `batch-write-coordinator.test.ts` (block-vs-skip, contention,
-lifecycle, losing the lane), `bus-lease.test.ts` (the protocol), `lane-state.integration.test.ts`
+lifecycle, losing the lane, two tabs of one browser), `bus-lease.test.ts` (the protocol), `lane-state.integration.test.ts`
 (resume and publish), `sync-account.test.ts` (use of the coordinator: publish,
 skip-on-contention, error split), `device-state.test.ts` / `merge-snapshot.test.ts` (the published
 per-device view + the fold/merge).

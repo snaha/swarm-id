@@ -7,6 +7,28 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-17 One tab per browser and batch leads; the others upload on its slots
+
+**Context.** Every tab and iframe claimed a lane for itself. A batch has two, so one browser with
+two tabs could hold both and shut the account's other devices out, and its own tabs took lanes
+from each other (#1178).
+
+**Decision.** Per browser and batch one context leads: the holder of the Web Lock
+`swarm-write-<batchId>`, which it keeps instead of taking it per write. It alone claims a lane,
+assigns slots and publishes the counter. The others ask it for slots, then sign and upload by
+themselves. A partitioned iframe is a browser of its own. The lock only picks who claims; who may
+write stays with the bus lease. A claim carries the browser's device id, and a context of the same
+browser that holds or claims any lane of the batch gives way to it. A tab with an upload waiting
+takes the lock from a leader that has not shown for 8 s that it is alive and connected. An upload
+on a leader's slots fails when that leader goes.
+
+**Why.** Slots have to come from one counter, and the bus already decides who has it; a second
+authority inside the browser would have to agree with the first. Signing and uploading stay in each
+tab, so uploads run side by side instead of queueing. The rules are those checked in
+`models/bus-lease/LeaderTabs.tla`. Failing an upload with its leader is the simple rule, and safe
+to retry; letting a new leader carry it on is a change of its own.
+A claim without `device` is not answered, so the bus topic's label moves to `v4`.
+
 ## 2026-12-16 Every batch is split into lanes, and data is stamped only on one
 
 **Context.** A batch that is not split had a path of its own: no lane, no connection to the account

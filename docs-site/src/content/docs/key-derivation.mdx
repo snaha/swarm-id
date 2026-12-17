@@ -58,7 +58,7 @@ recovery phrase (BIP-39)
       │     └─ backup signer  secp256k1 key; its address owns every feed and partition-state chunk
       ├─ postageSignerKey   = deriveSecret(derivationKey, "postage-signer-v2")
       ├─ sharing key        = deriveSecret(derivationKey, "act-sharing")
-      ├─ bus topic          = deriveSecret(derivationKey, "swarm-id/account-bus/topic/v3")
+      ├─ bus topic          = deriveSecret(derivationKey, "swarm-id/account-bus/topic/v4")
       └─ bus envelope key   = AES-GCM key from (derivationKey, "swarm-id/account-bus/encryption/v2")
 ```
 
