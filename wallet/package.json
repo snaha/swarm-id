@@ -24,7 +24,6 @@
     "@web3-onboard/injected-wallets": "2.11.3",
     "@web3-onboard/walletconnect": "2.6.3",
     "bits-ui": "2.22.0",
-    "cafe-utility": "33.8.0",
     "clsx": "2.1.1",
     "svelte": "5.57.3",
     "tailwind-merge": "3.6.0",

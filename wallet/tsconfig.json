@@ -20,7 +20,6 @@
       "@internationalized/date": ["./node_modules/@internationalized/date"],
       "@lucide/svelte/*": ["./node_modules/@lucide/svelte/dist/*"],
       "bits-ui": ["./node_modules/bits-ui"],
-      "cafe-utility": ["./node_modules/cafe-utility"],
       "clsx": ["./node_modules/clsx"],
       "svelte": ["./node_modules/svelte"],
       "svelte/*": ["./node_modules/svelte/*"],

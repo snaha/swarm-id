@@ -50,7 +50,6 @@ export default defineConfig({
       '@internationalized/date',
       '@lucide/svelte',
       'bits-ui',
-      'cafe-utility',
       'clsx',
       'svelte',
       'tailwind-merge',
