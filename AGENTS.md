@@ -152,6 +152,18 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 - Keep a **linear history**: rebase onto `main` to update a branch or resolve a conflict — never merge `main` into the branch. Rebasing a branch that is already pushed ends in `git push --force-with-lease`.
 - `docs/decisions.md` is the decision log: why something is the way it is, newest first, append only. A PR that makes or changes a decision adds its entry in the same PR; the code and its docs say what, the log says why and since when.
 
+### Review workflow
+
+A PR is reviewed when its author asks for a review, not before:
+
+- A draft PR is not reviewed, unless its author asks for a review of the draft.
+- Marking a PR ready for review does not ask for one either. Leaving draft can rerun checks that then fail, and the branch may still have conflicts, which the author may want to fix first.
+- The author asks by requesting a review from the reviewer on GitHub (`gh pr edit <n> --add-reviewer <login>`). From then on the PR is up for review.
+- The reviewer answers with one of two verdicts: **approve** or **request changes**. A review that only comments leaves the author without a verdict.
+- An approval may carry comments. Each is a suggestion the author is free to skip, unless the reviewer marks it as a condition of the approval; a condition has to be fixed before merging, and the author confirms the fix in a comment on the PR. The reviewer does not look again: the approval already stands. Only simple changes can be conditions. Anything larger is a request for changes.
+- After fixing requested changes, the author re-requests the review, which tells the reviewer the PR is ready for the next round. Pushing the fixes alone does not.
+- The author merges the PR, once it is approved and they have fixed and confirmed every condition, without waiting for the reviewer. In an emergency an admin of the GitHub organization may override this and merge.
+
 ## Issues
 
 - **Type** is the issue type field: Bug, Feature or Task. There are no type labels.
