@@ -51,7 +51,7 @@ export class Grantee {
    * @param options.onProgress - Optional callback for tracking upload progress
    * @param options.useWebSocket - Send the content over Bee's chunk stream, as `client.data.upload` does; the
    *   manifest and the ACT's own chunks go over HTTP
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns A promise resolving to the ACT upload result
    * @returns return.encryptedReference - The encrypted reference that must be stored with the ACT
    * @returns return.actReference - The Swarm reference (hash) of the ACT manifest
@@ -170,7 +170,7 @@ export class Grantee {
    * @param historyReference - The current history reference
    * @param grantees - Array of new grantee public keys as compressed hex strings
    * @param options - Optional `batchID`: the drive the new history and grantee list go to (#862)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns A promise resolving to the new references
    * @returns return.historyReference - The new history reference after adding grantees
    * @returns return.granteeListReference - The new grantee list reference
@@ -218,7 +218,7 @@ export class Grantee {
    * @param encryptedReference - The current encrypted reference
    * @param revokeGrantees - Array of grantee public keys to revoke as compressed hex strings
    * @param options - Optional `batchID`: the drive the rotated history goes to (#862)
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns A promise resolving to the new references after revocation
    * @returns return.encryptedReference - The content reference, unchanged
    * @returns return.historyReference - The new history reference after revocation

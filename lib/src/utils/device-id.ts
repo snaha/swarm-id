@@ -171,9 +171,8 @@ export function detectDeviceName(): string {
  * user recognises. The row is per-site because the device id lives in the
  * store the two share, and it is not a security boundary: nothing reads the
  * device registry to decide whether a write is allowed. Who writes is settled
- * per context on the account bus, each claiming a lane for itself
- * (`sync/bus-lease.ts`), and two contexts in one partition also share
- * `withBatchWriteLock`, a Web Lock scoped to the store they share. Where
+ * on the account bus, where one of the contexts in a partition claims a lane
+ * for them all (`sync/batch-leadership.ts`, `sync/bus-lease.ts`). Where
  * per-origin state really is per-origin, the storage key says so: the stored
  * session (#671), and the stamper's.
  *

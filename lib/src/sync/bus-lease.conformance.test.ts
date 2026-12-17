@@ -413,7 +413,6 @@ function sim(): Sim {
 /** `BroadcastChannel` between the tabs of one browser: in order, and lost
  *  only on a tab that is not running (frozen, or in the back-forward cache). */
 class SimLocalTransport implements BusTransport {
-  readonly local = true
   private handlers = new Set<(raw: unknown) => void>()
 
   constructor(private peers: SimLocalTransport[]) {

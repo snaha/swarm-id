@@ -45,7 +45,7 @@ export class Soc {
    * Uploads are encrypted by default. Use `rawUpload` for unencrypted SOCs.
    *
    * @param signer - Optional SOC signer private key. If omitted, the proxy uses the app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns SOCWriter with `upload`, `rawUpload`, `download`, and `rawDownload`
    * @throws {Error} If the client is not initialized
    * @throws {Error} If the request times out

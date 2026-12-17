@@ -48,7 +48,7 @@ export class Collection {
    *
    * @param files - The folder's files
    * @param options - Optional upload configuration; `onProgress` counts files, `useWorkers` / `workerCount` stamp in a pool as with `client.data.upload`
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` is how long the proxy may stay silent, as above. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` is how long the proxy may stay silent, as above. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns A promise resolving to the upload result
    * @returns return.reference - The Swarm reference of the manifest
    * @returns return.tagUid - The tag UID if a tag was created

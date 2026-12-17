@@ -19,15 +19,14 @@ import {
 } from "./upload"
 import { saveMantarayTree, loadMantarayTreeWithChunkAPI } from "./mantaray"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import { LOCK_YIELD_AFTER_MS } from "../utils/constants"
+import { LANE_YIELD_AFTER_MS } from "../utils/constants"
 import type { UploadProgress, CollectionEntry, RedundancyLevel } from "../types"
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
 /**
- * Runs `work` in one write session: the drive's write lock taken, a target
- * built for it, and the lock given up once `work` is done, with whatever the
- * session commits. A folder may take several, one after another.
+ * Runs `work` in one write session: a lane of the drive held, a target built
+ * for it, and what it wrote committed once `work` is done. A folder may take several, one after another.
  */
 export type WriteSession = <T>(
   work: (target: UploadTarget) => Promise<T>,
@@ -82,8 +81,8 @@ export function manifestEncryption(
  * same bytes in memory land on one root.
  *
  * The files go up in write sessions `session` runs. One that has run for
- * {@link LOCK_YIELD_AFTER_MS} ends at the next file boundary, so other writes
- * to the drive get in, and the next file starts a new one; the manifest is
+ * {@link LANE_YIELD_AFTER_MS} ends at the next file boundary, so another
+ * device can get the lane, and the next file starts a new one; the manifest is
  * written in the last. A file's reference is final once its tree is up, so
  * the references carry from one session to the next.
  */
@@ -167,7 +166,7 @@ export async function uploadCollection(
         await uploadFile(target, files[processed])
         const yieldsHere =
           processed < files.length &&
-          Date.now() - heldSince >= LOCK_YIELD_AFTER_MS
+          Date.now() - heldSince >= LANE_YIELD_AFTER_MS
         if (yieldsHere) return undefined
       }
       return saveManifest(target)

@@ -289,7 +289,7 @@ async function readRosterEntry(opts: {
  * A scan that has found no device cannot stop on a slot that gave no answer,
  * and asks such a slot once more. `emptyConfirmTimeoutMs` is how long that
  * second read may take: a caller with nothing else to go on (a sign-in) waits
- * for the late answer, and one that holds a write lock does not.
+ * for the late answer, and one in the middle of a write does not.
  */
 export async function readRoster(opts: {
   bee: Bee

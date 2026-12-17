@@ -486,7 +486,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
   })
 
   it("fences data stamps from unbindPartition to the next bind", async () => {
-    // A lane can go, off the write lock, with an upload still stamping.
+    // A lane can go with an upload still stamping.
     const stamper = await UtilizationAwareStamper.create(
       TEST_SIGNER_KEY,
       TEST_BATCH_ID,

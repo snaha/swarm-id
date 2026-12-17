@@ -13,11 +13,7 @@
 
 import { z } from "zod"
 
-import {
-  AccountStateSnapshotSchemaV1,
-  ConnectedAppSchemaV1,
-  UtilizationUpdateMessageSchema,
-} from "../schemas"
+import { AccountStateSnapshotSchemaV1, ConnectedAppSchemaV1 } from "../schemas"
 
 /**
  * A connected app as it travels the bus: without the per-context session
@@ -178,7 +174,6 @@ export const PresenceMessageSchema = z.object({
 })
 
 export const BusMessageSchema = z.discriminatedUnion("type", [
-  UtilizationUpdateMessageSchema,
   AccountDeltaMessageSchema,
   LaneClaimMessageSchema,
   LaneFreeMessageSchema,

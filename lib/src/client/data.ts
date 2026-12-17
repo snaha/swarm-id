@@ -41,8 +41,8 @@ export class Data {
    * `requestOptions.timeout` then bounds the proxy's silence (default: at
    * least 2 minutes), not the whole upload. The source may stay silent for 2
    * minutes, or a longer timeout up to 10 minutes whatever it asks, before the
-   * upload fails with `timeout`: it holds the drive's write lock for every
-   * other writer meanwhile. A stream
+   * upload fails with `timeout`: it keeps one of the drive's partitions from
+   * the account's other devices meanwhile. A stream
    * is locked while the upload reads it and handed back once read to the
    * end; on failure or abort the stream is cancelled.
    *
@@ -53,7 +53,7 @@ export class Data {
    * @param options.tag - Tag ID for tracking upload progress
    * @param options.deferred - Whether to use deferred upload (defaults to false)
    * @param options.onProgress - Optional callback for tracking upload progress
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns A promise resolving to the upload result
    * @returns return.reference - The Swarm reference (hash) of the uploaded data
    * @returns return.tagUid - The tag UID if a tag was created

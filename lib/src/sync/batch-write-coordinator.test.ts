@@ -888,8 +888,8 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     expect(stamped).toBe(true)
   })
 
-  // The write lock is held for as long as the op runs: a stamp that waits
-  // forever keeps every other writer of the batch in this browser waiting.
+  // The lane is kept for as long as the op runs: a stamp that waits forever
+  // keeps it from every other device.
   it("lets go of a stamp held back for a confirmation when it is torn down", async () => {
     const a = makeContext("a")
     await a.coordinator.withWrite(async () => "x")
