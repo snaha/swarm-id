@@ -377,9 +377,6 @@ describe("StampWorkerPool over a partition-bound UtilizationAwareStamper", () =>
     expect(slotOf(second)).toBe(dataSlot(PARTITION, 1, PARTITION_COUNT))
 
     expect(stamper.getLocalCounter()?.[BUCKET]).toBe(2)
-    expect(stamper.getBucketUpdatesForBroadcast()).toEqual([
-      { index: BUCKET, value: 2 },
-    ])
   })
 
   it("shares one lane with the stamper's own stamp()", async () => {
@@ -412,7 +409,6 @@ describe("StampWorkerPool over a partition-bound UtilizationAwareStamper", () =>
 
     expect(slotOf(await pool.stampChunkData(reserved))).toBe(PARTITION)
     expect(stamper.getLocalCounter()?.[BUCKET]).toBe(0)
-    expect(stamper.getBucketUpdatesForBroadcast()).toEqual([])
   })
 
   it("refuses to stamp once the partition lease is lost", async () => {
@@ -421,18 +417,7 @@ describe("StampWorkerPool over a partition-bound UtilizationAwareStamper", () =>
     await expect(
       pool.stampChunkData(addressInBucket(BUCKET, 0x01)),
     ).rejects.toBeInstanceOf(PartitionLeaseLostError)
-    expect(stamper.getBucketUpdatesForBroadcast()).toEqual([])
-  })
-
-  it("follows a counter another tab moved", async () => {
-    const MOVED_TO = 5
-    stamper.applyUtilizationUpdate([{ index: BUCKET, value: MOVED_TO }])
-
-    const envelope = await pool.stampChunkData(addressInBucket(BUCKET, 0x01))
-
-    expect(slotOf(envelope)).toBe(
-      dataSlot(PARTITION, MOVED_TO, PARTITION_COUNT),
-    )
+    expect(stamper.getUtilizationState().dataCounters[BUCKET]).toBe(0)
   })
 
   it("throws 'Bucket is full' at the end of the lane, like stamp()", async () => {
@@ -511,8 +496,8 @@ describe("uploadData through a StampWorkerPool", () => {
       expect(slotOf(envelope)).toBeGreaterThanOrEqual(PARTITION_COUNT)
     }
     const counted = stamper
-      .getBucketUpdatesForBroadcast()
-      .reduce((sum, { value }) => sum + value, 0)
+      .getLocalCounter()
+      ?.reduce((sum, value) => sum + value, 0)
     expect(counted).toBe(UPLOADED_CHUNKS)
   })
 })

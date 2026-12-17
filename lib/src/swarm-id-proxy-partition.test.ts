@@ -51,13 +51,11 @@ class FakeStampWorker {
 
 /**
  * The single stamper the mocked `create` hands back, so a test can move the
- * bound slot lane (`currentPartition` / `partitionCount`) and observe the
- * utilization deltas the proxy folds in.
+ * bound slot lane (`currentPartition` / `partitionCount`).
  */
 const stamperStub = vi.hoisted(() => ({
   currentPartition: 0 as number | undefined,
   partitionCount: 2,
-  applyUtilizationUpdate: vi.fn(),
   getUtilizationState: () => ({ dataCounters: new Uint32Array(65_536) }),
 }))
 
@@ -266,7 +264,11 @@ import { SwarmIdProxy, PUBLISH_DEBOUNCE_MS } from "./swarm-id-proxy"
 import type { ProxyConfig } from "./swarm-id-proxy"
 import { SignalingTransport } from "./bus/signaling-transport"
 import { busChannelName } from "./bus/account-bus"
-import { BusMessageSchema } from "./bus/messages"
+import {
+  BusMessageSchema,
+  type BusMessage,
+  type BusMessageInput,
+} from "./bus/messages"
 import { deriveBusContext } from "./bus/bus-context"
 import { BatchWriteCoordinator } from "./sync/batch-write-coordinator"
 import { publishDeviceState, readRoster } from "./sync"
@@ -325,14 +327,10 @@ const ID_ORIGIN = "https://id.example.com"
 const BATCH_ID_HEX = "cc".repeat(32)
 /** A second account: same dApp connection, different bus room. */
 const OTHER_DERIVATION_KEY = "99".repeat(32)
-/** A delta on the lane the tests bind (`partition 0` of 2), so a proxy that
- *  receives it folds it in — i.e. it doubles as "did this channel reach it". */
-const UTILIZATION_DELTA = {
-  type: "utilization-updated",
-  batchId: BATCH_ID_HEX,
-  partition: 0,
-  partitionCount: 2,
-  buckets: [{ index: 7, value: 6 }],
+const PRESENCE_MESSAGE: BusMessageInput = {
+  type: "presence",
+  accountId: "aa".repeat(20),
+  fromDeviceId: "device-peer",
 }
 
 type MessageListener = (event: MessageEvent) => Promise<void>
@@ -505,6 +503,17 @@ describe("SwarmIdProxy partitioned write enablement", () => {
 
   const busTopicNow = () =>
     (proxy as unknown as { busTopic: string | undefined }).busTopic
+
+  /** What the proxy's bus delivers from here. */
+  const listenToBus = () => {
+    const heard = vi.fn()
+    ;(
+      proxy as unknown as {
+        bus: { subscribe(handler: (message: BusMessage) => void): void }
+      }
+    ).bus.subscribe(heard)
+    return heard
+  }
 
   /** The join every accounts storage event runs. */
   const rejoinBus = () =>
@@ -893,8 +902,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     type StamperFake = {
       batchId: unknown
       flush: ReturnType<typeof vi.fn>
-      getBucketUpdatesForBroadcast: () => { index: number; value: number }[]
-      applyUtilizationUpdate: ReturnType<typeof vi.fn>
       currentPartition: number | undefined
       partitionCount: number
       dataCounters: Uint32Array
@@ -919,8 +926,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
 
     type DriveInternals = {
       ensureCanUpload(batchId?: string): void
-      pendingLaneUpdates: Map<string, unknown>
-      withModeAwareWriteLock<T>(
+      withModeAwareWrite<T>(
         targetOptions: undefined,
         operation: (target: unknown) => Promise<T>,
         batchId?: string,
@@ -947,8 +953,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       const stamper: StamperFake = {
         batchId: undefined,
         flush: vi.fn(async () => {}),
-        getBucketUpdatesForBroadcast: () => [{ index: 1, value: 2 }],
-        applyUtilizationUpdate: vi.fn(),
         currentPartition: 0,
         partitionCount: 2,
         dataCounters: new Uint32Array(NUM_BUCKETS),
@@ -1883,12 +1887,12 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       await connectWithTwoDrives()
       nextStamper()
 
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
       )
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
@@ -2007,7 +2011,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       await connectWithTwoDrives()
 
       await expect(
-        internals().withModeAwareWriteLock(
+        internals().withModeAwareWrite(
           undefined,
           async () => undefined,
           UNGRANTED_BATCH_ID_HEX,
@@ -2059,7 +2063,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       // access, listing them only data sharing.
       it("refuse to add or revoke grantees without write access, and still list them", async () => {
         await connectWith({ dataSharing: true, writeAccess: false })
-        // The write lock is a fake; this one runs the operation handed to it.
+        // The coordinator is a fake; this one runs the operation handed to it.
         await vi.waitFor(() =>
           expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
         )
@@ -2275,7 +2279,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         { ...stampOf(SECOND_BATCH_ID_HEX), kind: "scratch" },
       ])
       nextStamper()
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
@@ -2345,7 +2349,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       nextStamper()
       await connectWithTwoDrives()
       nextStamper()
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
@@ -2699,7 +2703,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       nextStamper()
       await connectWithTwoDrives()
       nextStamper()
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
@@ -2720,115 +2724,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(first.teardown).not.toHaveBeenCalled()
     })
 
-    it("folds a utilization delta into the drive it names", async () => {
-      const first = nextStamper()
-      await connectWithTwoDrives()
-      const second = nextStamper()
-      await internals().withModeAwareWriteLock(
-        undefined,
-        async () => undefined,
-        SECOND_BATCH_ID_HEX,
-      )
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: SECOND_BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: [{ index: 3, value: 4 }],
-        })
-        await vi.waitFor(() =>
-          expect(second.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
-        expect(first.applyUtilizationUpdate).not.toHaveBeenCalled()
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    const laneUpdateFor = (channel: BroadcastChannel, batchId: string): void =>
-      channel.postMessage({
-        type: "utilization-updated",
-        batchId,
-        partition: 0,
-        partitionCount: 2,
-        buckets: [{ index: 3, value: 4 }],
-      })
-
-    it("keeps another drive's buffered lanes when one drive binds", async () => {
-      const first = nextStamper()
-      await connectWithTwoDrives()
-      const second = nextStamper()
-      await internals().withModeAwareWriteLock(
-        undefined,
-        async () => undefined,
-        SECOND_BATCH_ID_HEX,
-      )
-      first.currentPartition = undefined
-      second.currentPartition = undefined
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        laneUpdateFor(busChannel, BATCH_ID_HEX)
-        laneUpdateFor(busChannel, SECOND_BATCH_ID_HEX)
-        await flushBus()
-        expect(second.applyUtilizationUpdate).not.toHaveBeenCalled()
-
-        first.currentPartition = 0
-        coordinatorFor(BATCH_ID_HEX)!.deps.onLeaseAcquired(0)
-        second.currentPartition = 0
-        coordinatorFor(SECOND_BATCH_ID_HEX)!.deps.onLeaseAcquired(0)
-
-        expect(second.applyUtilizationUpdate).toHaveBeenCalledWith([
-          { index: 3, value: 4 },
-        ])
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    it("drops a torn-down drive's buffered lanes", async () => {
-      nextStamper()
-      await connectWithTwoDrives()
-      const second = nextStamper()
-      await internals().withModeAwareWriteLock(
-        undefined,
-        async () => undefined,
-        SECOND_BATCH_ID_HEX,
-      )
-      second.currentPartition = undefined
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      const bufferedForSecond = () =>
-        [...internals().pendingLaneUpdates.keys()].filter((lane) =>
-          lane.startsWith(`${SECOND_BATCH_ID_HEX}:`),
-        )
-      try {
-        laneUpdateFor(busChannel, SECOND_BATCH_ID_HEX)
-        await vi.waitFor(() => expect(bufferedForSecond()).toHaveLength(1))
-
-        updateAccount((account) => ({
-          ...account,
-          connectedApps: account.connectedApps.map((app) => ({
-            ...app,
-            drives: [new BatchId(BATCH_ID_HEX)],
-            drivesAt: Date.now(),
-          })),
-        }))
-        await vi.waitFor(() =>
-          expect(
-            coordinatorFor(SECOND_BATCH_ID_HEX)!.teardown,
-          ).toHaveBeenCalled(),
-        )
-
-        expect(bufferedForSecond()).toHaveLength(0)
-      } finally {
-        busChannel.close()
-      }
-    })
-
     it("refuses a write naming a drive on that drive, not on the primary", async () => {
       nextStamper()
       await connectWithTwoDrives([
@@ -2845,7 +2740,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(() =>
         internals().ensureCanUpload(SECOND_BATCH_ID_HEX),
       ).not.toThrow()
-      await internals().withModeAwareWriteLock(
+      await internals().withModeAwareWrite(
         undefined,
         async () => undefined,
         SECOND_BATCH_ID_HEX,
@@ -2894,44 +2789,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
         )
         expect(askedOf).not.toContain(SECOND_BATCH_ID_HEX)
       })
-
-      it("labels a utilization broadcast with its own batch when the drive changes mid-flush", async () => {
-        const stamper = nextStamper()
-        await connectWithTwoDrives()
-        const first = coordinatorFor(BATCH_ID_HEX)!
-        await awaitBusJoin()
-        let finishFlush: (() => void) | undefined
-        stamper.flush.mockImplementationOnce(
-          () =>
-            new Promise<void>((resolve) => {
-              finishFlush = resolve
-            }),
-        )
-        const busChannel = new BroadcastChannel(accountChannelName)
-        const published: { type: string; batchId?: string }[] = []
-        busChannel.onmessage = (event) =>
-          published.push(event.data as { type: string; batchId?: string })
-        try {
-          const flushed = first.deps.flushStamperState()
-          await vi.waitFor(() => expect(finishFlush).toBeDefined())
-          nextStamper()
-          dropFirstDrive()
-          await vi.waitFor(() =>
-            expect(coordinatorFor(SECOND_BATCH_ID_HEX)).toBeDefined(),
-          )
-
-          finishFlush!()
-          await flushed
-          await flushBus()
-
-          const labels = published
-            .filter((message) => message.type === "utilization-updated")
-            .map((message) => message.batchId)
-          expect(labels).toEqual([BATCH_ID_HEX])
-        } finally {
-          busChannel.close()
-        }
-      })
     })
   })
 
@@ -2956,7 +2813,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     type WriteInternals = {
       bee: { url: string }
       ensureCanUpload(): void
-      withModeAwareWriteLock<T>(
+      withModeAwareWrite<T>(
         targetOptions: undefined,
         operation: (target: unknown) => Promise<T>,
       ): Promise<T>
@@ -2974,10 +2831,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
      */
     const uploadTarget = async (): Promise<unknown> => {
       internals().ensureCanUpload()
-      return internals().withModeAwareWriteLock(
-        undefined,
-        async (target) => target,
-      )
+      return internals().withModeAwareWrite(undefined, async (target) => target)
     }
 
     /** Settle an upload either way, so what it reached is checked first. */
@@ -5121,222 +4975,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     })
   })
 
-  // `buckets` carry the PER-PARTITION counter `j`, not an absolute slot, so a
-  // delta is only foldable by a context bound to the same slot lane. The bus
-  // reaches other devices — which hold OTHER partitions of the same batch — so
-  // the lane must be on the wire and checked on receive.
-  describe("utilization deltas are lane-scoped", () => {
-    const LANE_BUCKETS = [{ index: 7, value: 900 }]
-    const OWN_BUCKETS = [{ index: 7, value: 6 }]
-
-    /**
-     * Deps of the coordinator the LIVE proxy built. The mock accumulates a
-     * result per construction across the whole file, and every earlier one is
-     * bound to a proxy that has since been destroyed (closed bus, no stamper),
-     * so calling into those hooks silently does nothing.
-     */
-    function liveCoordinatorDeps(): {
-      onLeaseAcquired: (partition: number) => void
-      flushStamperState: () => Promise<void>
-    } {
-      const results = vi.mocked(BatchWriteCoordinator).mock.results
-      const latest = results[results.length - 1]
-      expect(latest?.type).toBe("return")
-      return (
-        latest.value as {
-          deps: {
-            onLeaseAcquired: (partition: number) => void
-            flushStamperState: () => Promise<void>
-          }
-        }
-      ).deps
-    }
-
-    async function hydrateOnLane(partition: number): Promise<void> {
-      stamperStub.currentPartition = partition
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
-      const challenge = await startPartitionedConnect()
-      await sendSetSecret(challenge, {
-        account: serializeSyncedAccount(makeSyncedAccount()),
-      })
-    }
-
-    it("drops a delta from a peer holding a different partition", async () => {
-      await hydrateOnLane(0)
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        // A peer device on partition 1 is far ahead in ITS lane. Folding its
-        // `j` in would skip ~900 of our own partition-0 slots and publish that
-        // as partition 0's durable resume counter.
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 1,
-          partitionCount: 2,
-          buckets: LANE_BUCKETS,
-        })
-        // A same-lane delta afterwards proves the first was dropped, not
-        // merely still in flight.
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: OWN_BUCKETS,
-        })
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
-        expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledWith(
-          OWN_BUCKETS,
-        )
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    it("drops a delta from a peer on a different partition count", async () => {
-      await hydrateOnLane(0)
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        // Same partition index, different split: `j` maps to a different slot
-        // under `partitionCount + partition + partitionCount·j`.
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 4,
-          buckets: LANE_BUCKETS,
-        })
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: OWN_BUCKETS,
-        })
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
-        expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledWith(
-          OWN_BUCKETS,
-        )
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    // An unbound stamper cannot judge a lane yet, but the lane it is ABOUT to
-    // bind may be exactly the one the delta carries: a bind takes the lane's
-    // published counter, and a sibling tab's stamps past it are only in the
-    // delta.
-    it("holds a delta received while unbound and folds it in on lease acquire", async () => {
-      await hydrateOnLane(0)
-      // Between leases: no lane to compare against.
-      stamperStub.currentPartition = undefined
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: [{ index: 7, value: 6 }],
-        })
-        // A second delta for the same lane merges (max per bucket) rather than
-        // replacing — both writes have to survive the unbound window.
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: [
-            { index: 7, value: 4 },
-            { index: 9, value: 11 },
-          ],
-        })
-        // A different lane's delta must not leak into the buffer.
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 1,
-          partitionCount: 2,
-          buckets: [{ index: 7, value: 900 }],
-        })
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        expect(stamperStub.applyUtilizationUpdate).not.toHaveBeenCalled()
-
-        // The bind names our lane; the coordinator fires `onLeaseAcquired`.
-        stamperStub.currentPartition = 0
-        liveCoordinatorDeps().onLeaseAcquired(0)
-
-        expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1)
-        expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledWith([
-          { index: 7, value: 6 },
-          { index: 9, value: 11 },
-        ])
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    // The buckets are captured before `flush()`; the lane must be too. Reading
-    // it after the await would lose it to a teardown landing mid-flush.
-    it("labels a published delta with the lane held before the flush", async () => {
-      await hydrateOnLane(1)
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      const seen: { partition: number; partitionCount: number }[] = []
-      busChannel.onmessage = (event) => seen.push(event.data)
-      try {
-        Object.assign(stamperStub, {
-          getBucketUpdatesForBroadcast: () => [{ index: 7, value: 6 }],
-          flush: async () => {
-            // A teardown lands while the flush is in flight.
-            stamperStub.currentPartition = undefined
-          },
-        })
-
-        await liveCoordinatorDeps().flushStamperState()
-
-        await vi.waitFor(() => expect(seen).toHaveLength(1))
-        expect(seen[0]).toMatchObject({ partition: 1, partitionCount: 2 })
-      } finally {
-        busChannel.close()
-      }
-    })
-
-    it("discards the buffer when the bind lands on a different lane", async () => {
-      await hydrateOnLane(0)
-      stamperStub.currentPartition = undefined
-      await awaitBusJoin()
-      const busChannel = new BroadcastChannel(accountChannelName)
-      try {
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: LANE_BUCKETS,
-        })
-        await new Promise((resolve) => setTimeout(resolve, 20))
-
-        // We ended up on partition 1 instead — partition 0's counters are not
-        // ours to fold.
-        stamperStub.currentPartition = 1
-        liveCoordinatorDeps().onLeaseAcquired(1)
-
-        expect(stamperStub.applyUtilizationUpdate).not.toHaveBeenCalled()
-      } finally {
-        busChannel.close()
-      }
-    })
-  })
-
   // In a partitioned iframe shared storage is invisible, so the roster has to
   // fold into the hydrated account view or a Safari session never lists a
   // peer that signs in after connect.
@@ -6141,9 +5779,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     it("still joins the local bus without a configured signaling url", async () => {
       seedConnectedAccount()
       vi.mocked(SignalingTransport).mockClear()
-      stamperStub.currentPartition = 0
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
 
       await dispatch(
         { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
@@ -6154,18 +5789,11 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(SignalingTransport).not.toHaveBeenCalled()
 
       await awaitBusJoin()
+      const heard = listenToBus()
       const busChannel = new BroadcastChannel(accountChannelName)
       try {
-        busChannel.postMessage({
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: [{ index: 7, value: 6 }],
-        })
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
+        busChannel.postMessage(PRESENCE_MESSAGE)
+        await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
       } finally {
         busChannel.close()
       }
@@ -6175,9 +5803,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     // it is talking to nobody.
     it("ignores traffic on the old origin-wide channel", async () => {
       seedConnectedAccount()
-      stamperStub.currentPartition = 0
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
 
       await dispatch(
         { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
@@ -6186,27 +5811,19 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       )
 
       await awaitBusJoin()
+      const heard = listenToBus()
       const legacy = new BroadcastChannel("swarm-id-bus-v1:origin")
       const scoped = new BroadcastChannel(accountChannelName)
       try {
-        const delta = {
-          type: "utilization-updated",
-          batchId: BATCH_ID_HEX,
-          partition: 0,
-          partitionCount: 2,
-          buckets: [{ index: 7, value: 6 }],
-        }
-        legacy.postMessage(delta)
+        legacy.postMessage(PRESENCE_MESSAGE)
         // Settle the legacy delivery on its own before the scoped one is even
         // sent: asserting on ordering across two channel names would be
         // asserting something the spec does not promise.
         await flushBus()
-        expect(stamperStub.applyUtilizationUpdate).not.toHaveBeenCalled()
+        expect(heard).not.toHaveBeenCalled()
 
-        scoped.postMessage(delta)
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
+        scoped.postMessage(PRESENCE_MESSAGE)
+        await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
       } finally {
         legacy.close()
         scoped.close()
@@ -6224,9 +5841,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       vi.mocked(SignalingTransport).mockImplementationOnce(function () {
         throw new SyntaxError("The URL's scheme must be 'ws' or 'wss'")
       } as never)
-      stamperStub.currentPartition = 0
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
 
       await dispatch(
         { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
@@ -6235,12 +5849,11 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       )
       await vi.waitFor(() => expect(SignalingTransport).toHaveBeenCalled())
 
+      const heard = listenToBus()
       const busChannel = new BroadcastChannel(accountChannelName)
       try {
-        busChannel.postMessage(UTILIZATION_DELTA)
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
+        busChannel.postMessage(PRESENCE_MESSAGE)
+        await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
       } finally {
         busChannel.close()
       }
@@ -6252,9 +5865,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     // would otherwise go to A's contexts as well.
     it("leaves the previous account's channel on a switch", async () => {
       seedConnectedAccount()
-      stamperStub.currentPartition = 0
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
 
       await dispatch(
         { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
@@ -6270,19 +5880,18 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       rejoinBus()
       await vi.waitFor(() => expect(busTopicNow()).not.toBe(first))
 
+      const heard = listenToBus()
       const previous = new BroadcastChannel(accountChannelName)
       const current = new BroadcastChannel(
         busChannelName(await topicFor(switched.derivationKey)),
       )
       try {
-        previous.postMessage(UTILIZATION_DELTA)
+        previous.postMessage(PRESENCE_MESSAGE)
         await flushBus()
-        expect(stamperStub.applyUtilizationUpdate).not.toHaveBeenCalled()
+        expect(heard).not.toHaveBeenCalled()
 
-        current.postMessage(UTILIZATION_DELTA)
-        await vi.waitFor(() =>
-          expect(stamperStub.applyUtilizationUpdate).toHaveBeenCalledTimes(1),
-        )
+        current.postMessage(PRESENCE_MESSAGE)
+        await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
       } finally {
         previous.close()
         current.close()
@@ -6294,9 +5903,6 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     // the account-scoped topic closes, surviving in the error path.
     it("drops the previous account's transports when a switch fails", async () => {
       seedConnectedAccount()
-      stamperStub.currentPartition = 0
-      stamperStub.partitionCount = 2
-      stamperStub.applyUtilizationUpdate.mockClear()
 
       await dispatch(
         { type: "parentIdentify", requestId: "r1", metadata: { name: "dApp" } },
@@ -6310,11 +5916,12 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       rejoinBus()
       await vi.waitFor(() => expect(busTopicNow()).toBeUndefined())
 
+      const heard = listenToBus()
       const previous = new BroadcastChannel(accountChannelName)
       try {
-        previous.postMessage(UTILIZATION_DELTA)
+        previous.postMessage(PRESENCE_MESSAGE)
         await flushBus()
-        expect(stamperStub.applyUtilizationUpdate).not.toHaveBeenCalled()
+        expect(heard).not.toHaveBeenCalled()
       } finally {
         previous.close()
       }

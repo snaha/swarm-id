@@ -7,6 +7,19 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-17 A browser's contexts no longer tell each other their counters
+
+**Context.** Each context used to stamp from a counter of its own, one write at a time under
+`withBatchWriteLock`, and sent the others its counter after every write (`utilization-updated`).
+Now one context per browser and batch assigns every slot (the entries below).
+
+**Decision.** Both are removed, with the buffer for counters that arrived early and the bus's
+`localOnly` option, which nothing else used. The counters saved in IndexedDB stay: no slot is
+chosen from them, but the identity site works out a drive's "used" share from them. A folder upload
+still ends its write every 30 s between files, now for other devices alone.
+
+**Why.** A second copy of the counter that nobody stamps from can only be wrong.
+
 ## 2026-12-17 An upload outlives the tab that led it, if nobody else can have held the lane
 
 **Context.** An upload on a leader's slots failed when that leader closed (the entry below). It has

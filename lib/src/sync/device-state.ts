@@ -213,8 +213,7 @@ export const DEVICE_STATE_LOCK_WAIT_MS = 30_000
 /**
  * Run `op` under a Web Lock named after this device's feed (#1113). One device
  * writes its feed from several contexts, such as the identity UI and a
- * same-site app's proxy, each under its own batch's lock
- * (`withBatchWriteLock`). Without this, two of them read the same newest
+ * same-site app's proxy, at the same time. Without this, two of them read the same newest
  * update and write the same next epoch. A device id lives in one storage
  * partition, and so do Web Locks, so every context that can write the feed
  * takes the same lock. Where Web Locks are unavailable (Node), `op` runs as is.

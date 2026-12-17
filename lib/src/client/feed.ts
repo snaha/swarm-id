@@ -57,7 +57,7 @@ export class Feed {
    * @param options - Feed writer options
    * @param options.topic - Feed topic (32 bytes)
    * @param options.signer - Optional feed signer private key. If omitted, the proxy uses the app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns FeedWriter with `getOwner`, `downloadReference`, `downloadPayload`, `uploadPayload`, and `uploadReference`
    * @throws {Error} If the client is not initialized
    * @throws {Error} If the request times out
@@ -91,7 +91,7 @@ export class Feed {
    * @param options - Sequential feed writer options
    * @param options.topic - Feed topic (32 bytes)
    * @param options.signer - Optional signer private key. If omitted, proxy uses app signer.
-   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns SequentialFeedWriter with payload/reference upload helpers
    */
   makeSequentialWriter(
@@ -112,7 +112,7 @@ export class Feed {
    * @param options - Optional configuration
    * @param options.owner - Feed owner address; if omitted, uses app signer
    * @param options.uploadOptions - Upload configuration (pin, deferred, etc.)
-   * @param requestOptions - Request configuration (timeout, headers). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param requestOptions - Request configuration (timeout, headers). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @returns Promise resolving to the manifest reference
    * @throws {Error} If the client is not initialized
    * @throws {Error} If no owner is provided and no app signer is available

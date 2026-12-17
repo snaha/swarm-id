@@ -23,12 +23,10 @@ const LANE_CLAIM_MESSAGE: BusMessageInput = {
   round: "0123456789abcdef",
 }
 
-const UTILIZATION_MESSAGE: BusMessageInput = {
-  type: "utilization-updated",
-  batchId: "ab".repeat(32),
-  partition: 0,
-  partitionCount: 2,
-  buckets: [{ index: 1, value: 2 }],
+const PRESENCE_MESSAGE: BusMessageInput = {
+  type: "presence",
+  accountId: "aa".repeat(20),
+  fromDeviceId: "device-1",
 }
 
 let server: SignalingServer
@@ -89,9 +87,9 @@ describe("SignalingTransport — relay path", () => {
       const received = collect(receiver)
       await waitForPeers(sender, 1)
       await waitForPeers(receiver, 1)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(received.length).toBe(1))
-      expect(received[0]).toEqual(UTILIZATION_MESSAGE)
+      expect(received[0]).toEqual(PRESENCE_MESSAGE)
     } finally {
       sender.close()
       receiver.close()
@@ -107,10 +105,10 @@ describe("SignalingTransport — relay path", () => {
       const overheard = collect(bystander)
       await waitForPeers(sender, 2)
       await vi.waitFor(() => expect(receiver.selfId()).toBeDefined())
-      sender.publish(UTILIZATION_MESSAGE, receiver.selfId())
+      sender.publish(PRESENCE_MESSAGE, receiver.selfId())
       await vi.waitFor(() => expect(received.length).toBe(1))
       // Give a stray copy time to arrive before saying there is none.
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(overheard.length).toBe(1))
       expect(received.length).toBe(1 + 1)
     } finally {
@@ -132,7 +130,7 @@ describe("SignalingTransport — relay path", () => {
       const received = collect(receiver)
       const overheard = collect(eavesdropper)
       await waitForPeers(sender, 2)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(received.length).toBe(1))
       expect(overheard).toEqual([])
     } finally {
@@ -152,11 +150,11 @@ describe("SignalingTransport — relay path", () => {
       await waitForPeers(sender, 1)
       await waitForPeers(receiver, 1)
 
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       sender.close()
 
       await vi.waitFor(() => expect(received.length).toBe(1))
-      expect(received[0]).toEqual(UTILIZATION_MESSAGE)
+      expect(received[0]).toEqual(PRESENCE_MESSAGE)
     } finally {
       sender.close()
       receiver.close()
@@ -189,7 +187,7 @@ describe("SignalingTransport — relay path", () => {
     const lonely = makeTransport()
     try {
       // No peers — must not throw, must not queue.
-      lonely.publish(UTILIZATION_MESSAGE)
+      lonely.publish(PRESENCE_MESSAGE)
       expect(lonely.peerCount).toBe(0)
     } finally {
       lonely.close()
@@ -213,7 +211,7 @@ describe("SignalingTransport — who sent it, and who left", () => {
       await waitForPeers(sender, 1)
       await waitForPeers(receiver, 1)
 
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(senders.length).toBe(1))
       expect(senders[0]).toBeTypeOf("string")
 
@@ -466,11 +464,11 @@ describe("SignalingTransport — WebRTC upgrade", () => {
         }
       }
 
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
 
       // Delivered anyway — via the server relay this peer fell back to.
       await vi.waitFor(() => expect(received.length).toBe(1))
-      expect(received[0]).toEqual(UTILIZATION_MESSAGE)
+      expect(received[0]).toEqual(PRESENCE_MESSAGE)
     } finally {
       sender.close()
       receiver.close()
@@ -648,9 +646,9 @@ describe("SignalingTransport — WebRTC upgrade", () => {
         ).toBe(2),
       )
 
-      second.publish(UTILIZATION_MESSAGE)
+      second.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(received.length).toBe(1))
-      expect(received[0]).toEqual(UTILIZATION_MESSAGE)
+      expect(received[0]).toEqual(PRESENCE_MESSAGE)
       const totalSent = FakePeerConnection.channels.reduce(
         (sum, channel) => sum + channel.sentCount,
         0,
@@ -914,7 +912,7 @@ describe("SignalingTransport — liveness", () => {
       })
       await waitForPeers(transport, 1)
       await waitForPeers(other, 1)
-      transport.publish(UTILIZATION_MESSAGE)
+      transport.publish(PRESENCE_MESSAGE)
       await vi.waitFor(() => expect(senders.length).toBe(1))
       expect(transport.selfId()).toBe(senders[0])
     } finally {

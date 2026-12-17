@@ -14,7 +14,6 @@ import {
   writeDeviceState,
   type DeviceStateView,
 } from "./device-state"
-import { withBatchWriteLock } from "../utils/batch-write-lock"
 import { FakeLockManager } from "../utils/fake-web-locks"
 import { TimeoutError } from "../utils/promise"
 import { uint8ArrayToHex } from "../utils/hex"
@@ -29,8 +28,6 @@ import {
 const ACCOUNT_ID = "aa".repeat(20)
 const DEVICE_ID = "device-d"
 const ENCRYPTION_KEY = "e1".repeat(32)
-const DRIVE_X = "11".repeat(32)
-const DRIVE_Y = "22".repeat(32)
 const ACCOUNT_CREATED_AT = 1_000_000
 const PARTITION_COUNT = 2
 
@@ -64,40 +61,29 @@ describe("two contexts of one device publishing its device state", () => {
     vi.unstubAllGlobals()
   })
 
-  const write = (drive: string, accountName: string) =>
-    withBatchWriteLock(drive, () =>
-      writeDeviceState({
-        accountId: ACCOUNT_ID,
-        deviceId: DEVICE_ID,
-        accountKey,
-        encryptionKey: ENCRYPTION_KEY,
-        view: view(accountName),
-        target: { mode: "stamper", bee, stamper: createMockStamper() },
-      }),
-    )
+  const write = (accountName: string) =>
+    writeDeviceState({
+      accountId: ACCOUNT_ID,
+      deviceId: DEVICE_ID,
+      accountKey,
+      encryptionKey: ENCRYPTION_KEY,
+      view: view(accountName),
+      target: { mode: "stamper", bee, stamper: createMockStamper() },
+    })
 
   /** The feed update's SOC address, the last chunk `writeDeviceState` wrote. */
-  async function publish(drive: string, accountName: string): Promise<string> {
-    const { chunkAddresses } = await write(drive, accountName)
+  async function publish(accountName: string): Promise<string> {
+    const { chunkAddresses } = await write(accountName)
     return uint8ArrayToHex(chunkAddresses.at(-1)!)
   }
 
   for (const earlier of [false, true]) {
     const when = earlier ? "after an earlier update" : "as the first update"
-    it(`write different addresses under two drives' locks, ${when}`, async () => {
-      if (earlier) await publish(DRIVE_X, "before")
+    it(`write different addresses, ${when}`, async () => {
+      if (earlier) await publish("before")
       const [ui, proxy] = await Promise.all([
-        publish(DRIVE_X, "from the UI"),
-        publish(DRIVE_Y, "from the proxy"),
-      ])
-      expect(proxy).not.toBe(ui)
-    })
-
-    it(`write different addresses under one drive's lock, ${when}`, async () => {
-      if (earlier) await publish(DRIVE_X, "before")
-      const [ui, proxy] = await Promise.all([
-        publish(DRIVE_X, "from the UI"),
-        publish(DRIVE_X, "from the proxy"),
+        publish("from the UI"),
+        publish("from the proxy"),
       ])
       expect(proxy).not.toBe(ui)
     })
@@ -112,7 +98,7 @@ describe("two contexts of one device publishing its device state", () => {
     )
     vi.useFakeTimers()
     try {
-      const outcome = expect(write(DRIVE_X, "waits")).rejects.toBeInstanceOf(
+      const outcome = expect(write("waits")).rejects.toBeInstanceOf(
         TimeoutError,
       )
       await vi.advanceTimersByTimeAsync(DEVICE_STATE_LOCK_WAIT_MS)
@@ -153,7 +139,7 @@ describe("two contexts of one device publishing its device state", () => {
     vi.stubGlobal("fetch", () => Promise.reject(beeDown))
     vi.useFakeTimers()
     try {
-      const outcome = expect(write(DRIVE_X, "granted late")).rejects.toThrow(
+      const outcome = expect(write("granted late")).rejects.toThrow(
         beeDown.message,
       )
       await vi.advanceTimersByTimeAsync(DEVICE_STATE_LOCK_WAIT_MS)

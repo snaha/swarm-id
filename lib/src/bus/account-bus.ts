@@ -23,13 +23,6 @@ import type { BusMessage, BusMessageInput } from "./messages"
  * validate them — the bus does, in one place, on receive.
  */
 export interface BusTransport {
-  /**
-   * True when the transport only reaches contexts of this browser profile —
-   * i.e. peers that share this device's `deviceId` and therefore its slot
-   * lane. `AccountBus.publish(…, { localOnly: true })` uses this to keep
-   * lane-scoped traffic off the wire.
-   */
-  readonly local: boolean
   /** To everyone the transport reaches, or to `to` alone where the transport
    *  can address one peer; one that cannot sends to everyone. */
   publish(message: BusMessageInput, to?: string): void
@@ -84,9 +77,7 @@ export interface BusTransport {
   close(): void
 }
 
-/** Restricts a publish to transports that stay inside this browser profile. */
 export interface PublishOptions {
-  localOnly?: boolean
   /** The one context the message is for, by its name on the transport that
    *  crosses devices. Others may still see it on a transport that cannot
    *  address a single peer. */
@@ -112,7 +103,6 @@ export function busChannelName(topic: string): string {
  * `postageStamps[].signerKey`.
  */
 export class BroadcastChannelTransport implements BusTransport {
-  readonly local = true
   readonly channelName: string
   private channel: BroadcastChannel
   // No `from`: every context on this channel is this browser profile, and the
@@ -213,18 +203,9 @@ export class AccountBus {
     return removers
   }
 
-  /**
-   * `localOnly` keeps a message off transports that leave this browser
-   * profile. Used for lane-scoped traffic (`utilization-updated`): the
-   * counters are per-partition, every remote peer is a different device on a
-   * different lane, so a remote copy is dropped at the receive guard anyway —
-   * after paying for encryption and a frame the signaling server's payload cap
-   * may refuse outright.
-   */
   publish(message: BusMessageInput, options?: PublishOptions): void {
     if (this.closed) return
     for (const transport of this.transports) {
-      if (options?.localOnly && !transport.local) continue
       transport.publish(message, options?.to)
     }
   }
@@ -233,9 +214,7 @@ export class AccountBus {
    * Attach a transport after construction (e.g. the signaling transport once
    * the account's derivation key is known). Returns a remover that detaches
    * and closes it. Duplicate delivery across transports is tolerated by
-   * design: every current message kind applies idempotently (LWW snapshot
-   * merges; monotonic bucket counters, folded only by a receiver on the
-   * publisher's own slot lane — see `UtilizationUpdateMessageSchema`).
+   * design: every message kind applies idempotently.
    *
    * On a closed bus the transport is closed instead of attached: every join is
    * fire-and-forget, so one whose key derivation was still in flight when the

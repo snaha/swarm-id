@@ -25,8 +25,7 @@ export function downloadReaderIdleTimeout(perCall: number | undefined): number {
 /**
  * How long a streaming upload's source may stay silent: the default, or a
  * longer `requestOptions.timeout`, never past {@link STREAM_SOURCE_IDLE_MAX_MS}.
- * The upload holds the drive's write lock for every writer on the device
- * while it waits.
+ * The upload keeps its lane of the drive from other devices while it waits.
  */
 export function uploadSourceIdleTimeout(perCall: number | undefined): number {
   return Math.min(
