@@ -110,7 +110,7 @@ expect fail TabsAnyHold tlc TabsAnyHold LeaderTabs
 
 # A new leader takes over the uploads of the one before it (TabsTakeover.tla).
 if [ "${FULL:-}" = 1 ]; then expect pass TabsTakeover tlc TabsTakeover TabsTakeover; fi
-for c in Reachable NoReport NoOpenAnswers NoSameLink NoSettled NoForgetOld; do
+for c in Reachable NoReport NoOpenAnswers NoSameLink NoSettled NoUntaken NoForgetOld; do
   expect fail "TabsTakeover$c" tlc "TabsTakeover$c" TabsTakeover
 done
 
@@ -130,7 +130,7 @@ if [ "${FULL:-}" = 1 ]; then
     expect pass "tabs-induction-$c" tabs $c IndInit Inv 1
   done
 fi
-for rule in Wait OwnRule OneWin WaitForGrants SameHold OpenAnswers SameLink Settled ForgetOld Reports; do
+for rule in Wait OwnRule OneWin WaitForGrants SameHold OpenAnswers SameLink Settled Untaken ForgetOld Reports; do
   expect fail "tabs-induction-No$rule" tabs "No$rule" IndInit Inv 1
 done
 

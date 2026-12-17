@@ -370,7 +370,7 @@ stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 | `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload) |
 | `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states           |
 | `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states            |
-| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 15 states                 |
+| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 14 states                 |
 | `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 18 states                 |
 | `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 13 states                 |
 
@@ -411,6 +411,11 @@ it was there throughout:
 - **No claim it ever answered "free" for the lane can still be open
   (`OpenAnswers`)**, also one answered before the old leader had the lane: the
   claimant may use that answer once the old leader is gone.
+- **An answer is forgotten only when it cannot have been used (`Untaken`).** The
+  claimant says when its claim is over. If that claim never took the lane, the
+  answer no longer matters. If it did, or if the claimant has been gone for
+  `Wait`, it stops mattering when the tab next hears its own leader say that it
+  holds the lane.
 - **It has not held the lane since (`ForgetOld`).** Taking a lane replaces the
   hold it remembers.
 - **It starts above every reported slot (`Reports`).**
@@ -418,17 +423,17 @@ it was there throughout:
 `TabsTakeover.tla` starts where a tab has stamped on its leader's slot, with and
 without a claim of another device open, and with and without that tab's
 connection just dropped. Two tabs of one browser and a second browser, one lane,
-two slots, one claim each unless noted:
+two slots, one claim each unless noted. Longer runs, and runs from the initial
+state, are covered by the proof below.
 
 | Config                          | What it changes                    | Result                                                    |
 | ------------------------------- | ---------------------------------- | --------------------------------------------------------- |
-| `TabsTakeover.cfg`              | none                               | all hold: 5,653,902 states (4 minutes; `FULL=1`)          |
-| `TabsTakeoverTwoClaims.cfg`     | two claims each                    | not finished yet                                          |
-| `TabsTakeoverFromStart.cfg`     | from the initial state             | not finished yet                                          |
+| `TabsTakeover.cfg`              | none                               | all hold: 6,947,174 states (9 minutes; `FULL=1`)          |
 | `TabsTakeoverReachable.cfg`     | checks `NoUploadCarriedOn` instead | fails, as intended (an upload goes on under a new leader) |
 | `TabsTakeoverNoOpenAnswers.cfg` | no `OpenAnswers`                   | `AckedIntact` violated, trace of 11 states                |
 | `TabsTakeoverNoSameLink.cfg`    | no `SameLink`                      | `AckedIntact` violated, trace of 12 states                |
 | `TabsTakeoverNoSettled.cfg`     | no `Settled`                       | `AckedIntact` violated, trace of 13 states                |
+| `TabsTakeoverNoUntaken.cfg`     | no `Untaken`, two claims each      | `AckedIntact` violated, trace of 12 states                |
 | `TabsTakeoverNoForgetOld.cfg`   | no `ForgetOld`, two claims each    | `AckedIntact` violated, trace of 11 states                |
 | `TabsTakeoverNoReport.cfg`      | no `Reports`                       | `AckedIntact` violated, trace of 8 states                 |
 

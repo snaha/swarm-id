@@ -70,6 +70,9 @@ CONSTANTS
   Settled,       \* TRUE: a tab that has just joined the room, so that others
                  \*   may not have seen it yet, does not count as having heard
   \* @type: Bool;
+  Untaken,       \* TRUE: an answer is forgotten when its claim is over only if
+                 \*   that claim never took the lane
+  \* @type: Bool;
   ForgetOld,     \* TRUE: taking a lane replaces the hold the tab knew of
   \* @type: Bool;
   Lean,          \* TRUE: leave out what cannot change a verdict (`Lean` below)
@@ -117,6 +120,8 @@ VARIABLES
   know,      \* per tab and lane: the hold it heard its leader still has
   \* @type: Int -> Set(<<Int, Int, Int>>);
   told,      \* per tab: the claims it answered "free", as <<lane, tab, round>>
+  \* @type: Set(<<Int, Int, Int>>);
+  taken,     \* the claims that took a lane, as <<tab, round, lane>>
   \* @type: Set(<<Int, Int>>);
   fresh,     \* <<t, u>>: t joined the room so lately that u may not know
   \* @type: Bool;
@@ -124,7 +129,7 @@ VARIABLES
 
 lease == <<mode, wants, lane, round, acks, msgs, since, cut>>
 slots == <<counter, out, published, up, grant, age, last, acked, damaged>>
-memo == <<know, told, fresh>>
+memo == <<know, told, taken, fresh>>
 vars == <<lock, lead, lease, slots, memo>>
 
 Dev(t) == IF t \in SecondDevice THEN 2 ELSE 1
@@ -175,6 +180,7 @@ Init ==
   /\ damaged = FALSE
   /\ know = [t \in Tabs |-> [l \in Lanes |-> NoHold]]
   /\ told = [t \in Tabs |-> {}]
+  /\ taken = {}
   /\ fresh = {}
 
 -----------------------------------------------------------------------------
@@ -206,7 +212,7 @@ Tick ==
   /\ age' = [t \in Tabs |-> Min(age[t] + 1, TStop)]
   /\ out' = [t \in Tabs |-> IF out[t] > 0 THEN out[t] - 1 ELSE 0]
   /\ fresh' = {}
-  /\ UNCHANGED <<know, told>>
+  /\ UNCHANGED <<know, told, taken>>
   /\ UNCHANGED <<lock, lead, mode, wants, lane, round, acks, msgs, cut, counter,
                  published, up, grant, last, acked, damaged>>
 
@@ -228,7 +234,7 @@ Rejoin(t) ==
   /\ acks' = [acks EXCEPT ![t] = {}]
   /\ fresh' = IF Continue THEN fresh \cup {<<t, u>> : u \in Others(t)} ELSE {}
   /\ know' = IF SameLink THEN [know EXCEPT ![t] = [l \in Lanes |-> NoHold]] ELSE know
-  /\ UNCHANGED told
+  /\ UNCHANGED <<told, taken>>
   /\ msgs' = Over(t, msgs)
   /\ UNCHANGED <<lock, lead, round, slots>>
 
@@ -292,15 +298,12 @@ HandleClaim(m) ==
            /\ acks' = [acks EXCEPT ![p] = {}]
      /\ msgs' = IF mode'[p] = "idle" THEN Over(p, free) ELSE free
   /\ told' = IF Continue
-               THEN [told EXCEPT ![m.to] =
-                      LET same == {x \in @ : x[1] = m.l /\ x[2] = m.from}
-                      IN IF \E x \in same : x[3] > m.r THEN @
-                         ELSE (@ \ same) \cup {<<m.l, m.from, m.r>>}]
+               THEN [told EXCEPT ![m.to] = @ \cup {<<m.l, m.from, m.r>>}]
                ELSE told
   \* A claim made on the present connection tells whoever hears it.
   /\ fresh' = IF m.r = round[m.from] /\ mode[m.from] # "idle"
                 THEN fresh \ {<<m.from, m.to>>} ELSE fresh
-  /\ UNCHANGED know
+  /\ UNCHANGED <<know, taken>>
   /\ UNCHANGED <<lock, lead, round, since, cut, slots>>
 
 \* @type: ({type: Str, from: Int, to: Int, l: Int, r: Int}) => Bool;
@@ -313,9 +316,20 @@ HandleFree(m) ==
   /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, mode, wants, lane, round, since, cut, slots>>
 
+(* The claim of an answer `x` is over: given up, or the lane was taken with it.
+   It stays over, so a tab may act on hearing so, however late. *)
+\* @type: (<<Int, Int, Int>>) => Bool;
+ClaimOver(x) ==
+  \/ x[2] \in cut
+  \/ mode[x[2]] # "claiming"
+  \/ round[x[2]] # x[3]
+  \/ x[1] \notin wants[x[2]]
+
 (* A tab asks who leads, and the leader answers while it holds. The answer
    counts only for the last question, so it may as well come at once: what the
-   tab tells others in between is in `told`. *)
+   tab tells others in between is in `told`. Nobody else holds the lane now, so
+   answers to claims that are over no longer matter, nor do those to a tab that
+   has been gone for `Wait`, which does not come back on that connection. *)
 Learn(t, a) ==
   /\ Continue
   /\ a # t
@@ -326,10 +340,20 @@ Learn(t, a) ==
   /\ \E l \in lane[a] :
        /\ know' = [know EXCEPT ![t][l] = <<a, round[a]>>]
        /\ told' = [told EXCEPT ![t] =
-            IF OpenAnswers THEN {x \in @ : ~(x[1] = l /\ x[2] = a)}
+            IF OpenAnswers THEN {x \in @ : ~(x[1] = l /\ (ClaimOver(x) \/ Gone(x[2])))}
                            ELSE {x \in @ : x[1] # l}]
+       /\ cut' = cut \cup {x[2] : x \in {y \in told[t] : y[1] = l /\ Gone(y[2])}}
   /\ <<know', told'>> # <<know, told>>
-  /\ UNCHANGED <<lock, lead, lease, slots, fresh>>
+  /\ UNCHANGED <<lock, lead, mode, wants, lane, round, acks, msgs, since, slots,
+                 taken, fresh>>
+
+(* The claimant says that its claim is over and never took the lane. *)
+Withdrawn(t) ==
+  \E x \in told[t] :
+    /\ ClaimOver(x)
+    /\ Untaken => <<x[2], x[3], x[1]>> \notin taken
+    /\ told' = [told EXCEPT ![t] = @ \ {x}]
+    /\ UNCHANGED <<lock, lead, lease, slots, know, taken, fresh>>
 
 (* Nobody has held the lane since the hold `t` knows of: to take it, a tab
    needs an answer from everyone in the room, and `t` was there throughout. *)
@@ -371,6 +395,7 @@ Acquire(t, l) ==
   /\ know' = IF Continue THEN [know EXCEPT ![t][l] =
                                 IF ForgetOld THEN <<t, round[t]>> ELSE @]
                          ELSE know
+  /\ taken' = IF Continue THEN taken \cup {<<t, round[t], l>>} ELSE taken
   /\ UNCHANGED <<told, fresh>>
   /\ acks' = IF Lean THEN [acks EXCEPT ![t] = {}] ELSE acks
   /\ msgs' = Over(t, msgs)
@@ -468,6 +493,7 @@ Next ==
        \/ \E ls \in (SUBSET Lanes) \ {{}} : StartClaim(t, ls)
        \/ \E l \in Lanes : Acquire(t, l)
        \/ Ask(t) \/ Receive(t) \/ Stamp(t) \/ Fail(t)
+       \/ Withdrawn(t)
        \/ \E f \in Tabs : Grant(t, f) \/ Commit(t, f) \/ Learn(t, f)
   \/ \E m \in msgs : HandleClaim(m) \/ HandleFree(m)
 
@@ -480,7 +506,7 @@ View ==
       \* @type: (<<Int, Int>>) => Bool;
       live(h) == \/ \E f \in Tabs : up[f] # "none" /\ <<grant[f].by, grant[f].r>> = h
                  \/ h[1] # 0 /\ mode[h[1]] = "holding" /\ round[h[1]] = h[2]
-  IN <<lock, lead, lease, published, up, acked, damaged, told, fresh,
+  IN <<lock, lead, lease, published, up, acked, damaged, told, taken, fresh,
        [t \in Tabs |-> IF Lean /\ mode[t] # "holding" THEN 0 ELSE counter[t]],
        [t \in Tabs |-> IF Lean /\ mode[t] # "holding" THEN 0 ELSE out[t]],
        [f \in Tabs |-> IF Lean /\ ~using(f) THEN 0 ELSE age[f]],

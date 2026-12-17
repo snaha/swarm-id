@@ -29,11 +29,18 @@ Current(t, h) == mode[t] = "holding" /\ h = <<t, round[t]>>
 HoldOf(f) == <<grant[f].by, grant[f].r>>
 Uses(f) == up[f] \in {"granted", "stamped"}
 
-\* `t` may continue the hold it knows of, now or after a claim.
+\* Nobody has taken the lane since the hold `t` knows of: no claim that `t`
+\* answered did. With no answer left at all, `t` may continue that hold.
 Kept(t, l) ==
   /\ t \notin cut
   /\ know[t][l] # NoHold
-  /\ \A x \in told[t] : x[1] # l
+  /\ \A x \in told[t] : x[1] = l => <<x[2], x[3], l>> \notin taken
+
+Taken ==
+  /\ \A x \in taken : 1 <= x[2] /\ x[2] <= round[x[1]]
+  /\ \A t \in Tabs : \A l \in Lanes :
+       /\ mode[t] = "claiming" => <<t, round[t], l>> \notin taken
+       /\ mode[t] = "holding" /\ l \in lane[t] => <<t, round[t], l>> \in taken
 
 Struct ==
   \A t \in Tabs :
@@ -127,7 +134,7 @@ Bounds ==
   /\ \A l \in Lanes : 0 <= published[l] /\ published[l] <= Slots
 
 Inv == /\ Bounds /\ Struct /\ Joining /\ Msgs /\ Claims /\ OneWriter
-       /\ Counters /\ Grants /\ Known /\ ~damaged
+       /\ Counters /\ Grants /\ Taken /\ Known /\ ~damaged
 
 Goals == Exclusion /\ OneLanePerBrowser /\ AckedIntact
 
@@ -161,6 +168,7 @@ IndInit ==
   /\ \E a \in [Tabs \X Lanes -> Tabs \cup {0}], b \in [Tabs \X Lanes -> 0..MaxRound] :
        know = [t \in Tabs |-> [l \in Lanes |-> <<a[<<t, l>>], b[<<t, l>>]>>]]
   /\ told \in [Tabs -> SUBSET (Lanes \X Tabs \X (1..MaxRound))]
+  /\ taken \in SUBSET (Tabs \X (1..MaxRound) \X Lanes)
   /\ fresh \in SUBSET (Tabs \X Tabs)
   /\ damaged = FALSE
   /\ Inv
@@ -185,6 +193,7 @@ Params(tabs, lanes, maxRound, slotCount, without) ==
   /\ OpenAnswers = (without # "OpenAnswers")
   /\ SameLink = (without # "SameLink")
   /\ Settled = (without # "Settled")
+  /\ Untaken = (without # "Untaken")
   /\ ForgetOld = (without # "ForgetOld")
   /\ Lean = FALSE
   /\ Reports = (without # "Reports")
@@ -202,6 +211,7 @@ NoSameHold == Params({1, 2, 3}, {1, 2}, 2, 2, "SameHold")
 NoOpenAnswers == Params({1, 2, 3}, {1, 2}, 2, 2, "OpenAnswers")
 NoSameLink == Params({1, 2, 3}, {1, 2}, 2, 2, "SameLink")
 NoSettled == Params({1, 2, 3}, {1, 2}, 2, 2, "Settled")
+NoUntaken == Params({1, 2, 3}, {1, 2}, 2, 2, "Untaken")
 NoForgetOld == Params({1, 2, 3}, {1, 2}, 2, 2, "ForgetOld")
 NoReports == Params({1, 2, 3}, {1, 2}, 2, 2, "Reports")
 
