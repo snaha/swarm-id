@@ -36,3 +36,20 @@ const ROSTER_EMPTY_CONFIRM_READ_LIMITS = 5
  */
 export const ROSTER_EMPTY_CONFIRM_TIMEOUT_MS =
   ROSTER_EMPTY_CONFIRM_READ_LIMITS * SYNC_READ_TIMEOUT_MS
+
+/** How long a holder may go without a confirmed connection (`TStop`). */
+export const LEASE_STOP_MS = 6000
+
+/**
+ * How long everyone else must have been absent before a lane is taken without
+ * their answer (`Wait`). The model needs `Wait >= TStop` when clocks keep
+ * time, and `3 * Wait >= 4 * TStop` when one may run up to a third faster than
+ * another: 8000 / 6000 meets that exactly, with no slack.
+ *
+ * It is also the least time an acknowledged pointer entry has had to become
+ * readable when a context that joined the room after it was acknowledged
+ * takes the lane unanswered, and nothing enforces that it is enough. A
+ * context that was in the room, or is answered, knows the entry by number
+ * (`settle()`; `docs/decisions.md`, 2026-12-10).
+ */
+export const LEASE_WAIT_MS = 8000

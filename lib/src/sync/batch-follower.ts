@@ -4,15 +4,22 @@
 /**
  * The side of a context that does not lead its batch (#1178): it asks the
  * leader for slots, then signs and uploads by itself.
+ *
+ * When the leader goes, an upload stops asking for slots and waits. The next
+ * leader asks for the slots it used, if it may go on with it, and assigns
+ * others from above them; otherwise the upload fails.
  */
 
 import { PartitionLeaseLostError } from "../utils/batch-utilization"
 import { LEASE_WAIT_MS } from "./bus-lease"
-import type { FailureReason, SlotMessage } from "./slot-messages"
+import type { FailureReason, SlotMessage, SlotReport } from "./slot-messages"
 
 /** How often a context with an upload looks after it. A hidden tab's timers
  *  run once a minute, so its connection's confirmations do it as well. */
 const CHECK_EVERY_MS = 1000
+
+/** How long an upload waits for a leader that goes on with it. */
+export const CONTINUE_WITHIN_MS = 60000
 
 interface PendingSlot {
   bucket: number
@@ -26,16 +33,24 @@ export interface BatchFollowerOptions {
   errorOf(reason: FailureReason, message: string): Error
   /** The leader's lane, or whether it has one, changed. */
   onLeaderChange(): void
-  /** An upload waits to begin, and no leader has shown for `LEASE_WAIT_MS`
-   *  that it is alive and connected. */
-  onLeaderSilent(): void
+  /** There is an upload, and no leader has shown for `LEASE_WAIT_MS` that it
+   *  is alive and connected. Returns whether this context leads from now. */
+  onLeaderSilent(): boolean
 }
 
 /** One upload on the leader's slots. */
 export class FollowedUpload {
   readonly id = crypto.randomUUID()
-  /** The leader that opened it. Another one knows nothing of its slots. */
-  leader: string | undefined
+  /** The hold its slots come from; undefined until a leader opens it. */
+  hold: string | undefined
+  /** When a leader last said it is in that hold. */
+  lastHeldAt = performance.now()
+  /** Told the next leader its slots: it uses no other of that hold. */
+  private reported = false
+  private waiting = false
+  private committing = false
+  /** Per bucket, the lane's counter after the last slot it was given. */
+  private used = new Map<number, number>()
   private failure: Error | undefined
   private closed = false
   /** Slots to ask for, collected until the current task ends. */
@@ -48,10 +63,11 @@ export class FollowedUpload {
     private readonly wait: "block" | "skip",
     private readonly send: (message: SlotMessage) => void,
     private readonly onClose: (upload: FollowedUpload) => void,
+    private readonly onWait?: (waiting: boolean) => void,
   ) {}
 
   get opened(): boolean {
-    return this.leader !== undefined
+    return this.hold !== undefined
   }
 
   /** Resolves once the leader holds a lane for this upload. */
@@ -75,7 +91,8 @@ export class FollowedUpload {
   commit(): Promise<void> {
     if (this.failure) return Promise.reject(this.failure)
     const committed = this.untilAnswered()
-    this.send({ type: "commit", upload: this.id })
+    this.committing = true
+    this.askToCommit()
     return committed
   }
 
@@ -97,8 +114,41 @@ export class FollowedUpload {
     )
   }
 
+  /** A leader is in its hold. */
+  held(): void {
+    this.lastHeldAt = performance.now()
+    if (!this.reported) this.resume()
+  }
+
+  /** Nobody assigns it slots for now. */
+  pause(): void {
+    if (this.waiting || this.failure) return
+    this.waiting = true
+    this.onWait?.(true)
+  }
+
+  /** What it used of `hold`, if that is its hold. It takes no slot of that
+   *  hold after this, not even one that is on its way. */
+  report(hold: string): SlotReport | undefined {
+    if (this.hold !== hold || this.failure) return undefined
+    this.pause()
+    this.reported = true
+    this.unasked.unshift(
+      ...[...this.asked.values()].flatMap(({ slots }) => slots),
+    )
+    this.asked.clear()
+    return {
+      type: "report",
+      upload: this.id,
+      hold,
+      buckets: [...this.used.keys()],
+      counters: [...this.used.values()],
+    }
+  }
+
   fail(error: Error): void {
     this.failure ??= error
+    this.resume()
     const waiting = [
       ...this.unasked,
       ...[...this.asked.values()].flatMap(({ slots }) => slots),
@@ -114,8 +164,17 @@ export class FollowedUpload {
     message: Extract<SlotMessage, { type: "opened" | "granted" | "committed" }>,
   ): void {
     if (message.type === "opened") {
-      if (this.opened) return
-      this.leader = message.leader
+      if (this.opened && !this.reported) return
+      this.hold = message.hold
+      this.lastHeldAt = performance.now()
+      const goesOn = this.reported
+      this.reported = false
+      this.resume()
+      if (goesOn) {
+        this.askForSlots()
+        this.askToCommit()
+        return
+      }
     }
     if (message.type !== "granted") {
       this.settle?.resolve()
@@ -132,11 +191,27 @@ export class FollowedUpload {
       this.askForSlots()
       return
     }
-    answered.slots.forEach((slot, i) => slot.resolve(message.slots[i]))
+    answered.slots.forEach(({ bucket, resolve }, i) => {
+      const counter = message.counters[i]
+      this.used.set(bucket, Math.max(this.used.get(bucket) ?? 0, counter))
+      resolve(message.slots[i])
+    })
+  }
+
+  private resume(): void {
+    if (!this.waiting) return
+    this.waiting = false
+    this.onWait?.(false)
+  }
+
+  private askToCommit(): void {
+    if (!this.committing || this.reported || this.hold === undefined) return
+    this.send({ type: "commit", upload: this.id, hold: this.hold })
   }
 
   private askForSlots(): void {
-    if (this.unasked.length === 0) return
+    if (this.unasked.length === 0 || this.reported) return
+    if (this.hold === undefined) return
     const slots = this.unasked
     this.unasked = []
     const request = ++this.requests
@@ -144,6 +219,7 @@ export class FollowedUpload {
     this.send({
       type: "ask",
       upload: this.id,
+      hold: this.hold,
       request,
       buckets: slots.map(({ bucket }) => bucket),
     })
@@ -170,11 +246,20 @@ export class BatchFollower {
   constructor(private readonly opts: BatchFollowerOptions) {}
 
   /** A new upload. `open()` it, and `close()` it whatever becomes of it. */
-  begin(wait: "block" | "skip"): FollowedUpload {
-    const upload = new FollowedUpload(wait, this.opts.send, (closed) => {
-      this.uploads.delete(closed.id)
-      if (this.uploads.size === 0) this.stop()
-    })
+  begin(
+    wait: "block" | "skip",
+    /** Hears it wait for a leader that goes on with it. */
+    onWait?: (waiting: boolean) => void,
+  ): FollowedUpload {
+    const upload = new FollowedUpload(
+      wait,
+      this.opts.send,
+      (closed) => {
+        this.uploads.delete(closed.id)
+        if (this.uploads.size === 0) this.stop()
+      },
+      onWait,
+    )
     if (this.uploads.size === 0) {
       this.lastSignAt = performance.now()
       this.lastCheckAt = performance.now()
@@ -190,42 +275,64 @@ export class BatchFollower {
     const now = performance.now()
     // This context was asleep itself: what the leader said meanwhile is
     // still on its way in.
-    if (now - this.lastCheckAt >= LEASE_WAIT_MS) this.lastSignAt = now
+    if (now - this.lastCheckAt >= LEASE_WAIT_MS) {
+      this.lastSignAt = now
+      for (const upload of this.uploads.values()) upload.lastHeldAt = now
+    }
     this.lastCheckAt = now
-    const silent = now - this.lastSignAt >= LEASE_WAIT_MS
-    if (silent) {
-      for (const upload of [...this.uploads.values()]) {
-        if (upload.opened) upload.fail(new PartitionLeaseLostError())
+    if (now - this.lastSignAt >= LEASE_WAIT_MS) {
+      const leads = this.opts.onLeaderSilent()
+      for (const upload of this.openUploads()) {
+        if (leads) upload.pause()
+        else upload.fail(new PartitionLeaseLostError())
       }
-      if ([...this.uploads.values()].some((upload) => !upload.opened)) {
-        this.opts.onLeaderSilent()
-      }
+    }
+    for (const upload of this.openUploads()) {
+      if (now - upload.lastHeldAt < CONTINUE_WITHIN_MS) continue
+      upload.fail(new PartitionLeaseLostError())
     }
     for (const upload of this.uploads.values()) upload.ask()
   }
 
   /** This context leads now: the leader before it is gone. */
   ledHere(): void {
-    for (const upload of [...this.uploads.values()]) {
-      if (upload.opened) upload.fail(new PartitionLeaseLostError())
-    }
+    for (const upload of this.openUploads()) upload.pause()
     this.leader = undefined
     this.setLane(undefined, false)
+  }
+
+  /** The leader, here or elsewhere, is alive, and in `hold` if it has a lane.
+   *  It has taken over what it could by the time it says so. */
+  leads({ hold, readOnly }: { hold?: string; readOnly: boolean }): void {
+    this.lastSignAt = performance.now()
+    for (const upload of this.openUploads()) {
+      if (upload.hold === hold) upload.held()
+      else if (hold !== undefined || readOnly) {
+        upload.fail(new PartitionLeaseLostError())
+      }
+    }
+  }
+
+  /** The slots each upload of `hold` used. */
+  report(hold: string): SlotReport[] {
+    return this.openUploads().flatMap((upload) => upload.report(hold) ?? [])
+  }
+
+  private openUploads(): FollowedUpload[] {
+    return [...this.uploads.values()].filter((upload) => upload.opened)
   }
 
   receive(message: SlotMessage): void {
     switch (message.type) {
       case "leading": {
-        this.lastSignAt = performance.now()
         if (this.leader !== message.leader) {
           this.leader = message.leader
-          for (const upload of [...this.uploads.values()]) {
-            if (!upload.opened) upload.ask()
-            else if (upload.leader !== message.leader) {
-              upload.fail(new PartitionLeaseLostError())
-            }
+          for (const upload of this.uploads.values()) {
+            if (upload.opened) upload.pause()
+            else upload.ask()
           }
         }
+        this.leads(message)
         this.setLane(message.partition, message.readOnly)
         return
       }

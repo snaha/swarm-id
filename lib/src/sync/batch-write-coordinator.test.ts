@@ -68,6 +68,7 @@ import {
   BatchWriteCoordinator,
   LANE_RESUME_ATTEMPTS,
   LANE_RESUME_RETRY_MS,
+  REPORT_WAIT_MS,
   ROOM_CONFIRM_TIMEOUT_MS,
   LANE_RESUME_TIMEOUT_MS,
   NEXT_LANE_AFTER_MS,
@@ -108,16 +109,19 @@ const WALL_CLOCK_STEP_MS = 60_000
 
 /** A controllable stand-in for the bound stamper, recording call order. */
 function makeStamper(calls: string[]) {
-  let slots = 0
+  let counter: Uint32Array = new Uint32Array(8)
   return {
-    assignDataSlot: vi.fn(() => slots++),
+    assignDataSlot: vi.fn((bucket: number) => counter[bucket]++),
     stampAt: vi.fn((_address: Uint8Array, slot: number) => slot),
     unbindPartition: vi.fn(() => calls.push("unbind")),
-    bindPartition: vi.fn((bound: { partition: number }) =>
-      calls.push(`bind ${bound.partition}`),
+    bindPartition: vi.fn(
+      (bound: { partition: number; localCounter: Uint32Array }) => {
+        counter = bound.localCounter
+        calls.push(`bind ${bound.partition}`)
+      },
     ),
     setLeaseValidUntil: vi.fn(),
-    getLocalCounter: (): Uint32Array | undefined => new Uint32Array(8),
+    getLocalCounter: (): Uint32Array | undefined => counter,
   }
 }
 
@@ -1332,6 +1336,36 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     }
   }
 
+  /** A leads and has been in the room with B for long enough to be heard;
+   *  B, or with `next` a third tab, is first in line to lead after it. */
+  async function uploadingNextToLeader({
+    next,
+    ...opts
+  }: WithWriteOptions & { next?: string } = {}) {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    const third = next === undefined ? undefined : makeTab(next)
+    await a.coordinator.withWrite(async () => "x")
+    third?.coordinator.startLease()
+    const tabs = third ? [a, b, third] : [a, b]
+    await tick(LEASE_WAIT_MS + TICK_MS, ...tabs)
+    const second = upload(b, opts)
+    await advance(0)
+    return { a, b: { ...b, next: third }, second }
+  }
+
+  /** `tab` is gone without a word: from its browser, its locks and the room. */
+  function crash(tab: Tab, ...others: Pick<Context, "liveness">[]) {
+    tab.state.frozen = true
+    const { id } = tab.liveness
+    tab.liveness.id = undefined
+    for (const { liveness } of others) {
+      liveness.present.delete(id!)
+      liveness.absentFor = 0
+    }
+    browser.dropLocks()
+  }
+
   it("hold one lane between them, and leave the other to another device", async () => {
     const a = makeTab("a")
     const b = makeTab("b")
@@ -1424,22 +1458,302 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     expect(laneState.published).toEqual([HOME])
   })
 
-  it("fails a follower's upload when its leader closes, and the next one leads", async () => {
-    const a = makeTab("a")
-    const b = makeTab("b")
-    await a.coordinator.withWrite(async () => "x")
-    const second = upload(b)
-    await advance(0)
-    await second.stamp()
+  it("goes on with a follower's upload when its leader closes, above the slots it used", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    const used = [await second.stamp(), await second.stamp()]
 
     a.coordinator.teardown()
-    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    const later = second.stamp()
+    await tick(LEASE_STOP_MS + TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+
+    expect(b.coordinator.currentPartition).toBe(HOME)
+    expect(used).toEqual([0, 1])
+    expect(await later).toBe(2)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+    expect(laneState.published).toEqual([HOME, HOME])
+  })
+
+  it("goes on when the leader vanished, once it has been absent for long enough", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    expect(await second.stamp()).toBe(0)
+
+    crash(a, b)
+    const later = second.stamp()
+    await tick(LEASE_WAIT_MS - TICK_MS, b)
+    expect(b.coordinator.currentPartition).toBeUndefined()
+    b.liveness.absentFor = LEASE_WAIT_MS
+    await tick(TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+
+    expect(await later).toBe(1)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+  })
+
+  it("goes on under a third tab that leads next", async () => {
+    const { a, b, second } = await uploadingNextToLeader({ next: "c" })
+    expect(await second.stamp()).toBe(0)
+
+    a.coordinator.teardown()
+    const later = second.stamp()
+    await tick(LEASE_STOP_MS + TICK_MS, b, b.next!)
+    await advance(REPORT_WAIT_MS)
+
+    expect(b.next!.stamper.bindPartition).toHaveBeenCalledTimes(1)
+    expect(b.stamper.bindPartition).not.toHaveBeenCalled()
+    expect(await later).toBe(1)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
+  })
+
+  it("has an upload that had ended acknowledged by the next leader", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    laneState.duringPublish = () => new Promise<void>(() => {})
+    second.finish()
     await advance(0)
+
+    laneState.duringPublish = undefined
+    crash(a, b)
+    b.liveness.absentFor = LEASE_WAIT_MS
+    await tick(TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+
+    expect(await second.done).toBe("uploaded")
+  })
+
+  it("says that an upload waits while nobody leads it", async () => {
+    const heard: boolean[] = []
+    const { a, b, second } = await uploadingNextToLeader({
+      onWait: (waiting) => heard.push(waiting),
+    })
+    await second.stamp()
+    heard.length = 0
+
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS + TICK_MS, b)
+    expect(heard[0]).toBe(true)
+    await advance(REPORT_WAIT_MS)
+    expect(heard).toEqual([true, false])
+    second.finish()
+    await second.done
+  })
+
+  it("ends the wait once the leader is heard again", async () => {
+    const heard: boolean[] = []
+    const { a, b, second } = await uploadingNextToLeader({
+      onWait: (waiting) => heard.push(waiting),
+    })
+    await second.stamp()
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS + TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+    heard.length = 0
+
+    // B leads, and the server is late to confirm its connection.
+    await advance(LEASE_WAIT_MS + TICK_MS)
+    await tick(TICK_MS, b)
+    expect(heard).toEqual([true, false])
+    expect(await second.stamp()).toBe(1)
+    second.finish()
+    await second.done
+  })
+
+  it("fails the upload when another device held the lane in between", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    // It asks while A holds, and B answers "free". Its name wins the tie with
+    // B once A is gone.
+    const bus = join("0")
+    const other = new BusLanes(bus).open(
+      { accountId: ACCOUNT_ID, batchId: BATCH_ID, partition: HOME },
+      { deviceId: "device-0", isBusy: () => false },
+    )
+    other.claim({ gentle: true })
+    a.coordinator.teardown()
+    await advance(LEASE_STOP_MS)
+    bus.liveness.confirm()
+    expect(other.holds()).toBe(true)
+    other.release()
+
+    await tick(TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
     second.finish()
     await failure
+  })
 
-    expect(await b.coordinator.withWrite(async () => "again")).toBe("again")
-    expect(b.stamper.bindPartition).toHaveBeenCalledTimes(1)
+  it("takes the lane it can go on with, though its home lane is free as well", async () => {
+    // With this browser's home lane taken, A gets the other one.
+    const holder = new BusLanes(join("0")).open(
+      { accountId: ACCOUNT_ID, batchId: BATCH_ID, partition: HOME },
+      { deviceId: "device-0", isBusy: () => true },
+    )
+    holder.claim()
+    expect(holder.holds()).toBe(true)
+    const { a, b, second } = await uploadingNextToLeader()
+    expect(a.coordinator.currentPartition).toBe(OTHER)
+    await second.stamp()
+    holder.release()
+
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS + TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+    expect(b.coordinator.currentPartition).toBe(OTHER)
+    expect(await second.stamp()).toBe(1)
+    second.finish()
+    await second.done
+  })
+
+  it("goes on after a claim that another device gave up without the lane", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    expect(await second.stamp()).toBe(0)
+    const other = new BusLanes(join("0")).open(
+      { accountId: ACCOUNT_ID, batchId: BATCH_ID, partition: HOME },
+      { deviceId: "device-0", isBusy: () => false },
+    )
+    other.claim({ gentle: true })
+    other.release()
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS + TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+    expect(await second.stamp()).toBe(1)
+    second.finish()
+    await second.done
+  })
+
+  it("fails an upload that has not reported its slots in time", async () => {
+    const { a, b, second } = await uploadingNextToLeader({ next: "c" })
+    await second.stamp()
+    b.state.frozen = true
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS, b, b.next!)
+    await advance(REPORT_WAIT_MS)
+    expect(b.next!.coordinator.currentPartition).toBe(HOME)
+
+    b.state.frozen = false
+    await tick(TICK_MS, b, b.next!)
+    await expect(second.stamp()).rejects.toThrow(PartitionLeaseLostError)
+    second.finish()
+    await expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+  })
+
+  it("waits for a report that takes a while", async () => {
+    const { a, b, second } = await uploadingNextToLeader({ next: "c" })
+    await second.stamp()
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS - TICK_MS, b, b.next!)
+    // B hears nothing while C takes the lane and asks, and then all of it.
+    const channel = b.channel()
+    const hear = channel.onmessage
+    const missed: MessageEvent[] = []
+    channel.onmessage = (event) => missed.push(event)
+    const asked = () => browser.sent.some(({ type }) => type === "take-over")
+    for (let i = 0; i < 100 && !asked(); i++) {
+      await advance(100)
+      for (const tab of [b, b.next!]) tab.liveness.confirm()
+    }
+    expect(asked()).toBe(true)
+    await advance(REPORT_WAIT_MS / 2)
+    channel.onmessage = hear
+    for (const event of missed) hear!(event)
+    await advance(REPORT_WAIT_MS)
+
+    expect(await second.stamp()).toBe(1)
+    expect(b.next!.coordinator.currentPartition).toBe(HOME)
+    second.finish()
+    await second.done
+  })
+
+  it("fails the upload under a one-off leader, which is gone again in a moment", async () => {
+    const a = makeTab("a")
+    const once = makeTab("b", { mode: "oneshot" })
+    const c = makeTab("c")
+    await a.coordinator.withWrite(async () => "x")
+    const next = upload(once)
+    await tick(LEASE_WAIT_MS + TICK_MS, a, once, c)
+    const second = upload(c)
+    await advance(0)
+    await second.stamp()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+
+    next.finish()
+    a.coordinator.teardown()
+    await tick(LEASE_STOP_MS + TICK_MS, once, c)
+    const own = once.coordinator.withWrite(async () => "y")
+    await tick(LEASE_WAIT_MS, once, c)
+    expect(await own).toBe("y")
+    second.finish()
+    await failure
+  })
+
+  it("is told nothing of the lane by a leader that may not write on it", async () => {
+    const a = makeTab("a")
+    await a.coordinator.withWrite(async () => "x")
+    const b = makeTab("b")
+    const question = { type: "who-holds", from: "b", request: 1 } as const
+    const answers = () => browser.sent.filter(({ type }) => type === "holding")
+
+    b.channel().postMessage(question)
+    await advance(0)
+    expect(answers()).toHaveLength(1)
+
+    a.liveness.confirmedAgo = LEASE_STOP_MS
+    b.channel().postMessage(question)
+    await advance(0)
+    expect(answers()).toHaveLength(1)
+  })
+
+  it("goes on with no upload that reports on another hold", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    a.coordinator.teardown()
+    const asked = () => browser.sent.some(({ type }) => type === "take-over")
+    for (let i = 0; i < 100 && !asked(); i++) {
+      await advance(100)
+      b.liveness.confirm()
+    }
+    makeTab("c")
+      .channel()
+      .postMessage({
+        type: "report",
+        upload: "stranger",
+        hold: "other#1",
+        buckets: [0],
+        counters: [5],
+      })
+    await advance(REPORT_WAIT_MS)
+
+    expect(await second.stamp()).toBe(1)
+    second.finish()
+    await second.done
+  })
+
+  it("fails the upload when the next leader gets no lane", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    crash(a, b)
+    await tick(SLOT_WAIT_TIMEOUT_MS + TICK_MS, b)
+    second.finish()
+    await failure
+  })
+
+  it("takes over from a leader gone silent for an upload that is under way", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    a.state.frozen = true
+    const later = second.stamp()
+    await tick(LEASE_WAIT_MS + 2 * TICK_MS, b)
+    await advance(REPORT_WAIT_MS)
+
+    expect(b.coordinator.currentPartition).toBe(HOME)
+    expect(a.coordinator.currentPartition).toBeUndefined()
+    expect(await later).toBe(1)
+    second.finish()
+    expect(await second.done).toBe("uploaded")
   })
 
   it("does not hand its lane over while a follower uploads", async () => {

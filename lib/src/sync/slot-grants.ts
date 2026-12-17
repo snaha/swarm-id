@@ -18,6 +18,10 @@ export const UPLOAD_SILENT_MS = LEASE_STOP_MS + 4000
 
 export interface SlotGrantsOptions {
   send(message: SlotMessage): void
+  /** What this leader calls `hold` to the others. */
+  nameOf(hold: number): string
+  /** Whether a hold so called is or was this leader's. */
+  isOwn(name: string): boolean
   /** Have a lane to write on. Resolves with the hold the upload begins in. */
   begin(wait: "block" | "skip"): Promise<number>
   /** The next slot in each of `buckets`, and how long this context may still
@@ -25,7 +29,7 @@ export interface SlotGrantsOptions {
   assign(
     hold: number,
     buckets: number[],
-  ): Promise<{ slots: number[]; validForMs: number }>
+  ): Promise<{ slots: number[]; counters: number[]; validForMs: number }>
   commit(hold: number): Promise<void>
   reasonOf(error: unknown): { reason: FailureReason; message: string }
   /** An upload ended. */
@@ -43,10 +47,7 @@ interface OpenUpload {
 export class SlotGrants {
   private uploads = new Map<string, OpenUpload>()
 
-  constructor(
-    private readonly leader: string,
-    private readonly opts: SlotGrantsOptions,
-  ) {}
+  constructor(private readonly opts: SlotGrantsOptions) {}
 
   /** Uploads that hold the lane for themselves. */
   get active(): number {
@@ -70,8 +71,8 @@ export class SlotGrants {
         void this.open(message.upload, message.wait)
         return
       case "ask":
-        void this.serve(message.upload, async (hold, upload) => {
-          const { slots, validForMs } = await this.opts.assign(
+        void this.serve(message, async (hold, upload) => {
+          const { slots, counters, validForMs } = await this.opts.assign(
             hold,
             message.buckets,
           )
@@ -81,12 +82,13 @@ export class SlotGrants {
             upload: message.upload,
             request: message.request,
             slots,
+            counters,
             validForMs,
           })
         })
         return
       case "commit":
-        void this.serve(message.upload, async (hold) => {
+        void this.serve(message, async (hold) => {
           await this.opts.commit(hold)
           this.opts.send({ type: "committed", upload: message.upload })
         })
@@ -118,12 +120,34 @@ export class SlotGrants {
     for (const [id, upload] of this.uploads) this.fail(id, upload, error)
   }
 
+  /** Grant nothing more, and leave the uploads to the next leader. What was
+   *  granted still counts until it can no longer be stamped on. */
+  abandon(): void {
+    for (const upload of this.uploads.values()) upload.failed = true
+  }
+
+  /** Forget every upload. */
+  clear(): void {
+    this.uploads.clear()
+  }
+
+  /** Go on with an upload of the leader before, in `hold`. */
+  takeOver(id: string, hold: number): void {
+    this.uploads.set(id, {
+      hold,
+      failed: false,
+      lastHeardAt: performance.now(),
+      grantedUntil: 0,
+    })
+    this.sendOpened(id, hold)
+  }
+
   private async open(id: string, wait: "block" | "skip"): Promise<void> {
     const known = this.uploads.get(id)
     if (known) {
       known.lastHeardAt = performance.now()
       if (known.hold !== undefined) {
-        this.opts.send({ type: "opened", upload: id, leader: this.leader })
+        this.sendOpened(id, known.hold)
       }
       return
     }
@@ -138,19 +162,26 @@ export class SlotGrants {
       const hold = await this.opts.begin(wait)
       if (this.uploads.get(id) !== upload || upload.failed) return
       upload.hold = hold
-      this.opts.send({ type: "opened", upload: id, leader: this.leader })
+      this.sendOpened(id, hold)
     } catch (error) {
       this.fail(id, upload, error)
     }
   }
 
+  private sendOpened(upload: string, hold: number): void {
+    const name = this.opts.nameOf(hold)
+    this.opts.send({ type: "opened", upload, hold: name })
+  }
+
   private async serve(
-    id: string,
+    { upload: id, hold }: { upload: string; hold: string },
     work: (hold: number, upload: OpenUpload) => Promise<void>,
   ): Promise<void> {
     const upload = this.uploads.get(id)
     if (!upload || upload.failed || upload.hold === undefined) {
-      // Dropped for its silence, or opened by a leader before this one.
+      // Of a leader before this one: it is told when this one has a lane.
+      if (!this.opts.isOwn(hold)) return
+      // Dropped for its silence.
       this.opts.send({
         type: "failed",
         upload: id,

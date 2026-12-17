@@ -929,17 +929,26 @@ describe("SignalingTransport — liveness", () => {
     try {
       await waitForPeers(transport, 1)
       await vi.waitFor(() => expect(other.selfId()).toBeDefined())
-      const onlyOther = new Set([other.selfId() ?? ""])
+      const otherId = other.selfId() ?? ""
+      const onlyOther = new Set([otherId])
 
       await settle()
       // The other is in the room: nobody is absent unless it is set aside.
       expect(transport.absentExceptMs(NOBODY)).toBe(0)
+      expect(transport.absentForMs(otherId)).toBe(0)
+      expect(transport.absentForMs("stranger")).toBeGreaterThanOrEqual(
+        SETTLE_MS,
+      )
       const exceptOther = transport.absentExceptMs(onlyOther)
       expect(exceptOther).toBeGreaterThanOrEqual(SETTLE_MS)
 
       other.close()
       await waitForPeers(transport, 0)
       expect(transport.absentExceptMs(NOBODY)).toBeLessThan(SETTLE_MS)
+      expect(transport.absentForMs(otherId)).toBeLessThan(SETTLE_MS)
+      await vi.waitFor(() =>
+        expect(transport.absentForMs(otherId)).toBeGreaterThan(0),
+      )
       // With the other set aside, its departure restarts nothing.
       expect(transport.absentExceptMs(onlyOther)).toBeGreaterThanOrEqual(
         exceptOther,
