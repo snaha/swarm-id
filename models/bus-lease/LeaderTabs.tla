@@ -29,56 +29,97 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
+  \* @type: Set(Int);
   Tabs,          \* a set of naturals; the lower one wins a tie
+  \* @type: Set(Int);
   SecondDevice,  \* the tabs that are in another browser
+  \* @type: Set(Int);
   Lanes,
+  \* @type: Int;
   TStop,         \* ticks without a heartbeat after which a tab stops writing
+  \* @type: Int;
   Wait,          \* ticks without one after which a tab is ignored
+  \* @type: Int;
   MaxRound,      \* claims per tab (bounds the model)
+  \* @type: Int;
   Slots,         \* slots per lane (bounds the model)
+  \* @type: Bool;
   OwnRule,       \* TRUE: a claim from the same browser, for any lane, is
                  \*   treated as one for the lane this tab holds or wants
+  \* @type: Bool;
   OneWin,        \* TRUE: taking a lane drops the claims for the others
+  \* @type: Bool;
   WaitForGrants, \* TRUE: a lane is let go only when no slot granted on it
                  \*   can be used any more
+  \* @type: Bool;
   AgeFromAsk,    \* TRUE: a tab counts its time from when it asked,
                  \*   FALSE: from when the answer reached it
+  \* @type: Bool;
   SameHold,      \* TRUE: an upload is acknowledged only by the hold that
                  \*   granted its slot
+  \* @type: Bool;
   Continue,      \* TRUE: a new leader may take over the uploads of the hold
                  \*   before it, which report the slots they used
+  \* @type: Bool;
   OpenAnswers,   \* TRUE: not while a claim that this tab answered "free" may
                  \*   still be open, FALSE: only answers given since the tab
                  \*   heard of the hold count
+  \* @type: Bool;
   SameLink,      \* TRUE: nor if the tab has reconnected since it heard of it
+  \* @type: Bool;
   Settled,       \* TRUE: a tab that has just joined the room, so that others
                  \*   may not have seen it yet, does not count as having heard
+  \* @type: Bool;
   ForgetOld,     \* TRUE: taking a lane replaces the hold the tab knew of
+  \* @type: Bool;
   Lean,          \* TRUE: leave out what cannot change a verdict (`Lean` below)
+  \* @type: Bool;
   Reports        \* TRUE: the new leader starts above every reported slot
 
 VARIABLES
+  \* @type: Int -> Int;
   lock,      \* per browser: the tab that has its lock, 0 for none
+  \* @type: Set(Int);
   lead,      \* the tabs that believe they have it
+  \* @type: Int -> Str;
   mode,      \* per tab: "idle", "claiming" or "holding"
+  \* @type: Int -> Set(Int);
   wants,     \* per tab: the lanes it claims
+  \* @type: Int -> Set(Int);
   lane,      \* per tab: the lanes it holds
+  \* @type: Int -> Int;
   round,     \* per tab: number of its claim, and of the hold it led to
+  \* @type: Int -> Set(<<Int, Int>>);
   acks,      \* per tab: <<peer, lane>> answered "free" in this round
+  \* @type: Set({type: Str, from: Int, to: Int, l: Int, r: Int});
   msgs,      \* claims and answers, deliverable at any later step
+  \* @type: Int -> Int;
   since,     \* per tab: ticks since its last heartbeat round trip
+  \* @type: Set(Int);
   cut,       \* tabs whose connection the server has dropped for good
+  \* @type: Int -> Int;
   counter,   \* per tab: the last slot it assigned on its lane
+  \* @type: Int -> Int;
   out,       \* per tab: ticks until no slot it granted can be used
+  \* @type: Int -> Int;
   published, \* per lane: the counter on Swarm
+  \* @type: Int -> Str;
   up,        \* per tab: its upload, "none", "asked", "granted", "stamped"
+  \* @type: Int -> {by: Int, r: Int, l: Int, s: Int, ttl: Int};
   grant,     \* per tab: the slot it was granted
+  \* @type: Int -> Int;
   age,       \* per tab: ticks on its own count of the grant's time
+  \* @type: Int -> (Int -> Int);
   last,      \* per lane and slot: the tab that stamped it last
+  \* @type: Set(<<Int, Int>>);
   acked,     \* the <<lane, slot>> of acknowledged uploads
+  \* @type: Int -> (Int -> <<Int, Int>>);
   know,      \* per tab and lane: the hold it heard its leader still has
+  \* @type: Int -> Set(<<Int, Int, Int>>);
   told,      \* per tab: the claims it answered "free", as <<lane, tab, round>>
+  \* @type: Set(<<Int, Int>>);
   fresh,     \* <<t, u>>: t joined the room so lately that u may not know
+  \* @type: Bool;
   damaged    \* an acknowledged upload lost its slot to another stamp
 
 lease == <<mode, wants, lane, round, acks, msgs, since, cut>>
@@ -99,11 +140,13 @@ Others(t) == Tabs \ {t}
    - Nobody waits for a slot. A grant then counts its time from the moment it is
      made, the longest it can last when the time runs from the question.
    - What a tab keeps of a hold or a claim that is over is reset. *)
+\* @type: (Int, Set({type: Str, from: Int, to: Int, l: Int, r: Int})) => Set({type: Str, from: Int, to: Int, l: Int, r: Int});
 Over(t, ms) ==
   IF Lean THEN {m \in ms : ~((m.type = "claim" /\ m.from = t) \/ (m.type = "free" /\ m.to = t))}
           ELSE ms
 JustJoined(t) == \E u \in Tabs : <<t, u>> \in fresh
 Min(a, b) == IF a < b THEN a ELSE b
+\* @type: <<Int, Int>>;
 NoHold == <<0, 0>>
 NoGrant == [by |-> 0, r |-> 0, l |-> 0, s |-> 0, ttl |-> 0]
 
@@ -218,6 +261,7 @@ GrantsDone(t) ==
 
 Own(p, c) == OwnRule /\ Dev(p) = Dev(c)
 
+\* @type: ({type: Str, from: Int, to: Int, l: Int, r: Int}) => Bool;
 HandleClaim(m) ==
   /\ m.type = "claim"
   /\ LET p == m.to
@@ -259,6 +303,7 @@ HandleClaim(m) ==
   /\ UNCHANGED know
   /\ UNCHANGED <<lock, lead, round, since, cut, slots>>
 
+\* @type: ({type: Str, from: Int, to: Int, l: Int, r: Int}) => Bool;
 HandleFree(m) ==
   /\ m.type = "free"
   /\ m.l \in wants[m.to]
@@ -428,21 +473,23 @@ Next ==
 
 Spec == Init /\ [][Next]_vars
 
-(* The state as far as a later step or a goal depends on it. *)
-Seen ==
+(* The state, with `Lean` only as far as a later step or a goal depends on it. *)
+View ==
   LET using(f) == up[f] \in {"asked", "sent", "granted"}
       ours(f, l, n) == up[f] = "stamped" /\ grant[f].l = l /\ grant[f].s = n
+      \* @type: (<<Int, Int>>) => Bool;
       live(h) == \/ \E f \in Tabs : up[f] # "none" /\ <<grant[f].by, grant[f].r>> = h
                  \/ h[1] # 0 /\ mode[h[1]] = "holding" /\ round[h[1]] = h[2]
   IN <<lock, lead, lease, published, up, acked, damaged, told, fresh,
-       [t \in Tabs |-> IF mode[t] = "holding" THEN <<counter[t], out[t]>> ELSE <<0, 0>>],
-       [f \in Tabs |-> IF using(f) THEN age[f] ELSE 0],
-       [f \in Tabs |-> IF up[f] = "stamped" /\ grant[f].ttl > 0
+       [t \in Tabs |-> IF Lean /\ mode[t] # "holding" THEN 0 ELSE counter[t]],
+       [t \in Tabs |-> IF Lean /\ mode[t] # "holding" THEN 0 ELSE out[t]],
+       [f \in Tabs |-> IF Lean /\ ~using(f) THEN 0 ELSE age[f]],
+       [f \in Tabs |-> IF Lean /\ up[f] = "stamped" /\ grant[f].ttl > 0
                         THEN [grant[f] EXCEPT !.ttl = 1] ELSE grant[f]],
        [l \in Lanes |-> [n \in 1..Slots |->
-          IF last[l][n] # 0 /\ ours(last[l][n], l, n) THEN last[l][n] ELSE 0]],
-       [t \in Tabs |-> [l \in Lanes |-> IF live(know[t][l]) THEN know[t][l] ELSE NoHold]]>>
-View == IF Lean THEN Seen ELSE vars
+          IF Lean /\ ~(last[l][n] # 0 /\ ours(last[l][n], l, n)) THEN 0 ELSE last[l][n]]],
+       [t \in Tabs |-> [l \in Lanes |->
+          IF Lean /\ ~live(know[t][l]) THEN NoHold ELSE know[t][l]]]>>
 
 (* The goals *)
 
