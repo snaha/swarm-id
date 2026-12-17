@@ -31,22 +31,10 @@ async function waitForMessages(
   await vi.waitFor(() => expect(received.length).toBeGreaterThanOrEqual(count))
 }
 
-const UTILIZATION_MESSAGE: BusMessageInput = {
-  type: "utilization-updated",
-  batchId: "ab".repeat(32),
-  partition: 0,
-  partitionCount: 2,
-  buckets: [{ index: 3, value: 7 }],
-}
-
-const LANE_CLAIM_MESSAGE: BusMessageInput = {
-  type: "lane-claim",
-  device: "device-9",
+const PRESENCE_MESSAGE: BusMessageInput = {
+  type: "presence",
   accountId: "aa".repeat(20),
-  batchId: "ab".repeat(32),
-  partition: 1,
-  from: "peer-remote",
-  round: "0123456789abcdef",
+  fromDeviceId: "device-remote",
 }
 
 function makeSnapshot(): AccountStateSnapshot {
@@ -101,9 +89,9 @@ describe("AccountBus over BroadcastChannelTransport", () => {
     const receiver = makeBus()
     try {
       const received = collect(receiver)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(received, 1)
-      expect(received[0]).toEqual(UTILIZATION_MESSAGE)
+      expect(received[0]).toEqual(PRESENCE_MESSAGE)
     } finally {
       sender.close()
       receiver.close()
@@ -116,7 +104,7 @@ describe("AccountBus over BroadcastChannelTransport", () => {
     try {
       const senderReceived = collect(sender)
       const received = collect(receiver)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(received, 1)
       expect(senderReceived).toEqual([])
     } finally {
@@ -132,7 +120,7 @@ describe("AccountBus over BroadcastChannelTransport", () => {
     try {
       const otherReceived = collect(other)
       const sameReceived = collect(same)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(sameReceived, 1)
       expect(otherReceived).toEqual([])
     } finally {
@@ -160,7 +148,7 @@ describe("AccountBus over BroadcastChannelTransport", () => {
       const mineReceived = collect(sameAccount)
       const theirsReceived = collect(otherAccount)
 
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(mineReceived, 1)
       expect(theirsReceived).toEqual([])
     } finally {
@@ -180,9 +168,9 @@ describe("AccountBus over BroadcastChannelTransport", () => {
       const received = collect(receiver)
       rawChannel.postMessage({ type: "garbage" })
       rawChannel.postMessage("not even an object")
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(received, 1)
-      expect(received).toEqual([UTILIZATION_MESSAGE])
+      expect(received).toEqual([PRESENCE_MESSAGE])
     } finally {
       rawChannel.close()
       sender.close()
@@ -198,7 +186,7 @@ describe("AccountBus over BroadcastChannelTransport", () => {
       const unsubscribe = receiver.subscribe((message) => early.push(message))
       const late = collect(receiver)
       unsubscribe()
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(late, 1)
       expect(early).toEqual([])
     } finally {
@@ -215,9 +203,9 @@ describe("AccountBus over BroadcastChannelTransport", () => {
         throw new Error("handler bug")
       })
       const received = collect(receiver)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(received, 1)
-      expect(received).toEqual([UTILIZATION_MESSAGE])
+      expect(received).toEqual([PRESENCE_MESSAGE])
     } finally {
       sender.close()
       receiver.close()
@@ -232,14 +220,14 @@ describe("AccountBus over BroadcastChannelTransport", () => {
       const remove = receiver.addTransport(
         new BroadcastChannelTransport("late-topic"),
       )
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(received, 1)
 
       remove()
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       const settle = makeBus("late-topic")
       const settleReceived = collect(settle)
-      sender.publish(UTILIZATION_MESSAGE)
+      sender.publish(PRESENCE_MESSAGE)
       await waitForMessages(settleReceived, 1)
       settle.close()
       expect(received).toHaveLength(1)
@@ -252,41 +240,6 @@ describe("AccountBus over BroadcastChannelTransport", () => {
   // Every bus join is fire-and-forget (the proxy derives the account's bus key
   // first), so one can land after the context tore down. Attaching then would
   // put a live socket on a dead bus with nothing left holding a handle to it.
-  // `utilization-updated` carries per-partition counters, so only a context
-  // sharing this device's lane can fold it — never a remote peer. Publishing it
-  // off-device is pure waste, and one entry per dirty bucket easily exceeds the
-  // signaling server's 64 KB frame cap, which kills the socket (1009).
-  it("keeps a localOnly publish off transports that leave the profile", () => {
-    const remoteSent: BusMessageInput[] = []
-    const remote: BusTransport = {
-      local: false,
-      publish: (message) => remoteSent.push(message),
-      subscribe: () => () => {},
-      close: () => {},
-    }
-    const localSent: BusMessageInput[] = []
-    const local: BusTransport = {
-      local: true,
-      publish: (message) => localSent.push(message),
-      subscribe: () => () => {},
-      close: () => {},
-    }
-    const bus = new AccountBus([local, remote])
-    try {
-      bus.publish(UTILIZATION_MESSAGE, { localOnly: true })
-      expect(localSent).toEqual([UTILIZATION_MESSAGE])
-      expect(remoteSent).toEqual([])
-
-      // Everything else still fans out to both — the lease messages are the
-      // reason the remote transport exists.
-      bus.publish(LANE_CLAIM_MESSAGE)
-      expect(remoteSent).toEqual([LANE_CLAIM_MESSAGE])
-      expect(localSent).toHaveLength(2)
-    } finally {
-      bus.close()
-    }
-  })
-
   it("closes a transport attached after close() instead of adopting it", () => {
     const bus = makeBus()
     bus.close()
@@ -297,7 +250,7 @@ describe("AccountBus over BroadcastChannelTransport", () => {
     // The remover is inert, and publishing on a closed bus is a no-op rather
     // than an InvalidStateError from a closed BroadcastChannel.
     expect(() => remove()).not.toThrow()
-    expect(() => bus.publish(UTILIZATION_MESSAGE)).not.toThrow()
+    expect(() => bus.publish(PRESENCE_MESSAGE)).not.toThrow()
   })
 
   it("delivers an account delta whose snapshot merges exactly like a device-state feed payload", async () => {
@@ -350,12 +303,6 @@ describe("AccountBus over BroadcastChannelTransport", () => {
   })
 })
 
-const PRESENCE_MESSAGE: BusMessageInput = {
-  type: "presence",
-  accountId: "aa".repeat(20),
-  fromDeviceId: "device-remote",
-}
-
 interface FakeLiveness {
   selfId?: string
   confirmedAgoMs: number
@@ -369,7 +316,6 @@ function fakeRemote(liveness: FakeLiveness) {
   let confirm: (unconfirmedForMs: number) => void = () => {}
   const heard: string[] = []
   const transport: BusTransport = {
-    local: false,
     publish: () => {},
     subscribe: (handler) => {
       deliver = handler

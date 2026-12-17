@@ -18,7 +18,7 @@ import {
 import { loadMantarayTreeWithChunkAPI } from "./mantaray"
 import { downloadDataWithChunkAPI } from "./download-data"
 import type { UploadTarget } from "./upload"
-import { LOCK_YIELD_AFTER_MS } from "../utils/constants"
+import { LANE_YIELD_AFTER_MS } from "../utils/constants"
 import {
   MockBee,
   MockChunkStore,
@@ -211,7 +211,7 @@ describe("uploadCollection", () => {
     }
   })
 
-  it(`ends a write session at the next file once it has run ${LOCK_YIELD_AFTER_MS}ms, and lands on the root one session gives`, async () => {
+  it(`ends a write session at the next file once it has run ${LANE_YIELD_AFTER_MS}ms, and lands on the root one session gives`, async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       const { target } = setup()
@@ -231,7 +231,7 @@ describe("uploadCollection", () => {
         onProgress: (progress) => {
           processed = progress.processed
           if (processed === 1)
-            vi.setSystemTime(Date.now() + LOCK_YIELD_AFTER_MS)
+            vi.setSystemTime(Date.now() + LANE_YIELD_AFTER_MS)
         },
       })
 

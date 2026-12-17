@@ -513,38 +513,3 @@ export const NetworkSettingsSchemaV1 = z.object({
 })
 
 export type NetworkSettings = z.infer<typeof NetworkSettingsSchemaV1>
-
-// ============================================================================
-// BroadcastChannel Message Schemas
-// ============================================================================
-
-/**
- * Bucket update entry for cross-tab synchronization
- */
-export const BucketUpdateSchema = z.object({
-  index: z.number().int().min(0).max(65535),
-  value: z.number().int().min(0),
-})
-
-/**
- * Utilization update broadcast on the account bus after a write.
- *
- * `buckets` carry the writer's PER-PARTITION counter `j`, not an absolute slot
- * — the physical slot is `partitionCount + partition + partitionCount·j`
- * (`dataSlot`, `utils/batch-utilization.ts`). So a delta is only foldable by a
- * context bound to the SAME lane, and the lane travels with the message: the
- * bus reaches other devices, which hold other partitions of the same batch, and
- * folding their `j` in would skip the receiver past its own unused slots.
- */
-export const UtilizationUpdateMessageSchema = z.object({
-  type: z.literal("utilization-updated"),
-  batchId: z.string().length(64),
-  partition: z.number().int().min(0),
-  partitionCount: PartitionCountSchema,
-  buckets: z.array(BucketUpdateSchema),
-})
-
-export type BucketUpdate = z.infer<typeof BucketUpdateSchema>
-export type UtilizationUpdateMessage = z.infer<
-  typeof UtilizationUpdateMessageSchema
->

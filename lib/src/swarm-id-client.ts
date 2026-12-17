@@ -369,7 +369,7 @@ export class SwarmIdClient {
    * @param options - Configuration options for the client
    * @param options.iframeOrigin - The origin URL where the Swarm ID proxy iframe is hosted
    * @param options.iframePath - The path to the proxy iframe (defaults to "/proxy")
-   * @param options.timeout - Request timeout in milliseconds (defaults to 30000). Bounds each call's whole round trip through the iframe; a call's own `requestOptions.timeout` replaces it for that call. A write's time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
+   * @param options.timeout - Request timeout in milliseconds (defaults to 30000). Bounds each call's whole round trip through the iframe; a call's own `requestOptions.timeout` replaces it for that call. A write's time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal`
    * @param options.onConnectionChange - Callback invoked when the dApp-visible ConnectionInfo changes (identity, stamp, account type, auth)
    * @param options.onDrivesChange - Callback invoked once at initialisation and when the app's drives change (grant, primary, lane, expiry); re-read `client.drive.list()` there
    * @param options.popupMode - How to display the authentication popup: "popup" or "window" (defaults to "window")
@@ -1236,8 +1236,7 @@ export class SwarmIdClient {
    * How long a streaming transfer lets the proxy stay silent, from the call's
    * own `requestOptions.timeout` as {@link roundTripTimeout} reads it. The
    * default is at least {@link STREAM_IDLE_TIMEOUT_MS}: before its first pull
-   * the proxy queues for the drive's write lock and may wait for a partition
-   * lease.
+   * the proxy may wait for a partition of the drive.
    */
   private streamIdleTimeout(perCall: number | undefined): number {
     if (perCall === undefined || perCall <= 0) {

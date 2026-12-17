@@ -921,28 +921,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
   }
 
   /**
-   * Apply utilization update from another tab.
-   * Updates local bucket counters to match leader's state.
-   *
-   * @param buckets Array of bucket indices and their new counter values
-   */
-  applyUtilizationUpdate(
-    buckets: Array<{ index: number; value: number }>,
-  ): void {
-    for (const { index, value } of buckets) {
-      if (index >= 0 && index < NUM_BUCKETS) {
-        // Only update if the incoming value is higher (monotonic increase)
-        if (value > this.utilizationState.dataCounters[index]) {
-          this.utilizationState.dataCounters[index] = value
-        }
-      }
-    }
-
-    // Note: Do NOT clear dirtyBuckets here - those represent local writes
-    // that still need to be flushed. Only flush() should clear them.
-  }
-
-  /**
    * Read the cached "synced pointer" for `partition` — the published
    * partition state this device's local counter was last in sync with. Used
    * by the acquire path to start the pointer search from it and to skip
@@ -971,21 +949,6 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
         ...(existing?.syncedPointers ?? {}),
         [partition]: pointer,
       },
-    }))
-  }
-
-  /**
-   * Get bucket counter values for broadcasting to other tabs.
-   * Returns only the dirty buckets with their current values.
-   *
-   * IMPORTANT: Call this BEFORE flush() as flush() clears dirtyBuckets.
-   *
-   * @returns Array of bucket index/value pairs for broadcasting
-   */
-  getBucketUpdatesForBroadcast(): Array<{ index: number; value: number }> {
-    return Array.from(this.dirtyBuckets).map((index) => ({
-      index,
-      value: this.utilizationState.dataCounters[index],
     }))
   }
 }

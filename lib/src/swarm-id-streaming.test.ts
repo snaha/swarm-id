@@ -23,7 +23,7 @@ import type { IframeToParentMessage, RequestOptions } from "./types"
 import { CHUNK_SIZE, STREAM_PIECE_SIZE } from "./proxy/chunking"
 import {
   HOUR,
-  LOCK_YIELD_AFTER_MS,
+  LANE_YIELD_AFTER_MS,
   PROGRESS_INTERVAL_MS,
   STREAM_IDLE_TIMEOUT_MS,
   STREAM_SOURCE_DEADLINE_SLACK_MS,
@@ -39,8 +39,7 @@ import type {
   WithWriteOptions,
 } from "./sync/batch-write-coordinator"
 import type { UtilizationAwareStamper } from "./utils/batch-utilization"
-import { withBatchWriteLock } from "./utils/batch-write-lock"
-import { FakeLockManager } from "./utils/fake-web-locks"
+import { FakeWriteQueue } from "./utils/fake-write-queue"
 import { Inbox } from "./utils/inbox"
 
 const IFRAME_ORIGIN = "https://id.example.com"
@@ -637,7 +636,7 @@ describe("streaming across the bridge", () => {
    * write as it takes the lock, by the request id it runs for.
    */
   const attachLockedDrive = (onLock?: (requestId: string) => void) => {
-    vi.stubGlobal("navigator", { locks: new FakeLockManager() })
+    const queue = new FakeWriteQueue()
     const drive = new DriveWritePath(
       LOCKED_BATCH_ID,
       LOCKED_SIGNER_KEY,
@@ -653,15 +652,10 @@ describe("streaming across the bridge", () => {
         op: (target: UploadTarget) => Promise<T>,
         opts?: WithWriteOptions,
       ) =>
-        withBatchWriteLock(
-          LOCKED_BATCH_ID,
-          () => {
-            onLock?.(requestIdOf(opts?.signal))
-            return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
-          },
-          opts?.signal,
-          opts?.onWait,
-        ),
+        queue.run(() => {
+          onLock?.(requestIdOf(opts?.signal))
+          return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
+        }, opts),
     }
     drive.attach(
       {} as UtilizationAwareStamper,
@@ -859,15 +853,15 @@ describe("streaming across the bridge", () => {
       expectNothingLeftBehind()
     })
 
-    it(`gives the lock up at the next file once it has held it ${LOCK_YIELD_AFTER_MS}ms, and lands on the root one session gives`, async () => {
+    it(`gives the lock up at the next file once it has held it ${LANE_YIELD_AFTER_MS}ms, and lands on the root one session gives`, async () => {
       const quick = await client.uploadFiles(FOLDER, PLAIN)
       startRecording()
       fetchSpy.mockClear()
       vi.useFakeTimers({ toFake: [...FAKE_ALL] })
       const { folder, queued } =
-        await startFolderAndQueuedWrite(LOCK_YIELD_AFTER_MS)
+        await startFolderAndQueuedWrite(LANE_YIELD_AFTER_MS)
 
-      await vi.advanceTimersByTimeAsync(LOCK_YIELD_AFTER_MS)
+      await vi.advanceTimersByTimeAsync(LANE_YIELD_AFTER_MS)
       const [result] = await Promise.all([folder, queued])
 
       expect(events).toEqual([
@@ -889,13 +883,13 @@ describe("streaming across the bridge", () => {
       const QUEUED_HOLD_MS = 3 * STREAM_IDLE_TIMEOUT_MS
       holdChunk(QUEUED_CHUNK, QUEUED_HOLD_MS)
       const { folder, queued } = await startFolderAndQueuedWrite(
-        LOCK_YIELD_AFTER_MS,
+        LANE_YIELD_AFTER_MS,
         { timeout: STREAM_IDLE_TIMEOUT_MS },
       )
       const folderSettled = vi.fn()
       folder.then(folderSettled, folderSettled)
 
-      await vi.advanceTimersByTimeAsync(LOCK_YIELD_AFTER_MS + QUEUED_HOLD_MS)
+      await vi.advanceTimersByTimeAsync(LANE_YIELD_AFTER_MS + QUEUED_HOLD_MS)
 
       expect(folderSettled).not.toHaveBeenCalledWith(
         expect.objectContaining({ code: "timeout" }),
@@ -910,11 +904,11 @@ describe("streaming across the bridge", () => {
       holdChunk(QUEUED_CHUNK, STREAM_IDLE_TIMEOUT_MS)
       const controller = new AbortController()
       const { folder, queued } = await startFolderAndQueuedWrite(
-        LOCK_YIELD_AFTER_MS,
+        LANE_YIELD_AFTER_MS,
         { signal: controller.signal },
       )
       const rejected = expect(folder).rejects.toMatchObject({ code: "aborted" })
-      await vi.advanceTimersByTimeAsync(LOCK_YIELD_AFTER_MS + SETTLE_MS)
+      await vi.advanceTimersByTimeAsync(LANE_YIELD_AFTER_MS + SETTLE_MS)
       expect(events.at(-1)).toBe("lock queued")
 
       controller.abort()
@@ -1404,7 +1398,7 @@ describe("streaming across the bridge", () => {
         })
       })
 
-      // An unread download holds no write lock: the upload's ceiling is not its.
+      // An unread download holds no lane: the upload's ceiling is not its.
       it("is waited for past the upload source's ceiling when a timeout asks", async () => {
         const reference = await upload(makeData(STREAM_PIECE_SIZE * 2))
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })

@@ -108,7 +108,7 @@ Dependencies are injected — no global storage-manager reach-in:
 | `backupSigner`, `swarmEncryptionKey` | Own and read the lane's published state                                                                                                        |
 | `partitionCount`                     | How many lanes the batch is split into                                                                                                         |
 | `mode`                               | `"persistent"` (proxy) or `"oneshot"` (sync-account) — see below                                                                               |
-| `flushStamperState`                  | Flush stamper bucket state after a write (proxy: `saveStamperStateIfNeeded`)                                                                   |
+| `flushStamperState`                  | Flush stamper bucket state after a write (proxy: `saveStamperState`)                                                                           |
 | `getWorkerPool`                      | Build/reuse a parallel-signing worker pool for `useWorkers` uploads. The pool only signs: every slot still comes from `stamper` (`assignSlot`) |
 | `onLeaseChange`                      | Fired on every partition / read-only transition (proxy → `emitConnectionInfoIfChanged`)                                                        |
 | `onLeaseAcquired`                    | Fired when a lane is taken and its counter bound (proxy → schedule an account-state publish, poll the device roster)                           |
@@ -201,7 +201,7 @@ A handover never lands mid-upload, because a holder with a write in flight answe
 
 After auth resolves the stamp context, the proxy builds the stamper, then one coordinator per
 account+batch and calls `startLease()`, which takes a lane in the background. Every upload handler goes through
-`withModeAwareWriteLock`: subsidised mode (gateway stamping, no local stamp state) short-circuits
+`withModeAwareWrite`: subsidised mode (gateway stamping, no local stamp state) short-circuits
 to an unlocked gateway target; everything else delegates to `coordinator.withWrite`.
 `buildConnectionInfo` reads `currentPartition` / `stamperRef`; `onLeaseChange` →
 `emitConnectionInfoIfChanged`; sign-out / disconnect / re-auth → `teardown()`.
@@ -210,8 +210,8 @@ to an unlocked gateway target; everything else delegates to `coordinator.withWri
 
 In production the user sits on the dApp, not the identity UI, so the proxy iframe is the only
 guaranteed-persistent context that can publish account state. Two triggers, both funnelled through
-a debounced scheduler (`schedulePublish`, `PUBLISH_DEBOUNCE_MS`) so the publish runs **outside**
-the lease callback's write lock (the publish re-enters the lock via `coordinator.withWrite`):
+a debounced scheduler (`schedulePublish`, `PUBLISH_DEBOUNCE_MS`) so the publish, itself a write
+through `coordinator.withWrite`, runs **after** the lease callback:
 
 - **`"acquired"`** — `onLeaseAcquired`. Announces a newly joining device by publishing this device's
   own state feed and appending it to the roster (`ensureInRoster`), which is what makes all peers'
@@ -269,10 +269,6 @@ takes a lane resumes from the counter **published on Swarm**, not from the stamp
 IndexedDB: the cache says what some tab of this browser last wrote, not what this tab's stamper
 has in memory. A context reuses its own in-memory counter only when the newest published state
 is one it read or wrote itself.
-
-Counter updates between contexts also travel
-as lane-scoped `utilization-updated` messages on the account bus, folded only by a receiver on
-the same partition of the same batch ([`Account-Bus.md`](./Account-Bus.md)).
 
 ## Files and tests
 
