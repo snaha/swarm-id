@@ -97,7 +97,8 @@ expect fail LiveWeak tlc LiveWeak BusLeaseLive
 
 # One tab per browser leads (LeaderTabs.tla): the design, and each variant that
 # drops one of its rules.
-if [ "${FULL:-}" = 1 ]; then expect pass Tabs tlc Tabs LeaderTabs; fi
+expect pass Tabs tlc Tabs LeaderTabs
+expect pass TabsThree tlc TabsThree LeaderTabs
 if [ "${FULL:-}" = 1 ]; then expect pass TabsTwoLanes tlc TabsTwoLanes LeaderTabs; fi
 expect pass TabsTwoDevices tlc TabsTwoDevices LeaderTabs
 expect fail TabsReachable tlc TabsReachable LeaderTabs
@@ -106,6 +107,12 @@ expect fail TabsTwoWins tlc TabsTwoWins LeaderTabs
 expect fail TabsNoWaitForGrants tlc TabsNoWaitForGrants LeaderTabs
 expect fail TabsAgeFromReceipt tlc TabsAgeFromReceipt LeaderTabs
 expect fail TabsAnyHold tlc TabsAnyHold LeaderTabs
+
+# A new leader takes over the uploads of the one before it (TabsTakeover.tla).
+if [ "${FULL:-}" = 1 ]; then expect pass TabsTakeover tlc TabsTakeover TabsTakeover; fi
+for c in Reachable NoReport NoOpenAnswers NoSameLink NoSettled NoForgetOld; do
+  expect fail "TabsTakeover$c" tlc "TabsTakeover$c" TabsTakeover
+done
 
 # Does Inv imply the goals (Exclusion, AckedExclusive) under `$1`?
 goals() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \

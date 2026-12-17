@@ -43,8 +43,19 @@ CONSTANTS
                  \*   can be used any more
   AgeFromAsk,    \* TRUE: a tab counts its time from when it asked,
                  \*   FALSE: from when the answer reached it
-  SameHold       \* TRUE: an upload is acknowledged only by the hold that
+  SameHold,      \* TRUE: an upload is acknowledged only by the hold that
                  \*   granted its slot
+  Continue,      \* TRUE: a new leader may take over the uploads of the hold
+                 \*   before it, which report the slots they used
+  OpenAnswers,   \* TRUE: not while a claim that this tab answered "free" may
+                 \*   still be open, FALSE: only answers given since the tab
+                 \*   heard of the hold count
+  SameLink,      \* TRUE: nor if the tab has reconnected since it heard of it
+  Settled,       \* TRUE: a tab that has just joined the room, so that others
+                 \*   may not have seen it yet, does not count as having heard
+  ForgetOld,     \* TRUE: taking a lane replaces the hold the tab knew of
+  Lean,          \* TRUE: leave out what cannot change a verdict (`Lean` below)
+  Reports        \* TRUE: the new leader starts above every reported slot
 
 VARIABLES
   lock,      \* per browser: the tab that has its lock, 0 for none
@@ -65,15 +76,35 @@ VARIABLES
   age,       \* per tab: ticks on its own count of the grant's time
   last,      \* per lane and slot: the tab that stamped it last
   acked,     \* the <<lane, slot>> of acknowledged uploads
+  know,      \* per tab and lane: the hold it heard its leader still has
+  told,      \* per tab: the claims it answered "free", as <<lane, tab, round>>
+  fresh,     \* <<t, u>>: t joined the room so lately that u may not know
   damaged    \* an acknowledged upload lost its slot to another stamp
 
 lease == <<mode, wants, lane, round, acks, msgs, since, cut>>
 slots == <<counter, out, published, up, grant, age, last, acked, damaged>>
-vars == <<lock, lead, lease, slots>>
+memo == <<know, told, fresh>>
+vars == <<lock, lead, lease, slots, memo>>
 
 Dev(t) == IF t \in SecondDevice THEN 2 ELSE 1
 Others(t) == Tabs \ {t}
+(* With `Lean` a search skips states that differ only in what no later step
+   depends on, or that another state covers:
+   - Every tab may lead at any moment. `lead` only ever permits a step, so this
+     adds behaviours and drops the lock's own states.
+   - The messages of a claim that is over are gone. An answer to it is ignored.
+     The claim itself could still make a tab stand down, which a tab may do at
+     any moment, or add to `told`, which only forbids. For one lane only: with
+     more, a tab can drop one claim and keep another.
+   - Nobody waits for a slot. A grant then counts its time from the moment it is
+     made, the longest it can last when the time runs from the question.
+   - What a tab keeps of a hold or a claim that is over is reset. *)
+Over(t, ms) ==
+  IF Lean THEN {m \in ms : ~((m.type = "claim" /\ m.from = t) \/ (m.type = "free" /\ m.to = t))}
+          ELSE ms
+JustJoined(t) == \E u \in Tabs : <<t, u>> \in fresh
 Min(a, b) == IF a < b THEN a ELSE b
+NoHold == <<0, 0>>
 NoGrant == [by |-> 0, r |-> 0, l |-> 0, s |-> 0, ttl |-> 0]
 
 Holds(t) == mode[t] = "holding" /\ since[t] < TStop
@@ -81,7 +112,7 @@ Gone(t) == since[t] >= Wait
 
 Init ==
   /\ lock = [d \in {1, 2} |-> 0]
-  /\ lead = {}
+  /\ lead = IF Lean THEN Tabs ELSE {}
   /\ mode = [t \in Tabs |-> "idle"]
   /\ wants = [t \in Tabs |-> {}]
   /\ lane = [t \in Tabs |-> {}]
@@ -99,22 +130,29 @@ Init ==
   /\ last = [l \in Lanes |-> [s \in 1..Slots |-> 0]]
   /\ acked = {}
   /\ damaged = FALSE
+  /\ know = [t \in Tabs |-> [l \in Lanes |-> NoHold]]
+  /\ told = [t \in Tabs |-> {}]
+  /\ fresh = {}
 
 -----------------------------------------------------------------------------
 (* The browser's lock *)
 
 (* Taken when free, or stolen: nothing here tells the two apart. *)
 TakeLock(t) ==
+  /\ ~Lean
   /\ lock[Dev(t)] # t
   /\ lock' = [lock EXCEPT ![Dev(t)] = t]
   /\ lead' = lead \cup {t}
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lease, slots>>
 
 (* The tab that lost it is told. What it holds it lets go by StandDown. *)
 Notice(t) ==
+  /\ ~Lean
   /\ t \in lead
   /\ lock[Dev(t)] # t
   /\ lead' = lead \ {t}
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lease, slots>>
 
 -----------------------------------------------------------------------------
@@ -124,6 +162,8 @@ Tick ==
   /\ since' = [t \in Tabs |-> Min(since[t] + 1, Wait)]
   /\ age' = [t \in Tabs |-> Min(age[t] + 1, TStop)]
   /\ out' = [t \in Tabs |-> IF out[t] > 0 THEN out[t] - 1 ELSE 0]
+  /\ fresh' = {}
+  /\ UNCHANGED <<know, told>>
   /\ UNCHANGED <<lock, lead, mode, wants, lane, round, acks, msgs, cut, counter,
                  published, up, grant, last, acked, damaged>>
 
@@ -131,6 +171,7 @@ Heartbeat(t) ==
   /\ t \notin cut
   /\ since[t] > 0
   /\ since' = [since EXCEPT ![t] = 0]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, mode, wants, lane, round, acks, msgs, cut, slots>>
 
 (* A new connection holds and claims nothing. *)
@@ -142,7 +183,11 @@ Rejoin(t) ==
   /\ wants' = [wants EXCEPT ![t] = {}]
   /\ lane' = [lane EXCEPT ![t] = {}]
   /\ acks' = [acks EXCEPT ![t] = {}]
-  /\ UNCHANGED <<lock, lead, round, msgs, slots>>
+  /\ fresh' = IF Continue THEN fresh \cup {<<t, u>> : u \in Others(t)} ELSE {}
+  /\ know' = IF SameLink THEN [know EXCEPT ![t] = [l \in Lanes |-> NoHold]] ELSE know
+  /\ UNCHANGED told
+  /\ msgs' = Over(t, msgs)
+  /\ UNCHANGED <<lock, lead, round, slots>>
 
 -----------------------------------------------------------------------------
 (* Claiming *)
@@ -157,9 +202,10 @@ StartClaim(t, ls) ==
   /\ mode' = [mode EXCEPT ![t] = "claiming"]
   /\ wants' = [wants EXCEPT ![t] = ls]
   /\ acks' = [acks EXCEPT ![t] = {}]
-  /\ msgs' = msgs \cup
+  /\ msgs' = Over(t, msgs) \cup
        {[type |-> "claim", from |-> t, to |-> p, l |-> l, r |-> round[t] + 1] :
           p \in Others(t), l \in ls}
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lane, since, cut, slots>>
 
 (* No tab can still stamp on a slot `t` granted: each has used it, given
@@ -179,7 +225,6 @@ HandleClaim(m) ==
          free == msgs \cup {[type |-> "free", from |-> p, to |-> c, l |-> m.l, r |-> m.r]}
      IN
      /\ p \notin cut
-     /\ msgs' = free
      /\ \/ \* not asked for anything this tab holds or wants
            /\ m.l \notin lane[p] \cup wants[p]
            /\ Own(p, c) => mode[p] = "idle"
@@ -201,29 +246,90 @@ HandleClaim(m) ==
            /\ lane' = [lane EXCEPT ![p] = {}]
            /\ wants' = [wants EXCEPT ![p] = {}]
            /\ acks' = [acks EXCEPT ![p] = {}]
+     /\ msgs' = IF mode'[p] = "idle" THEN Over(p, free) ELSE free
+  /\ told' = IF Continue
+               THEN [told EXCEPT ![m.to] =
+                      LET same == {x \in @ : x[1] = m.l /\ x[2] = m.from}
+                      IN IF \E x \in same : x[3] > m.r THEN @
+                         ELSE (@ \ same) \cup {<<m.l, m.from, m.r>>}]
+               ELSE told
+  \* A claim made on the present connection tells whoever hears it.
+  /\ fresh' = IF m.r = round[m.from] /\ mode[m.from] # "idle"
+                THEN fresh \ {<<m.from, m.to>>} ELSE fresh
+  /\ UNCHANGED know
   /\ UNCHANGED <<lock, lead, round, since, cut, slots>>
 
 HandleFree(m) ==
   /\ m.type = "free"
   /\ m.l \in wants[m.to]
   /\ m.r = round[m.to]
+  /\ msgs' = IF Lean THEN msgs \ {m} ELSE msgs
   /\ acks' = [acks EXCEPT ![m.to] = @ \cup {<<m.from, m.l>>}]
-  /\ UNCHANGED <<lock, lead, mode, wants, lane, round, msgs, since, cut, slots>>
+  /\ UNCHANGED memo
+  /\ UNCHANGED <<lock, lead, mode, wants, lane, round, since, cut, slots>>
+
+(* A tab asks who leads, and the leader answers while it holds. The answer
+   counts only for the last question, so it may as well come at once: what the
+   tab tells others in between is in `told`. *)
+Learn(t, a) ==
+  /\ Continue
+  /\ a # t
+  /\ Dev(a) = Dev(t)
+  /\ a \in lead
+  /\ Holds(a)
+  /\ Settled => ~JustJoined(t)
+  /\ \E l \in lane[a] :
+       /\ know' = [know EXCEPT ![t][l] = <<a, round[a]>>]
+       /\ told' = [told EXCEPT ![t] =
+            IF OpenAnswers THEN {x \in @ : ~(x[1] = l /\ x[2] = a)}
+                           ELSE {x \in @ : x[1] # l}]
+  /\ <<know', told'>> # <<know, told>>
+  /\ UNCHANGED <<lock, lead, lease, slots, fresh>>
+
+(* Nobody has held the lane since the hold `t` knows of: to take it, a tab
+   needs an answer from everyone in the room, and `t` was there throughout. *)
+MayContinue(t, l) ==
+  /\ Continue
+  /\ know[t][l] # NoHold
+  /\ \A x \in told[t] : x[1] # l
+
+(* An upload that has stamped in that hold reports its slot. One that was
+   granted a slot and has not used it asks for another. *)
+Reporting(t, l) ==
+  {f \in Tabs : /\ Dev(f) = Dev(t)
+                 /\ up[f] = "stamped"
+                 /\ grant[f].l = l
+                 /\ <<grant[f].by, grant[f].r>> = know[t][l]}
+
+Max(ns) == CHOOSE n \in ns : \A x \in ns : n >= x
 
 (* Every other tab has answered "free", or has been gone for `Wait`; such a
    tab does not come back on that connection. The lane's counter is read. *)
 Acquire(t, l) ==
+  \E moved \in SUBSET (IF MayContinue(t, l) THEN Reporting(t, l) ELSE {}) :
   /\ l \in wants[t]
   /\ t \notin cut
+  /\ ~JustJoined(t)
   /\ since[t] < TStop
-  /\ \A p \in Others(t) : <<p, l>> \in acks[t] \/ Gone(p)
-  /\ cut' = cut \cup {p \in Others(t) : <<p, l>> \notin acks[t]}
+  /\ \A p \in Others(t) : <<p, l>> \in acks[t] \/ Gone(p) \/ <<p, t>> \in fresh
+  /\ cut' = cut \cup {p \in Others(t) : <<p, l>> \notin acks[t] /\ <<p, t>> \notin fresh}
   /\ mode' = [mode EXCEPT ![t] = "holding"]
   /\ lane' = [lane EXCEPT ![t] = @ \cup {l}]
   /\ wants' = [wants EXCEPT ![t] = IF OneWin THEN {} ELSE @ \ {l}]
-  /\ counter' = [counter EXCEPT ![t] = published[l]]
+  /\ counter' = [counter EXCEPT ![t] =
+       IF Reports THEN Max({published[l]} \cup {grant[f].s : f \in moved})
+                  ELSE published[l]]
+  \* Those that did not report in time are not among its uploads.
+  /\ grant' = [f \in Tabs |-> IF f \in moved
+       THEN [grant[f] EXCEPT !.by = t, !.r = round[t], !.ttl = 0] ELSE grant[f]]
   /\ out' = [out EXCEPT ![t] = 0]
-  /\ UNCHANGED <<lock, lead, round, acks, msgs, since, published, up, grant, age,
+  /\ know' = IF Continue THEN [know EXCEPT ![t][l] =
+                                IF ForgetOld THEN <<t, round[t]>> ELSE @]
+                         ELSE know
+  /\ UNCHANGED <<told, fresh>>
+  /\ acks' = IF Lean THEN [acks EXCEPT ![t] = {}] ELSE acks
+  /\ msgs' = Over(t, msgs)
+  /\ UNCHANGED <<lock, lead, round, since, published, up, age,
                  last, acked, damaged>>
 
 StandDown(t) ==
@@ -233,15 +339,19 @@ StandDown(t) ==
   /\ lane' = [lane EXCEPT ![t] = {}]
   /\ wants' = [wants EXCEPT ![t] = {}]
   /\ acks' = [acks EXCEPT ![t] = {}]
-  /\ UNCHANGED <<lock, lead, round, msgs, since, cut, slots>>
+  /\ UNCHANGED memo
+  /\ msgs' = Over(t, msgs)
+  /\ UNCHANGED <<lock, lead, round, since, cut, slots>>
 
 -----------------------------------------------------------------------------
 (* Uploads, one slot each. The leader's own go the same way. *)
 
 Ask(f) ==
+  /\ ~(Lean /\ AgeFromAsk)
   /\ up[f] = "none"
   /\ up' = [up EXCEPT ![f] = "asked"]
   /\ age' = [age EXCEPT ![f] = 0]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lease, counter, out, published, grant, last, acked, damaged>>
 
 (* The grant lasts as long as the leader itself may still write. *)
@@ -249,7 +359,7 @@ Grant(t, f) ==
   /\ t \in lead
   /\ Holds(t)
   /\ Dev(f) = Dev(t)
-  /\ up[f] = "asked"
+  /\ up[f] = IF Lean /\ AgeFromAsk THEN "none" ELSE "asked"
   /\ counter[t] < Slots
   /\ \E l \in lane[t] :
        grant' = [grant EXCEPT ![f] =
@@ -259,13 +369,16 @@ Grant(t, f) ==
   /\ out' = [out EXCEPT ![t] =
        IF TStop - since[t] > @ THEN TStop - since[t] ELSE @]
   /\ up' = [up EXCEPT ![f] = IF AgeFromAsk THEN "granted" ELSE "sent"]
-  /\ UNCHANGED <<lock, lead, lease, published, age, last, acked, damaged>>
+  /\ age' = IF Lean /\ AgeFromAsk THEN [age EXCEPT ![f] = 0] ELSE age
+  /\ UNCHANGED memo
+  /\ UNCHANGED <<lock, lead, lease, published, last, acked, damaged>>
 
 (* Only without AgeFromAsk: the answer arrives, and the time starts now. *)
 Receive(f) ==
   /\ up[f] = "sent"
   /\ up' = [up EXCEPT ![f] = "granted"]
   /\ age' = [age EXCEPT ![f] = 0]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lease, counter, out, published, grant, last, acked, damaged>>
 
 Stamp(f) ==
@@ -274,6 +387,7 @@ Stamp(f) ==
   /\ last' = [last EXCEPT ![grant[f].l][grant[f].s] = f]
   /\ damaged' = (damaged \/ <<grant[f].l, grant[f].s>> \in acked)
   /\ up' = [up EXCEPT ![f] = "stamped"]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lease, counter, out, published, grant, age, acked>>
 
 (* The leader publishes its counter and, still holding, acknowledges. The
@@ -289,6 +403,7 @@ Commit(t, f) ==
   /\ damaged' = (damaged \/ last[g.l][g.s] # f)
   /\ up' = [up EXCEPT ![f] = "none"]
   /\ grant' = [grant EXCEPT ![f] = NoGrant]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lease, counter, out, age, last>>
 
 (* An upload fails, for whatever reason. Its slot is not given back. *)
@@ -296,6 +411,7 @@ Fail(f) ==
   /\ up[f] # "none"
   /\ up' = [up EXCEPT ![f] = "none"]
   /\ grant' = [grant EXCEPT ![f] = NoGrant]
+  /\ UNCHANGED memo
   /\ UNCHANGED <<lock, lead, lease, counter, out, published, age, last, acked, damaged>>
 
 -----------------------------------------------------------------------------
@@ -307,10 +423,26 @@ Next ==
        \/ \E ls \in (SUBSET Lanes) \ {{}} : StartClaim(t, ls)
        \/ \E l \in Lanes : Acquire(t, l)
        \/ Ask(t) \/ Receive(t) \/ Stamp(t) \/ Fail(t)
-       \/ \E f \in Tabs : Grant(t, f) \/ Commit(t, f)
+       \/ \E f \in Tabs : Grant(t, f) \/ Commit(t, f) \/ Learn(t, f)
   \/ \E m \in msgs : HandleClaim(m) \/ HandleFree(m)
 
 Spec == Init /\ [][Next]_vars
+
+(* The state as far as a later step or a goal depends on it. *)
+Seen ==
+  LET using(f) == up[f] \in {"asked", "sent", "granted"}
+      ours(f, l, n) == up[f] = "stamped" /\ grant[f].l = l /\ grant[f].s = n
+      live(h) == \/ \E f \in Tabs : up[f] # "none" /\ <<grant[f].by, grant[f].r>> = h
+                 \/ h[1] # 0 /\ mode[h[1]] = "holding" /\ round[h[1]] = h[2]
+  IN <<lock, lead, lease, published, up, acked, damaged, told, fresh,
+       [t \in Tabs |-> IF mode[t] = "holding" THEN <<counter[t], out[t]>> ELSE <<0, 0>>],
+       [f \in Tabs |-> IF using(f) THEN age[f] ELSE 0],
+       [f \in Tabs |-> IF up[f] = "stamped" /\ grant[f].ttl > 0
+                        THEN [grant[f] EXCEPT !.ttl = 1] ELSE grant[f]],
+       [l \in Lanes |-> [n \in 1..Slots |->
+          IF last[l][n] # 0 /\ ours(last[l][n], l, n) THEN last[l][n] ELSE 0]],
+       [t \in Tabs |-> [l \in Lanes |-> IF live(know[t][l]) THEN know[t][l] ELSE NoHold]]>>
+View == IF Lean THEN Seen ELSE vars
 
 (* The goals *)
 
@@ -330,4 +462,8 @@ AckedIntact == ~damaged
    leader with an acknowledged upload on it. *)
 NoSecondHold == ~\E t \in Tabs : /\ Holds(t) /\ t \in lead /\ acked # {}
                                  /\ \E u \in Others(t) : Dev(u) = Dev(t) /\ round[u] > 0 /\ u \in cut
+
+(* Not a goal either: an upload goes on under a leader that came after the
+   one that granted its slot. `ttl` is 0 only for those. *)
+NoUploadCarriedOn == ~\E f \in Tabs : grant[f].s > 0 /\ grant[f].ttl = 0
 =============================================================================
