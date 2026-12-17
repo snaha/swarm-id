@@ -1,0 +1,1 @@
+import{G as e,ft as t,i as n,vt as r,yt as i}from"../chunks/DOX2pn3o.js";import{t as a}from"../chunks/BNRS0ovg.js";import"../chunks/BBpQduAC.js";import"../chunks/D_9xseIX.js";import{t as o}from"../chunks/DyUs4Zc7.js";function s(s,c){i(c,!1),n();{let n=t(()=>a.error?.message);o(s,{get status(){return a.status},get message(){return e(n)}})}r()}export{s as component};
