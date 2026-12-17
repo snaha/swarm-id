@@ -7,6 +7,26 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-16 The identity UI settles a payment from the balances it reads
+
+**Context.** The built-in payment now runs in the wallet app (`wallet/`), on an origin the identity UI
+does not trust (#1139). The swap that follows used the payment rail's own word for which asset landed
+and how much.
+
+**Decision.** The app reports only which asset it sent, and the report decides only what is tried
+first. The identity UI reads the owner address's balances on Gnosis and swaps what covers the missing
+BZZ, at most the buffered price. It waits a minute for a payment its RPC node does not show yet, then
+fails as "may still land". Both apps price with one `quoteFunding`, compiled from `ui/`. A Coinbase
+Smart Wallet may pay but not secure an account: each task builds its own picker, and signing for
+access first forgets a Smart Wallet a payment left behind.
+
+**Why.** A compromised wallet app can then make a purchase fail, but cannot make the identity UI spend
+the wrong thing. Dropping the amount from the protocol leaves nothing to trust by mistake. Capping the
+swap keeps xDAI a user holds at that address out of it. The payment screens are the identity UI's own
+Svelte components, compiled twice rather than rewritten, so the two origins look like one page.
+`ui/` has no wallet library or Relay SDK left, and the repository's audit no longer lists their
+advisories (#1022); `wallet/pnpm-lock.yaml` still has them.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

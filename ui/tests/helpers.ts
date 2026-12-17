@@ -136,7 +136,9 @@ export async function goToApp(popup: Page) {
 }
 
 /** The identity origin, absolute because a partitioned demo is not on it. */
-export const ID_ORIGIN = 'http://localhost:5500'
+export const ID_ORIGIN = process.env.IDENTITY_ORIGIN ?? 'http://localhost:5500'
+/** The wallet app (`wallet/`), which draws every screen with a wallet in it. */
+export const WALLET_ORIGIN = process.env.WALLET_APP_ORIGIN ?? 'http://localhost:5530'
 
 /**
  * Open the connect popup through the **proxy's own** button — the one rendered
@@ -367,20 +369,21 @@ function dialogField(dialog: Locator, label: string): Locator {
  * Pick an option on one of the identity UI's selects: shadcn's Select on bits-ui
  * (#902), not a native `<select>`, so `selectOption()` does not apply. Opens the
  * trigger and clicks the option by value, by index, or by label. The list
- * renders in a portal at the end of the page, so options are looked up there.
+ * renders in a portal at the end of the select's document, which is the wallet
+ * app's for a select in its frame, so options are looked up there.
  */
 export async function chooseOption(
   select: Locator,
   pick: string | { index: number } | { label: string },
 ) {
   await select.click()
-  const page = select.page()
+  const body = select.locator('xpath=ancestor::body')
   const option =
     typeof pick === 'string'
-      ? page.locator(`[role="option"][data-value="${pick}"]`)
+      ? body.locator(`[role="option"][data-value="${pick}"]`)
       : 'index' in pick
-        ? page.getByRole('option').nth(pick.index)
-        : page.getByRole('option', { name: pick.label, exact: true })
+        ? body.getByRole('option').nth(pick.index)
+        : body.getByRole('option', { name: pick.label, exact: true })
   await option.click()
 }
 
@@ -461,7 +464,7 @@ export const DRIVE_FUNDING = {
  * means `quoteFunding` always comes back needing zero, so a suite that calls
  * this gets the method chooser (which opens either way) but never the pay
  * screens behind it, and never exercises a payment rail
- * (`gnosis-direct.ts` and friends) — those are covered by
+ * (`wallet/src/payment/`) — those are covered by
  * `payment-rail.test.ts` and the multichain unit/fork tests, not here.
  */
 export async function fundPostageSigner(
@@ -650,4 +653,48 @@ export async function requestFromDemo(page: Page, origin: string, picks: string[
   const popup = await popupPromise
   await popup.waitForLoadState()
   return popup
+}
+
+/** PostageStamp on Gnosis, which the local chain carries at the same address. */
+const GNOSIS_POSTAGE_STAMP = '0x45a1502382541Cd610CC9068e88727426b696293'
+/** `batches(bytes32)`; the owner is the first word of the return. */
+const BATCHES_SELECTOR = '0xc81e25ab'
+const ZERO_ADDRESS_WORD = '0'.repeat(64)
+
+/** The batch the account ended up with, read out of its stored record. */
+export function storedDrive(page: Page) {
+  return page.evaluate(() => {
+    const doc = JSON.parse(localStorage.getItem('swarm-id-accounts') ?? '{}') as {
+      data?: { postageStamps?: { batchID: string; signerKey: string }[] }[]
+    }
+    const stamp = doc.data?.[0]?.postageStamps?.[0]
+    return stamp ? { batchID: stamp.batchID, signerKey: stamp.signerKey } : undefined
+  })
+}
+
+/** The batch's owner per the PostageStamp contract, or undefined if unknown. */
+async function onChainOwner(batchId: string): Promise<string | undefined> {
+  const response = await fetch(CHAIN_RPC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'eth_call',
+      params: [{ to: GNOSIS_POSTAGE_STAMP, data: `${BATCHES_SELECTOR}${batchId}` }, 'latest'],
+    }),
+  })
+  const { result } = (await response.json()) as { result?: string }
+  const owner = result?.slice(2, 2 + 64)
+  return !owner || owner === ZERO_ADDRESS_WORD ? undefined : `0x${owner.slice(24)}`
+}
+
+/** The batch exists on chain and this account's own signer owns it. */
+export async function expectDriveOwnedBySigner(page: Page) {
+  const drive = await storedDrive(page)
+  expect(drive).toBeDefined()
+  const owner = await onChainOwner(drive!.batchID)
+  expect(owner).toBeDefined()
+  const signerAddress = new PrivateKey(drive!.signerKey).publicKey().address().toHex()
+  expect(owner!.toLowerCase()).toBe(`0x${signerAddress}`.toLowerCase())
 }

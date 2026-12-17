@@ -16,18 +16,13 @@ The identity UI is a SvelteKit SPA.
   TS/JS, `license/svelte-header` for Svelte — no third-party plugin);
   `pnpm --filter @swarm-id/ui format` auto-inserts them
 - **`BASE_PATH`** env var sets the SvelteKit base path at build time (`/id` in deployments)
-- **Wallet access** (enrolling and unlocking with a wallet) runs in the wallet app (`wallet/`),
-  asked through `src/lib/wallet-app/`: never import a wallet library for it here. What the app
-  answers is checked before it is used. `protocol.ts` imports only `zod`, because the wallet app
-  compiles it
-- **Wallet picker for payments** (`src/lib/crypto/onboard.ts`): injected wallets, Coinbase Wallet, and
-  WalletConnect when there is a project id. The last two need nothing installed and are the only
-  routes on a browser with no wallet extension (Safari, mobile)
-- **WalletConnect project id**: a committed `DEFAULT_PROJECT_ID` (`src/lib/crypto/wallet-connect.ts`), not
-  configured per environment; `PUBLIC_WALLETCONNECT_PROJECT_ID` overrides it and so picks which
-  Reown project, never whether the picker offers WalletConnect. Never hand
-  `@web3-onboard/walletconnect` a blank id: it throws, at import of a module every wallet page
-  loads. Go through `walletConnectOptions`, which returns `undefined` instead
+- **Wallets** run in the wallet app (`wallet/`): enrolling, unlocking and paying with one are asked
+  through `src/lib/wallet-app/`. Never import a wallet library here, and send the app public inputs
+  only. What it answers is checked before it is used: a signature by its signer, a payment by the
+  owner address's balances on Gnosis (`settleFunding`). `protocol.ts` imports only `zod`, because
+  the wallet app compiles it
+- **Files the wallet app compiles** are the ones `knip.ts` lists and what they import. Keep stores
+  and `$app/*` out of them
 - **Local env**: `.env.example` → `.env` (gitignored) documents the `PUBLIC_*` build vars; all are
   optional, so an empty `.env` is fine for dev
 - **Dev mock stamp purchase** (`/dev` → Chain tab, backed by `src/lib/stores/dev-settings.svelte.ts`):

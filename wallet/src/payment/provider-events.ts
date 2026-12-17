@@ -5,7 +5,7 @@
  * `@web3-onboard/coinbase` stubs out: one real listener per provider and event,
  * dispatching to the handlers currently subscribed.
  */
-import type { EthereumProvider } from '$lib/payment/payment-rail'
+import type { EthereumProvider } from './payment-rail'
 
 type Handler = (payload: unknown) => void
 

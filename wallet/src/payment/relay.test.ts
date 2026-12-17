@@ -11,9 +11,8 @@ import { gnosisMainnetSettings } from '@swarm-id/multichain'
 import { gnosis } from 'viem/chains'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { type EthereumProvider, NATIVE_CURRENCY, WALLET_CHAINS } from '$lib/payment/payment-rail'
-
-import { PAYMENT_TOKENS, relayRail } from './relay'
+import { type EthereumProvider, NATIVE_CURRENCY, WALLET_CHAINS } from './payment-rail'
+import { PAYMENT_TOKENS, createRelayRail } from './relay'
 
 /** As much of the SDK's progress report as this rail reads. */
 interface Progress {
@@ -43,9 +42,7 @@ vi.mock('@relayprotocol/relay-sdk', () => ({
   getClient: () => ({ actions: { execute } }),
 }))
 
-/** The account-bus server, which is also where a quote is asked for. */
-const signalingUrl = vi.hoisted(() => ({ value: undefined as string | undefined }))
-vi.mock('$lib/bus-signaling-url', () => ({ busSignalingUrl: () => signalingUrl.value }))
+const QUOTE_URL = 'https://id.example/bus/relay/quote/v3'
 
 const TEN_MINUTES_MS = 600_000
 const THIRTY_SECONDS_MS = 30_000
@@ -56,12 +53,12 @@ function payFrom(
   provider: EthereumProvider,
   onStatus?: (status: string) => void,
 ) {
-  return relayRail.execute({
+  return createRelayRail(QUOTE_URL).execute({
     quote: {
       handle: {},
       amountFormatted: '0.001',
       amountUsd: '0.01',
-      delivers: { input: 'xdai', amount: 0n },
+      delivers: 'xdai',
       charges: [],
     },
     provider,
@@ -260,7 +257,6 @@ describe('relay quote', () => {
   const fetchMock = vi.fn<typeof fetch>()
 
   beforeEach(() => {
-    signalingUrl.value = 'wss://id.example/bus'
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
@@ -271,7 +267,7 @@ describe('relay quote', () => {
   })
 
   function askForQuote() {
-    return relayRail.quote({
+    return createRelayRail(QUOTE_URL).quote({
       chainId: 8453,
       currency: NATIVE_CURRENCY,
       user: PAYER,
@@ -295,16 +291,11 @@ describe('relay quote', () => {
   })
 
   /** Relay itself refuses a quote without an API key, and the key is the server's. */
-  it.each([
-    ['wss://id.example/bus', 'https://id.example/bus/relay/quote/v3'],
-    ['ws://localhost:5520', 'http://localhost:5520/relay/quote/v3'],
-    ['wss://bus.example/', 'https://bus.example/relay/quote/v3'],
-  ])('asks the account-bus server at %s, not Relay', async (server, expected) => {
-    signalingUrl.value = server
+  it('asks the server it was given, not Relay', async () => {
     fetchMock.mockResolvedValue(Response.json({ steps: [] }))
     await askForQuote()
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(expected)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(QUOTE_URL)
   })
 
   /** Exactly this: `signaling/src/relay-quote.ts` refuses a request with more or less in it. */
@@ -331,8 +322,16 @@ describe('relay quote', () => {
   })
 
   it('says so on a site with no server to ask', async () => {
-    signalingUrl.value = undefined
-    await expect(askForQuote()).rejects.toThrow(/not set up on this site/)
+    const unserved = createRelayRail(undefined).quote({
+      chainId: 8453,
+      currency: NATIVE_CURRENCY,
+      user: PAYER,
+      recipient: OWNER,
+      xdaiWei: 1n,
+      bzzPlur: 0n,
+      gasXdaiWei: 0n,
+    })
+    await expect(unserved).rejects.toThrow(/not set up on this site/)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

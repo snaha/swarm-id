@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it, vi } from 'vitest'
 
-import type { EthereumProvider } from '$lib/payment/payment-rail'
-import { subscribeProviderEvent } from '$lib/payment/provider-events'
+import type { EthereumProvider } from './payment-rail'
+import { subscribeProviderEvent } from './provider-events'
 
 /** `removeListener` is a no-op, as in Coinbase's. */
 function stubProvider() {

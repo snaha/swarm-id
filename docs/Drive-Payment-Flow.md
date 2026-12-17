@@ -9,8 +9,13 @@ consumed here as a library.
 Buying, extending and resizing a drive can be paid for **inside the identity UI**, with no external
 popup and no Bee node. The user connects a wallet, picks a source chain and token, sees a quoted cost,
 and signs **one** transaction. Everything after that — cross-chain delivery of xDAI to the batch-owner
-address, the Gnosis-side xDAI→BZZ swap, and the postage operations themselves — runs in `ui/`, signed
-by the owner key.
+address, the Gnosis-side xDAI→BZZ swap, and the postage operations themselves — is signed by the owner key or
+needs no signature at all.
+
+The wallet half runs in the **wallet app** (`wallet/`), on an origin of its own
+([`Wallet-Origin-Isolation.md`](./Wallet-Origin-Isolation.md)): the screens from connecting a wallet
+to the last signature, and the rails. The identity UI (`ui/`) keeps the method chooser, the swap and
+the postage operations, and sends the app the owner **address** and the missing amounts.
 
 That is the **built-in** method, and it is new. The widget popup it was written to replace is
 still offered beside it, still the default, and still the proven path — see
@@ -35,13 +40,17 @@ Two properties hold throughout:
   drive-add-dialog.svelte                                   … + method, before anything reads the
         │                                                   chain, and unconfirmed on the widget
         ▼                                                   path (funding.pending branches first)
-  drive-operation.ts ── FundingNeed ──▶ funding-request.svelte.ts ──▶ payment-dialog.svelte
-        │                                    │  resolvePaymentRail()      (rail-agnostic screens)
-        │                                    ▼                                    │
-        │       payment-rail.ts ◀── gnosis-direct.ts | relay.ts | dev rail        │ onUseWidget
-        │                           (leaf module: imports no rail)                ▼
-        │                                                              multichain-widget.ts
-        ├── funding.ts        quoteFunding — sizes the Gnosis side; swapDelivered  (popup, add only)
+  drive-operation.ts ── OperationNeed ─▶ funding-request.svelte.ts ──▶ payment-dialog.svelte
+        │                                                                         │  method chooser
+        │                                                  wallet-app/wallet-task.ts ── pay / cancel
+        │                                                                         │
+        │   ═══════════════ the wallet app's origin (wallet/) ════════════════════╪══
+        │                                                                         ▼
+        │     payment-rail.ts ◀── gnosis-direct.ts | relay.ts | dev rail ◀── pay.svelte
+        │     (leaf module: imports no rail)
+        │
+        ├── funding.ts        settleFunding — reads the owner's balances, then swaps
+        ├── funding-quote.ts  quoteFunding — sizes the Gnosis side (both apps compile it)
         └── postage-onchain.ts / chain.ts       ── Postage-On-Chain-Engine.md
 ```
 
@@ -130,7 +139,7 @@ The method screen says so.
 
 ## The rail seam
 
-The payment leg of the built-in method is a **`PaymentRail`** (`ui/src/lib/payment/payment-rail.ts`):
+The payment leg of the built-in method is a **`PaymentRail`** (`wallet/src/payment/payment-rail.ts`):
 `chains`, `tokens(chainId)`, `quote()`, `execute()`, plus `switchWalletChain`. A rail's quote reduces
 to an opaque `handle` that only the rail which produced it consumes, which is what lets more than one
 implementation exist. The module is deliberately a **leaf** — it imports no rail, so rails can import
@@ -148,7 +157,8 @@ all of them):
 
 - **Relay** (`relay.ts`) — the bridged rail, a thin wrapper over `@relayprotocol/relay-sdk` (plain TS
   core, no React). Relay prices a payment only for a request with an API key, so the rail asks our own
-  server for the quote (`signaling/src/relay-quote.ts`, which holds the key) and hands it to the SDK,
+  server for the quote (`signaling/src/relay-quote.ts`, which holds the key; the identity UI names its
+  address in the request) and hands it to the SDK,
   which carries the payment out against Relay's public API with no key. It is the same rail the widget uses, proven for
   Gnosis with xDAI output. **Offered only for an endpoint proven to be Gnosis mainnet**, in a shipped
   build as much as a dev one: Relay's delivery chain is fixed, so pointing the app at a fork or a
@@ -159,7 +169,7 @@ all of them):
   ends a delivery (`EXECUTE_STALL_TIMEOUT_MS`, restarted on every progress report) — the bound is on
   an SDK that has stopped reporting, not on the payment, which would otherwise count the time a
   person spends in their wallet and fail one that is going fine.
-- **The dev rail** (`ui/src/lib/dev/local-payment-rail.ts`) — only off mainnet, in a dev build, with
+- **The dev rail** (`wallet/src/dev/local-payment-rail.ts`) — only off mainnet, in a dev build, with
   a local source chain answering. See [Dev and testing](#dev-and-testing).
 
 Source chains mirror the widget's, in the order the picker shows them (`WALLET_CHAINS`): Ethereum,
@@ -185,7 +195,7 @@ being the token adjacent to the deep pool.
 A token leg is sized from `bzzPlur` — an exact-output quote in that token —
 rather than by converting the xDAI figure. Converting would price a swap nobody
 makes and pay the spread twice. It then takes the same 1.2× buffer the xDAI leg
-does (`withSwapBuffer`, one definition in `funding.ts`): the quote is
+does (`withSwapBuffer`, one definition in `funding-quote.ts`): the quote is
 exact-output and the swap that follows is exact-input at a later price, so
 without the headroom any adverse move under-delivers — and only after the token
 has been spent. BZZ takes none: it runs no swap, so nothing can move against it.
@@ -204,18 +214,22 @@ order would park the token at an address that cannot yet spend it. The gas leg
 is skipped entirely when the owner is already funded, and an xDAI payment stays
 one transaction because a single transfer covers both.
 
-What the rail delivered travels back with the settlement (`PaymentQuote.delivers`
-→ `FundingQuote.paidWith`/`paidAmount`, through `settleWith`), because
-`swapDelivered` spends exactly that: paying in USDC and then swapping xDAI would
-fail at the far end of a payment that had already succeeded.
+### Settling from what is there
 
-`settleWith` is asymmetric, and deliberately: a token leg is swapped whole, so
-the rail's figure is the one to spend, while the native leg keeps the **caller's**
-`xdaiForBzzWei`. The rail is only asked to deliver what is missing, and the swap
-input also contains the xDAI already parked at the owner address — which the
-rail never carried and cannot see. Settling that side from the delivery swapped
-one buffer less than the operation needs, and, where the residual exceeded the
-swap input, a negative amount.
+The wallet app reports which asset it sent (`paid`), and that report is a hint. The app is the code
+this split exists not to trust, so `settleFunding` (`funding.ts`) reads the owner address's xDAI, BZZ
+and token balances on Gnosis and plans from those (`planSettlement`):
+
+- BZZ already there covers the operation: nothing is swapped.
+- Otherwise the asset reported first, then the others, until one holds at least the unbuffered price
+  of the BZZ still missing. It swaps what is held, up to the buffered price. Spending less than the
+  buffer is what lets a price that moved in between go through. More than it is never spent, so xDAI
+  a user keeps at that address is left alone.
+- xDAI for the gas budget and the swap's own gas is set aside first.
+- Nothing covers it: it looks again for a minute (an RPC node can lag the one the payment was
+  confirmed on), then fails with a `TimeoutError` that says the payment may still land.
+
+A wallet app that lies can therefore make a purchase fail, but not make it spend the wrong thing.
 
 An endpoint that cannot be **proven** to be Gnosis resolves no rail at all. `resolve-rail.ts` is
 where that judgement lives, kept apart from the leaf so a future rail can be added to the choice
@@ -224,10 +238,11 @@ without either module importing the other.
 **When no rail resolves, that is an error.** The app never funds an operation itself: money does not
 arrive without a screen, a signature and a record of who paid.
 
-## Quoting — `funding.ts`
+## Quoting — `funding-quote.ts`
 
 `quoteFunding` sizes the Gnosis side, which is the rail-independent half; the rail quotes the source
-side. `swapDelivered` lives here too, turning delivered xDAI into the BZZ the operation needs.
+side. The identity UI calls it before it opens the wallet app, and the app calls it again: the figure
+it charges is its own.
 
 1. From the operation: `plurNeeded` (per-chunk amount `<< depth`) → `bzzNeeded` (1 BZZ = 1e16 PLUR).
 2. `quoteXdaiInForBzzOut(bzzNeeded)` from `@swarm-id/multichain` — Sushi V3 via `bestExactOutput`,
@@ -268,22 +283,30 @@ at most `< 2^depth` PLUR of dust.
 
 ## The flow
 
-`drive-operation.ts` raises a `FundingNeed` mid-operation and calls the `RequestFunding` seam.
-`createFundingRequester` answers it one way only: surface the payment screens for the resolved rail
-and wait, or fail when there is none. `payment-dialog.svelte` owns the screens and is handed a
-`PaymentRail` — it never knows which one.
+`drive-operation.ts` raises an `OperationNeed` mid-operation and calls the `RequestFunding` seam.
+`createFundingRequester` answers it one way only: surface the payment dialog and wait.
+`payment-dialog.svelte` owns the method chooser and opens the wallet app on **Connect wallet**;
+`pay.svelte` there owns the rest and never knows which `PaymentRail` it was given.
 
 ```
-                 ┌ no rail → throw: there is no route, and no free settlement
-                 │
-FundingNeed ─────┤        ┌ widget → UseWidgetError → the add dialog opens the popup
-                 └ rail → method   (add arrives on `built in`; extend/resize list only it)
-                          └ built in → quote → connecting → configure (chain/token/quote) →
-                             switching → approving → relaying → resolve()
-                             → back into the engine: swap → approve → topUp [→ increaseDepth]
+OperationNeed ──▶ method ┬ widget → UseWidgetError → the add dialog opens the popup
+ (add arrives on         └ built in → quote → Connect wallet ─▶ [wallet app]
+  `built in`; extend/                                             connecting → switching →
+  resize list only it)                                            configure (chain/token/quote) →
+                                                                  approving → relaying → paid
+                           resolve(asset) ◀───────────────────────┘
+                             → settleFunding → approve → topUp [→ increaseDepth]
 ```
 
-**The dialog opens before anything is priced.** The pending request carries the need and its rail,
+| The app ends with | The dialog                                                                  |
+| ----------------- | --------------------------------------------------------------------------- |
+| `paid`            | `resolve(asset)`: the settlement reads the balances                         |
+| `back`, `failed`  | returns to the chooser, with the message for `failed` (no route, no wallet) |
+| `cancelled`       | cancels the request                                                         |
+| `left`            | `payment-in-flight`: the app stays loaded, undrawn, until the outcome       |
+| `unconfirmed`     | `payment-unconfirmed`: the request fails with the app's message             |
+
+**The dialog opens before anything is priced.** The pending request carries the need,
 not a quote: the widget method is settled entirely inside the popup and needs nothing from
 `quoteFunding`, so pricing ahead of the choice held an empty dialog behind an RPC round-trip nobody
 had asked for. The built-in method prices itself the moment it is chosen — which today is the moment
@@ -295,7 +318,7 @@ Two consequences of moving that quote:
 
 - **Nothing is ever asked to pay zero.** `quoteFunding` subtracts what the owner address already
   holds, and a result of `xdaiWei === 0n` means the operation is already covered. That used to skip
-  the screens entirely; now the built-in path settles the request with that quote the instant it
+  the screens entirely; now the built-in path settles the request the instant it
   comes back, so the swap still runs and no pay screen appears. (The commoner case — the funds check
   finding no shortfall at all — still never reaches this seam.)
 - **A failed quote takes out one method, not the dialog.** It leaves the built-in entry listed but
@@ -304,10 +327,6 @@ Two consequences of moving that quote:
   resize) it stays choosable and the screen offers a retry instead. Note this is genuinely an RPC or
   routing failure: price impact is **carried** on the quote, not thrown — see
   [Slippage, routing and liquidity](#slippage-routing-and-liquidity).
-
-Whichever quote the payment is finally made against travels back through `resolve(settled)`, because
-the amount the rail is asked to deliver has to be the one `swapDelivered` later spends, and two
-independent quotes of the same need drift as the pool moves.
 
 - Connect and chain-switch waits follow the attempt-guard rule (`.claude/rules/attempt-guard.md`):
   cancellable, with `attempt.guard` on every await before a side effect.
@@ -438,9 +457,6 @@ ahead of every source-side quote, so switching chain or token cannot slip back t
 while it is in flight Pay stays disabled, and a re-price that itself fails leaves it disabled rather
 than offering a price nobody can vouch for.
 
-The re-priced quote is what settles the request (`resolve(settled)`), keeping the property that the
-amount the rail was asked to deliver is the amount `swapDelivered` then spends.
-
 ### Cancelling a payment
 
 Before anything is signed, Cancel is exactly what it says: the request is rejected with
@@ -451,7 +467,8 @@ dialog opens the popup instead of returning to a form the user did not ask for.
 Once the source-chain transaction is with the wallet it is not, and the flow does not pretend
 otherwise — nothing here can withdraw a prompt the wallet is showing, and a user who then approves
 has genuinely paid. `cancel({ reason: 'payment-in-flight' })` therefore takes the **screens** away
-without rejecting the **request**: the execute is still awaited in the background, and the
+without rejecting the **request**: the wallet app stays loaded with nothing drawn, the execute is
+still awaited in it, and the
 settlement is handed on ungated by the attempt, so an approval that follows a cancel still swaps,
 spends and records exactly as it would have. The drive dialog shows "Waiting for the payment…"
 meanwhile, and the wait screens say plainly that cancelling cannot stop a payment already approved.
@@ -463,7 +480,7 @@ followed. Only the payment's own outcome ends the wait:
 
 | Outcome of the in-flight execute  | `cancel(…)`                                | The operation                                                |
 | --------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
-| approved                          | — (`resolve` with the settled quote)       | swaps, spends and records                                    |
+| approved                          | — (`resolve` with the asset)               | swaps, spends and records                                    |
 | rejected in the wallet            | `{ reason: 'wallet-rejected' }`            | ends as an ordinary cancel — nothing was sent                |
 | broadcast, confirmation timed out | `{ reason: 'payment-unconfirmed', error }` | fails with the rail's own words; the retry re-prices (above) |
 
@@ -471,6 +488,9 @@ The timeout is deliberately **not** a cancel. The transfer was broadcast, so tre
 was delivered" clean-cancelled a payment that then landed; failing with the rail's message
 ("It may still land") puts the drive dialog on its error screen instead, whose Try again re-prices
 and absorbs whatever arrived. `TimeoutError` is what tells the two apart — never the message text.
+
+Closing the app's popup (Brave) while the payment is with the wallet counts as unconfirmed too: the
+window that would report the outcome is gone.
 
 ### Resize partial failure
 
@@ -574,8 +594,8 @@ with them (bee-compose #28, in 0.3.0) — testing a token payment otherwise star
 with trading for the token, on the very pools the test is about.
 
 A green local run therefore says nothing about the bridged rail. `relay.live.test.ts` contract-tests
-Relay's **quote** against the live API (`pnpm --filter @swarm-id/ui test:live`, which CI runs from
-`./ui`; the root `pnpm test:live` is `lib/`'s own live suite) — the only thing that catches our
+Relay's **quote** against the live API (`pnpm --dir wallet test:live`, which CI runs from
+`./wallet`; the root `pnpm test:live` is `lib/`'s own live suite) — the only thing that catches our
 request or response mapping drifting from theirs. CI runs it on a PR that touches the payment code,
 on every push to `main` and nightly (`live-contracts.yml`). Everything downstream of it — routing,
 the real step model, delivery, refunds — has no automated coverage; it has been verified by hand,
@@ -596,6 +616,12 @@ and the rail runs end to end: method → connect → configure → pay, then a r
 chain, the solver's delivery, the real Sushi swap and the real `createBatch`. Isolated component
 tests would re-cover those same screens with nothing behind them, so that tier is not planned.
 
+A build has no dev rail, so `ui/tests/production-payment.test.ts` pays through the **built** identity UI
+and the wallet app's Docker image, with the real Relay rail and SDK, in Chromium, Firefox and WebKit
+(`pnpm --filter @swarm-id/ui test:production`). Relay's answers are recorded and the wallet only keeps
+what it was asked to send, so it proves which transaction is signed, not that Relay delivers. It also
+has a wallet app claim a payment nobody made, and checks that the owner key spends nothing.
+
 One delivery hazard is worth knowing while reading this: a native transfer to an address that has
 authorised an EIP-7702 delegate executes that delegate's fallback, so the 21 000 gas a transfer to a
 plain EOA costs is not enough and the transfer reverts. Every postage signer authorises the delegate
@@ -615,26 +641,31 @@ than assumes; whether Relay's own solver does is what the canary has to establis
 
 | Path                                           | Role                                         |
 | ---------------------------------------------- | -------------------------------------------- |
-| `ui/src/lib/payment/payment-rail.ts`           | the `PaymentRail` contract (leaf module)     |
-| `ui/src/lib/payment/relay.ts`                  | bridged rail over `@relayprotocol/relay-sdk` |
-| `ui/src/lib/payment/gnosis-direct.ts`          | same-chain rail, native xDAI on Gnosis       |
-| `ui/src/lib/payment/resolve-rail.ts`           | per-token composition and selection          |
-| `ui/src/lib/payment/funding.ts`                | `quoteFunding`, `swapDelivered`              |
+| `wallet/src/payment/pay.svelte`                | the screens from connecting to signing       |
+| `wallet/src/payment/payment-rail.ts`           | the `PaymentRail` contract (leaf module)     |
+| `wallet/src/payment/relay.ts`                  | bridged rail over `@relayprotocol/relay-sdk` |
+| `wallet/src/payment/gnosis-direct.ts`          | same-chain rail on Gnosis                    |
+| `wallet/src/payment/resolve-rail.ts`           | per-token composition and selection          |
+| `ui/src/lib/wallet-app/`                       | the protocol, and opening the app            |
+| `ui/src/lib/payment/funding-quote.ts`          | `quoteFunding`, compiled by both apps        |
+| `ui/src/lib/payment/funding.ts`                | `planSettlement`, `settleFunding`            |
 | `ui/src/lib/payment/bzz-price.ts`              | BZZ→USD rate for the dialogs' cost estimates |
-| `ui/src/lib/payment/funding-request.svelte.ts` | `createFundingRequester`, `PendingPayment`   |
-| `ui/src/lib/components/payment-dialog.svelte`  | the method chooser and payment screens       |
+| `ui/src/lib/payment/funding-request.svelte.ts` | `createFundingRequester`                     |
+| `ui/src/lib/components/payment-dialog.svelte`  | the method chooser                           |
 | `ui/src/lib/payment/multichain-widget.ts`      | the widget popup's URL and its messages      |
-| `ui/src/lib/dev/local-payment-rail.ts`         | local stand-in rail                          |
+| `wallet/src/dev/local-payment-rail.ts`         | local stand-in rail                          |
 
-- Units: `funding.test.ts` (the quote's arithmetic, `priceImpactRefusal`, and which figure
-  `settleWith` hands the swap), `resolve-rail.test.ts`, `gnosis-direct.test.ts` (the genesis-hash
-  refusals, the token leg's buffer, and the gas-only refusals), `payment-rail.test.ts` (formatting,
-  and add-then-switch), `funding-request.svelte.test.ts` (which quote settles the request, and what
+- Units: `funding-quote.test.ts` (the quote's arithmetic, `priceImpactRefusal`), `funding.test.ts`
+  (what is swapped, whatever was reported), `wallet-task.test.ts` (how a payment in the app can end),
+  `resolve-rail.test.ts`, `gnosis-direct.test.ts` (the genesis-hash
+  refusals, the token leg's buffer, and the gas-only refusals), `payment-rail.test.ts`
+  (add-then-switch), `display-amount.test.ts`, `funding-request.svelte.test.ts` (what
   each kind of cancel — the widget choice included — does to a payment already in flight),
   `multichain-widget.test.ts` (the widget's message parsing, which is the untrusted half of that
   path), `local-payment-rail.test.ts`, `relay.test.ts` (the delivery bound).
-- Live contract test: `relay.live.test.ts` (`pnpm --filter @swarm-id/ui test:live`).
+- Live contract test: `relay.live.test.ts` (`pnpm --dir wallet test:live`).
 - E2E: `ui/tests/payment-rail.test.ts` (payment screens end to end),
+  `ui/tests/production-payment.test.ts` (the production builds, through the Relay rail),
   `ui/tests/drive-onchain.test.ts` (the engine's flows), `ui/tests/delete-account.test.ts`
   (deletion; its synced tests run in the Three Devices workflow).
 - Deletion units: `delete-dilution.test.ts`, `drive-operation.test.ts` (`runDeleteDilution`),

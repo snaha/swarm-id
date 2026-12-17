@@ -1,4 +1,4 @@
-# The suite that talks to Relay's real quote API (`ui/src/lib/payment/relay.live.test.ts`)
+# The suite that talks to Relay's real quote API (`wallet/src/payment/relay.live.test.ts`)
 # — the only thing that can catch our request or response mapping drifting from
 # theirs, and it quotes every (chain, token) pair the payment screen offers. A
 # read, no wallet, no money. Offline it skips; here it does not — an unreachable
@@ -25,21 +25,19 @@ on:
     branches: [main]
   pull_request:
     paths:
-      - 'ui/src/lib/payment/**'
+      - 'wallet/src/payment/**'
+      - 'ui/src/lib/payment/display-amount.ts'
       # the server that asks Relay on the rail's behalf
       - 'signaling/src/relay-quote.ts'
-      - 'ui/vitest.live.config.ts'
-      - 'ui/vite.config.ts'
-      # where `$lib` resolves
-      - 'ui/svelte.config.js'
-      # `withTimeout` and `withIdleTimeout`, which bound every quote, and the
-      # entries that re-export them
+      # where the suite's imports resolve
+      - 'wallet/vitest.live.config.ts'
+      - 'wallet/vite.config.ts'
+      # `withTimeout` and `withIdleTimeout`, which bound every quote
       - 'lib/src/utils/promise.ts'
-      - 'lib/src/index.ts'
-      - 'lib/src/internal.ts'
+      - 'wallet/src/swarm-id.ts'
       # a bump of `@relayprotocol/relay-sdk` or `viem`, direct or transitive:
       # the likeliest way our mapping drifts from Relay's
-      - 'pnpm-lock.yaml'
+      - 'wallet/pnpm-lock.yaml'
       - '.github/workflows/live-contracts.yml'
   schedule:
     - cron: '47 4 * * *'
@@ -68,12 +66,13 @@ jobs:
         with:
           node-version: 24
           cache: 'pnpm'
+          cache-dependency-path: wallet/pnpm-lock.yaml
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install:wallet
 
       - name: Run the live contract suite
-        working-directory: ./ui
+        working-directory: ./wallet
         env:
           # Absent on a fork's PR and on Dependabot's, where the suite then fails
           # saying so rather than pass unchecked.

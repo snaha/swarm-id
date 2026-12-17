@@ -45,7 +45,7 @@ Deliberate changes from upstream:
   `pnpm dev:local`. It watches the source chain (`SOURCE_RPC_URL`, default
   `http://localhost:31337`) and pays out on the Gnosis side (`GNOSIS_RPC_URL`,
   default `http://localhost:9545`). Its counterpart in the browser is
-  `ui/src/lib/dev/local-payment-rail.ts`.
+  `wallet/src/dev/local-payment-rail.ts`.
 - **Selector pinning**: unit tests assert every ABI entry against selectors
   verified on the deployed contract, so an ABI typo cannot reach a wallet.
 - The duplicated FeeTooLow retry loops are extracted (`write-retry.ts`), the

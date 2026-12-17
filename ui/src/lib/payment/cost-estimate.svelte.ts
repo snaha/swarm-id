@@ -15,7 +15,7 @@
  * pool the RPC cannot quote.
  */
 import { currentBzzXdaiRate, usdForPlur } from '$lib/payment/bzz-price'
-import { withSwapBuffer } from '$lib/payment/funding'
+import { withSwapBuffer } from '$lib/payment/funding-quote'
 import { stampCostBzz } from '$lib/payment/purchase'
 
 /** What is being priced: `amountPerChunk` PLUR, spread over `depth`. */

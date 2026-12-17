@@ -26,7 +26,7 @@ import {
 } from '@swarm-id/multichain/dev'
 import { generatePrivateKey } from 'viem/accounts'
 
-import { mintSourceEth, mintSourceUsdc } from '$lib/dev/local-payment-rail'
+import { mintSourceEth, mintSourceUsdc } from '$lib/dev/local-source-chain'
 import { chainIdentity, postageChain } from '$lib/payment/chain'
 import { fetchExistingBatchFromChain } from '$lib/payment/contract'
 import { type PostageSigner, derivePostageSigner } from '$lib/payment/purchase'

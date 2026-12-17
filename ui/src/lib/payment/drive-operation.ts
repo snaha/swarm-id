@@ -24,10 +24,10 @@ import { remainingLifespanSeconds } from '$lib/drives'
 import { type OwnerFunds, postageChain } from '$lib/payment/chain'
 import { fetchExistingBatchFromChain } from '$lib/payment/contract'
 import { type DilutionSkipReason, planDeleteDilution } from '$lib/payment/delete-dilution'
+import { type FundingNeed, GAS_BUDGET_XDAI_WEI } from '$lib/payment/funding-quote'
 import {
   BUCKET_DEPTH,
   CreatePendingError,
-  GAS_BUDGET_XDAI_WEI,
   GAS_PER_TRANSACTION_XDAI_WEI,
   bundledCreate,
   bundledExtend,
@@ -53,18 +53,15 @@ import {
 } from '$lib/payment/purchase'
 import type { Account } from '$lib/types'
 
-/** What the owner address is missing, and where it must end up. */
-export interface FundingNeed {
-  /** 0x-prefixed batch-owner address the funds must reach. */
-  destination: string
-  /** Missing BZZ in PLUR (0n when the residual balance already covers it). */
-  bzz: bigint
-  /** Missing xDAI in wei for gas (0n when already funded). */
-  xdai: bigint
+/** A funding need, with the total the operation spends: what settling checks the
+ * owner address against. */
+export interface OperationNeed extends FundingNeed {
+  /** BZZ in PLUR the owner address must end up holding. */
+  bzzNeeded: bigint
 }
 
 /** Supplied by the caller: make the funds in `need` appear at `destination`. */
-export type RequestFunding = (need: FundingNeed) => Promise<void>
+export type RequestFunding = (need: OperationNeed) => Promise<void>
 
 /**
  * The user backed out of paying: what a `RequestFunding` rejects with when the
@@ -132,7 +129,7 @@ async function ensureFunded(
     return
   }
   onStep?.('funding')
-  await requestFunding({ destination, bzz: shortfall.bzz, xdai: shortfall.xdai })
+  await requestFunding({ destination, bzz: shortfall.bzz, xdai: shortfall.xdai, bzzNeeded })
   const remainingShortfall = await fundingShortfall(destination, bzzNeeded, chain, xdaiNeeded)
   if (remainingShortfall.bzz > 0n || remainingShortfall.xdai > 0n) {
     throw new Error('The payment did not deliver enough funds. You can retry to finish it.')

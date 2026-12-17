@@ -1,0 +1,17 @@
+@import 'tailwindcss';
+@import '../../ui/src/lib/theme.css';
+@source '../../ui/src/lib/components/ui';
+
+/* web3-onboard's default z-index (10) puts its wallet list below our dialog's
+   overlay (z-50), which would swallow every click on it. */
+:root {
+  --onboard-modal-z-index: 60;
+}
+
+/* No background: embedded, the page under the frame shows through. */
+#notice {
+  @apply flex min-h-svh items-center justify-center px-8 text-center text-sm;
+}
+#notice:empty {
+  display: none;
+}

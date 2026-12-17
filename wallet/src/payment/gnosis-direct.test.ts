@@ -3,14 +3,13 @@
 import { parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ChainIdentity } from '$lib/payment/chain'
-import { SWAP_GAS_XDAI_WEI } from '$lib/payment/funding'
-import { NATIVE_CURRENCY } from '$lib/payment/payment-rail'
-import { GAS_BUDGET_XDAI_WEI } from '$lib/payment/postage-onchain'
+import type { ChainIdentity } from '$ui/payment/chain-client'
+import { GAS_BUDGET_XDAI_WEI, SWAP_GAS_XDAI_WEI } from '$ui/payment/funding-quote'
 
 import { quoteDirectPayment, resolveGnosisDirectRail, walletChainRefusal } from './gnosis-direct'
+import { NATIVE_CURRENCY } from './payment-rail'
 
-/** Gnosis mainnet's own, as `chain.ts` writes it down. */
+/** Gnosis mainnet's own, as `chain-client.ts` writes it down. */
 const GNOSIS_GENESIS = '0x4f1dd23188aab3a76b463e4af801b52b1248ef073c648cbdc4c9333d3da79756'
 /** Any other chain's, which is what a local one has. */
 const DEV_GENESIS = '0x' + '11'.repeat(32)
@@ -37,8 +36,8 @@ const {
 
 // The real module for everything but the two probes — `isGnosisMainnetGenesis`
 // is the rule under test here, so a stubbed copy would test the stub.
-vi.mock('$lib/payment/chain', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('$lib/payment/chain')>()),
+vi.mock('$ui/payment/chain-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$ui/payment/chain-client')>()),
   chainIdentity,
   postageChain: () =>
     Promise.resolve({
@@ -47,9 +46,6 @@ vi.mock('$lib/payment/chain', async (importOriginal) => ({
       getNativeBalance,
       getTokenBalance,
     }),
-}))
-vi.mock('$lib/stores/network-settings.svelte', () => ({
-  networkSettingsStore: { gnosisRpcUrl: RPC_URL },
 }))
 
 /** The endpoint as `chainIdentity` reports it — genesis included, since that is
@@ -85,17 +81,19 @@ describe('quoteDirectPayment', () => {
     // Nothing takes a cut on the direct path: a quote larger than the delivery
     // would mean a fee or a spread had crept in.
     const xdaiWei = parseUnits('0.06', 18)
-    const quote = await quoteDirectPayment(request(xdaiWei))
+    const quote = await quoteDirectPayment(request(xdaiWei), RPC_URL)
     expect(quote.amountFormatted).toBe('0.06')
     expect((quote.handle as { amount: bigint }).amount).toBe(xdaiWei)
   })
 
   it('prices in dollars, because xDAI is one', async () => {
-    expect((await quoteDirectPayment(request(parseUnits('1.5', 18)))).amountUsd).toBe('1.50')
+    expect((await quoteDirectPayment(request(parseUnits('1.5', 18)), RPC_URL)).amountUsd).toBe(
+      '1.50',
+    )
   })
 
   it('carries the recipient through to execution', async () => {
-    const { handle } = await quoteDirectPayment(request(parseUnits('0.06', 18)))
+    const { handle } = await quoteDirectPayment(request(parseUnits('0.06', 18)), RPC_URL)
     expect((handle as { recipient: string }).recipient).toBe(
       '0x1111111111111111111111111111111111111111',
     )
@@ -105,13 +103,13 @@ describe('quoteDirectPayment', () => {
     // Shares the rail contract's formatter, so it cannot drift from the
     // breakdown rows beneath it the way Relay's raw figure did.
     expect(
-      (await quoteDirectPayment(request(parseUnits('0.0000434659', 18)))).amountFormatted,
+      (await quoteDirectPayment(request(parseUnits('0.0000434659', 18)), RPC_URL)).amountFormatted,
     ).toBe('0.00004347')
   })
 
   it('charges the wallet the whole payment in xDAI', async () => {
     const xdaiWei = parseUnits('0.06', 18)
-    expect((await quoteDirectPayment(request(xdaiWei))).charges).toEqual([
+    expect((await quoteDirectPayment(request(xdaiWei), RPC_URL)).charges).toEqual([
       { currency: NATIVE_CURRENCY, amount: xdaiWei },
     ])
   })
@@ -207,9 +205,9 @@ describe('the direct rail’s execution', () => {
   }
 
   async function pay(provider: { request(args: { method: string }): Promise<unknown> }) {
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     await rail!.execute({
-      quote: await quoteDirectPayment(request(parseUnits('0.06', 18))),
+      quote: await quoteDirectPayment(request(parseUnits('0.06', 18)), RPC_URL),
       provider,
       chainId: 100,
       currency: NATIVE_CURRENCY,
@@ -284,7 +282,7 @@ describe('paying in something other than xDAI', () => {
   /** The four assets, and nothing that has no route to BZZ. */
   it('offers exactly the assets with a pool behind them', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     expect(rail!.tokens(100).map((token) => token.symbol)).toEqual(['xDAI', 'WXDAI', 'USDC', 'BZZ'])
     // WETH is deliberately absent: no BZZ/WETH pool exists, and the two-hop
     // alternative runs through pools holding a few hundred dollars.
@@ -301,14 +299,14 @@ describe('paying in something other than xDAI', () => {
   it('prices a token leg against the pool it will actually swap through', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
       gasXdaiWei: parseUnits('0.005', 18),
     })
     expect(quoteTokenInForBzzOut).toHaveBeenCalledWith(206n * 10n ** 16n, 'usdc')
-    expect(quote.delivers).toEqual({ input: 'usdc', amount: BUFFERED_USDC })
+    expect(quote.delivers).toBe('usdc')
     expect(quote.amountFormatted).toBe('10.84')
   })
 
@@ -322,7 +320,7 @@ describe('paying in something other than xDAI', () => {
   it('buffers the token leg exactly as the xDAI leg is buffered', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -339,7 +337,7 @@ describe('paying in something other than xDAI', () => {
   it('prices the gas leg into the dollar total', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -353,14 +351,14 @@ describe('paying in something other than xDAI', () => {
    * and nothing can move against it, so it takes no buffer either. */
   it('asks no pool when the payment is in BZZ', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(0n, BZZ),
       bzzPlur: 42n,
       gasXdaiWei: 0n,
     })
     expect(quoteTokenInForBzzOut).not.toHaveBeenCalled()
-    expect(quote.delivers).toEqual({ input: 'bzz', amount: 42n })
+    expect(quote.delivers).toBe('bzz')
   })
 
   /**
@@ -375,7 +373,7 @@ describe('paying in something other than xDAI', () => {
     ['BZZ', BZZ],
   ])('refuses in words when only gas is owed and the token is %s', async (_label, token) => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     await expect(
       rail!.quote({ ...request(parseUnits('0.005', 18), token), bzzPlur: 0n, gasXdaiWei: 0n }),
     ).rejects.toThrow(/only covers transaction gas/)
@@ -385,7 +383,7 @@ describe('paying in something other than xDAI', () => {
   /** xDAI is the one asset a gas-only shortfall CAN be paid in: it is the gas. */
   it('still quotes a gas-only shortfall in xDAI', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('0.005', 18)),
       bzzPlur: 0n,
@@ -403,7 +401,7 @@ describe('paying in something other than xDAI', () => {
     chainIdentity.mockResolvedValue(identity('dev'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
     const { provider, sent } = wallet()
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     await rail!.execute({
       quote: await rail!.quote({
         ...request(parseUnits('9.04', 18), USDC),
@@ -439,7 +437,7 @@ describe('paying in something other than xDAI', () => {
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
     const { provider } = wallet()
     const statuses: string[] = []
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     await rail!.execute({
       quote: await rail!.quote({
         ...request(parseUnits('9.04', 18), USDC),
@@ -470,7 +468,7 @@ describe('paying in something other than xDAI', () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
     getNativeBalance.mockResolvedValue(GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -483,7 +481,7 @@ describe('paying in something other than xDAI', () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
     getNativeBalance.mockResolvedValue(GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI / 4n)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -504,7 +502,7 @@ describe('paying in something other than xDAI', () => {
     quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
     const stranded = 3_000_000n
     getTokenBalance.mockResolvedValue(stranded)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -513,7 +511,7 @@ describe('paying in something other than xDAI', () => {
     expect((quote.handle as { amount: bigint }).amount).toBe(BUFFERED_USDC - stranded)
     // The swap still spends everything that will be at the owner address — the
     // stranded USDC is part of the input, not a discount on the operation.
-    expect(quote.delivers).toEqual({ input: 'usdc', amount: BUFFERED_USDC })
+    expect(quote.delivers).toBe('usdc')
   })
 
   it('asks for nothing more when the earlier transfer covers the leg in full', async () => {
@@ -522,7 +520,7 @@ describe('paying in something other than xDAI', () => {
     getTokenBalance.mockResolvedValue(BUFFERED_USDC)
     getNativeBalance.mockResolvedValue(GAS_BUDGET_XDAI_WEI + SWAP_GAS_XDAI_WEI)
     const { provider, sent } = wallet()
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(parseUnits('9.04', 18), USDC),
       bzzPlur: 206n * 10n ** 16n,
@@ -538,7 +536,7 @@ describe('paying in something other than xDAI', () => {
     // Nothing to transfer and nothing to fund: both legs are already at the
     // owner address, and the swap that follows consumes them.
     expect(sent).toEqual([])
-    expect(quote.delivers).toEqual({ input: 'usdc', amount: BUFFERED_USDC })
+    expect(quote.delivers).toBe('usdc')
   })
 
   /** BZZ at the owner address is netted upstream, by `fundingShortfall` —
@@ -546,7 +544,7 @@ describe('paying in something other than xDAI', () => {
   it('leaves a BZZ leg to the shortfall that already netted it', async () => {
     chainIdentity.mockResolvedValue(identity('mainnet'))
     getTokenBalance.mockResolvedValue(10n)
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     const quote = await rail!.quote({
       ...request(0n, BZZ),
       bzzPlur: 42n,
@@ -562,11 +560,14 @@ describe('paying in something other than xDAI', () => {
     function quoteInUsdc(gasXdaiWei: bigint) {
       chainIdentity.mockResolvedValue(identity('mainnet'))
       quoteTokenInForBzzOut.mockResolvedValue(9_030_000n)
-      return quoteDirectPayment({
-        ...request(parseUnits('9.04', 18), USDC),
-        bzzPlur: 206n * 10n ** 16n,
-        gasXdaiWei,
-      })
+      return quoteDirectPayment(
+        {
+          ...request(parseUnits('9.04', 18), USDC),
+          bzzPlur: 206n * 10n ** 16n,
+          gasXdaiWei,
+        },
+        RPC_URL,
+      )
     }
 
     it('charges the token leg in the token and the gas leg in xDAI', async () => {
@@ -588,7 +589,7 @@ describe('paying in something other than xDAI', () => {
   it('keeps an xDAI payment to a single transaction', async () => {
     chainIdentity.mockResolvedValue(identity('dev'))
     const { provider, sent } = wallet()
-    const rail = await resolveGnosisDirectRail()
+    const rail = await resolveGnosisDirectRail(RPC_URL)
     await rail!.execute({
       quote: await rail!.quote({
         ...request(parseUnits('0.06', 18)),

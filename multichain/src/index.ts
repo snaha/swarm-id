@@ -81,7 +81,7 @@ export type {
   ResizeBundleOptions,
 } from "./postage-bundle"
 export { buildExactInputSwapData } from "./sushi"
-export type { SwapInput } from "./sushi"
+export type { SwapInput, SwappableInput } from "./sushi"
 // Exported so a caller can tell "already broadcast, may still settle" from a
 // failure, and refuse to charge again on that basis (#620).
 export { TransactionAlreadyKnownError } from "./write-retry"

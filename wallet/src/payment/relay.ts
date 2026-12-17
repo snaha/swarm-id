@@ -21,13 +21,13 @@ import {
   createClient,
   getClient,
 } from '@relayprotocol/relay-sdk'
-import { withTimeout } from '@snaha/swarm-id'
-import { withIdleTimeout } from '@snaha/swarm-id/internal'
+import { withIdleTimeout, withTimeout } from '@snaha/swarm-id'
 import { createWalletClient, custom } from 'viem'
 import { arbitrum, base, gnosis, mainnet, optimism, polygon } from 'viem/chains'
 
-import { busSignalingUrl } from '$lib/bus-signaling-url'
-import { isGnosisMainnetGenesis } from '$lib/payment/chain'
+import { isGnosisMainnetGenesis } from '$ui/payment/chain-client'
+import { displayAmount, displayUsd } from '$ui/payment/display-amount'
+
 import {
   type EthereumProvider,
   type ExecutePaymentOptions,
@@ -37,10 +37,8 @@ import {
   type PaymentToken,
   type QuoteRequest,
   WALLET_CHAINS,
-  displayAmount,
-  displayUsd,
   walletGenesisHash,
-} from '$lib/payment/payment-rail'
+} from './payment-rail'
 
 const GNOSIS_CHAIN_ID = 100
 
@@ -50,7 +48,7 @@ const GNOSIS_CHAIN_ID = 100
  * prompt gets its own budget rather than sharing one across the route.
  *
  * A timeout is not proof the money stayed put: the retry re-prices against the
- * owner address before asking again (`payment-dialog.svelte`).
+ * owner address before asking again (`pay.svelte`).
  */
 const EXECUTE_STALL_TIMEOUT_MS = 600_000
 
@@ -70,14 +68,6 @@ const BASE_UNITS = /^\d+$/
 const PAYMENT_CHAINS = WALLET_CHAINS
 
 let initialized = false
-
-/**
- * Our own server's path for a quote, under the account-bus server's address.
- * Relay prices nothing without an API key, and a key in this bundle would be a
- * published one, so the server holds it (`signaling/src/relay-quote.ts`, which
- * has the other copy of this path and the exact request it accepts).
- */
-const RELAY_QUOTE_PATH = '/relay/quote/v3'
 
 /**
  * The shared Relay client, which executes a quote and does not ask for one.
@@ -169,12 +159,6 @@ export const PAYMENT_TOKENS: Record<number, PaymentToken[]> = {
   ],
 }
 
-/** Where to ask for a quote, or undefined in a build with no server of ours. */
-function relayQuoteUrl(): string | undefined {
-  // `ws` to `http` and `wss` to `https`: the same server, asked over HTTP.
-  return busSignalingUrl()?.replace(/^ws/, 'http').replace(/\/$/, '').concat(RELAY_QUOTE_PATH)
-}
-
 /** What a refusal says for itself, from Relay or from our server. */
 async function refusalMessage(response: Response): Promise<string> {
   const body: unknown = await response.json().catch(() => undefined)
@@ -184,8 +168,7 @@ async function refusalMessage(response: Response): Promise<string> {
   return `Relay did not answer with a price (HTTP ${response.status}).`
 }
 
-async function fetchQuote(request: QuoteRequest): Promise<Quote> {
-  const url = relayQuoteUrl()
+async function fetchQuote(request: QuoteRequest, url: string | undefined): Promise<Quote> {
   if (!url) {
     throw new Error('Payments from other networks are not set up on this site.')
   }
@@ -214,9 +197,12 @@ async function fetchQuote(request: QuoteRequest): Promise<Quote> {
  * EXACT_OUTPUT so the delivered amount is the one the operation needs — any
  * source-side price movement is absorbed by the amount the user pays.
  */
-async function quotePayment(request: QuoteRequest): Promise<PaymentQuote> {
+async function quotePayment(
+  request: QuoteRequest,
+  quoteUrl: string | undefined,
+): Promise<PaymentQuote> {
   const quote = await withTimeout(
-    fetchQuote(request),
+    fetchQuote(request, quoteUrl),
     QUOTE_TIMEOUT_MS,
     'Relay did not answer with a price. Check your connection and try again.',
   )
@@ -231,9 +217,8 @@ async function quotePayment(request: QuoteRequest): Promise<PaymentQuote> {
     // Null when Relay has no dollar price for the token, which is not a price of zero.
     amountUsd: displayUsd(currencyIn?.amountUsd ?? ''),
     // A bridged rail delivers native xDAI and nothing else — carrying the
-    // user's own token across would mean holding inventory in it. The gas
-    // share arrives as xDAI too but is not swapped, so only the rest is.
-    delivers: { input: 'xdai', amount: request.xdaiWei - request.gasXdaiWei },
+    // user's own token across would mean holding inventory in it.
+    delivers: 'xdai',
     // `amount` is optional in Relay's schema; without it Pay is not checked.
     charges: BASE_UNITS.test(amountIn)
       ? [{ currency: request.currency, amount: BigInt(amountIn) }]
@@ -355,9 +340,15 @@ async function executePayment(options: ExecutePaymentOptions): Promise<void> {
   )
 }
 
-export const relayRail: PaymentRail = {
-  chains: PAYMENT_CHAINS,
-  tokens: (chainId) => PAYMENT_TOKENS[chainId] ?? [],
-  quote: quotePayment,
-  execute: executePayment,
+/**
+ * @param quoteUrl our server's quote endpoint, which holds the API key Relay
+ *   asks for (`signaling/src/relay-quote.ts`). Without one nothing is priced.
+ */
+export function createRelayRail(quoteUrl: string | undefined): PaymentRail {
+  return {
+    chains: PAYMENT_CHAINS,
+    tokens: (chainId) => PAYMENT_TOKENS[chainId] ?? [],
+    quote: (request) => quotePayment(request, quoteUrl),
+    execute: executePayment,
+  }
 }

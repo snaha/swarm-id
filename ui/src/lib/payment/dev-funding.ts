@@ -5,8 +5,8 @@
  * build can drop it whole.
  *
  * `vite.config.ts` aliases this module to `dev-funding.production.ts` for
- * `vite build`, so a shipped bundle's payment path never reaches the local
- * rail, the faucet, or the anvil cheat codes and dev private key underneath
+ * `vite build`, so a shipped bundle never reaches the local source chain,
+ * the faucet, or the anvil cheat codes and dev private key underneath
  * them. An `import.meta.env.DEV` branch alone would NOT achieve that: the
  * imports are static and the modules they pull in have top-level side effects,
  * so Rollup keeps them however dead the branch is. Verified by grepping the
@@ -20,18 +20,12 @@
  * Keep the two files' exports identical. They are typechecked independently,
  * so a drift shows up as a build failure rather than a runtime surprise.
  */
-import type { Chain } from 'viem'
-
 import {
   DEFAULT_SOURCE_RPC_URL,
   LOCAL_SOURCE_CHAIN_ID,
   SOURCE_RPC_OVERRIDE_KEY,
-  localSourceChain,
   localSourceRpcUrl,
-  resolveLocalRail,
-} from '$lib/dev/local-payment-rail'
-
-export { resolveLocalRail }
+} from '$lib/dev/local-source-chain'
 
 /**
  * The dev payment source chain, as the network settings panel needs it.
@@ -62,6 +56,3 @@ export const devSourceChain: DevSourceChain | undefined = {
   rpcUrl: localSourceRpcUrl,
   saveRpcUrl: (url) => localStorage.setItem(SOURCE_RPC_OVERRIDE_KEY, url),
 }
-
-/** The local source chain, for onboard and the WalletConnect session. Read at module load. */
-export const devWalletChains: Chain[] = [localSourceChain()]

@@ -122,8 +122,8 @@ jobs:
               stale=1
             fi
           }
-          require_canary 'anvil_setBalance' 'src/lib/dev/local-payment-rail.ts' "sourceRpc('anvil_setBalance'"
-          require_canary 'localhost:31337' 'src/lib/dev/local-payment-rail.ts' "DEFAULT_SOURCE_RPC_URL = 'http://localhost:31337'"
+          require_canary 'anvil_setBalance' 'src/lib/dev/local-source-chain.ts' "sourceRpc('anvil_setBalance'"
+          require_canary 'localhost:31337' 'src/lib/dev/local-source-chain.ts' "DEFAULT_SOURCE_RPC_URL = 'http://localhost:31337'"
           require_canary 'a0ee7a142d267c1f36714e4a8f75612f20a79720' '../multichain/src/local-solver-protocol.ts' 'LOCAL_SOLVER_ADDRESS = "0xa0ee7a142d267c1f36714e4a8f75612f20a79720"'
           require_canary 'Create drive to test with' 'src/routes/dev/+page.svelte' 'Create drive to test with'
           if [ "$stale" -ne 0 ]; then
@@ -157,6 +157,22 @@ jobs:
       # The wallet app has a lockfile of its own (docs/Wallet-Origin-Isolation.md).
       - name: Install and build the wallet app
         run: pnpm build:wallet
+
+      # The ui guard's twin: `src/dev-rail.ts` is the wallet app's one way to the
+      # local rail, and its build swaps it for a stub. The rail's own error text
+      # is the marker, checked to still be in the source.
+      - name: Check the local payment rail stayed out of the bundle (wallet)
+        working-directory: ./wallet
+        run: |
+          canary='The payment was taken but never delivered.'
+          if ! grep -qF -- "$canary" src/dev/local-payment-rail.ts; then
+            echo "::error::Bundle-guard canary '$canary' is no longer in src/dev/local-payment-rail.ts — update it here."
+            exit 1
+          fi
+          if grep -rlF -- "$canary" dist; then
+            echo "::error::The local payment rail reached the shipped wallet app. Import it only through src/dev-rail.ts."
+            exit 1
+          fi
 
       - name: Lint, typecheck and test the wallet app
         working-directory: ./wallet

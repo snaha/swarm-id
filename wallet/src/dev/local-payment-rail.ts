@@ -32,54 +32,37 @@
  * The step SHAPE is mirrored, though: a native payment is one signature, and
  * a token one is approve-then-deposit, as on the real rail.
  *
- * Production code must never import this module.
+ * Production code must never import this module except through `dev-rail.ts`.
  */
-import { withTimeout } from '@snaha/swarm-id'
-import { sleep } from '@snaha/swarm-id/internal'
+import { sleep, withTimeout } from '@snaha/swarm-id'
+import type { MultichainClient } from '@swarm-id/multichain'
 import {
   LOCAL_SOLVER_ADDRESS,
   LOCAL_SOURCE_USDC_ADDRESS,
   devRpc,
   encodeDeliveryInstruction,
 } from '@swarm-id/multichain/dev'
-import { type Chain, defineChain, encodeFunctionData, erc20Abi, formatUnits, parseAbi } from 'viem'
+import { type Chain, defineChain, encodeFunctionData, erc20Abi, formatUnits } from 'viem'
 
-import { postageChain, probeChainId } from '$lib/payment/chain'
+import { postageChain, probeChainId } from '$ui/payment/chain-client'
+import { displayAmount, displayUsd } from '$ui/payment/display-amount'
+
 import {
   type ExecutePaymentOptions,
   NATIVE_CURRENCY,
+  type PaymentEndpoints,
   type PaymentQuote,
   type PaymentRail,
   type PaymentToken,
   type QuoteRequest,
-  displayAmount,
-  displayUsd,
-} from '$lib/payment/payment-rail'
-
-/** Where `pnpm dev:source-chain` listens. */
-export const DEFAULT_SOURCE_RPC_URL = 'http://localhost:31337'
-
-/**
- * Lets a test pin the source chain rather than inherit whatever happens to be
- * running. Without it, whether the payment screens open depends on a developer
- * having `pnpm dev:local` up — so the same suite behaves differently on a
- * laptop and in CI, which is the worst kind of flake.
- */
-export const SOURCE_RPC_OVERRIDE_KEY = 'swarm-id-dev-source-rpc'
-
-export function localSourceRpcUrl(): string {
-  return (
-    (typeof localStorage !== 'undefined' && localStorage.getItem(SOURCE_RPC_OVERRIDE_KEY)) ||
-    DEFAULT_SOURCE_RPC_URL
-  )
-}
+} from '../payment/payment-rail'
 
 /**
  * Deliberately anvil's own default, not 1: with the rail mocked the source
  * chain never talks to Relay, so its id is free, and one that reads as local
  * cannot be confused with a real chain by a wallet that has both configured.
  */
-export const LOCAL_SOURCE_CHAIN_ID = 31337
+const LOCAL_SOURCE_CHAIN_ID = 31337
 
 /**
  * Source-token units per xDAI. Invented, and deliberately not 1: a realistic
@@ -112,12 +95,12 @@ const RECEIPT_TIMEOUT_MS = 60_000
 const DELIVERY_POLL_MS = 1_000
 const DELIVERY_TIMEOUT_MS = 120_000
 
-export function localSourceChain(): Chain {
+export function localSourceChain(sourceRpcUrl: string): Chain {
   return defineChain({
     id: LOCAL_SOURCE_CHAIN_ID,
     name: 'Ethereum Mainnet (fake)',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: WEI_DECIMALS },
-    rpcUrls: { default: { http: [localSourceRpcUrl()] } },
+    rpcUrls: { default: { http: [sourceRpcUrl] } },
   })
 }
 
@@ -183,16 +166,10 @@ export function quoteLocalPayment(request: QuoteRequest): PaymentQuote {
     ),
     // xDAI is a dollar stablecoin, so the USD figure is the xDAI amount itself.
     amountUsd: displayUsd(formatUnits(request.xdaiWei, WEI_DECIMALS)),
-    // A bridged rail delivers native xDAI and nothing else — carrying the
-    // user's own token across would mean holding inventory in it. The gas
-    // share arrives as xDAI too but is not swapped, so only the rest is.
-    delivers: { input: 'xdai', amount: request.xdaiWei - request.gasXdaiWei },
+    delivers: 'xdai',
     charges: [{ currency: request.currency, amount: amountSourceWei }],
   }
 }
-
-const sourceRpc = (method: string, params: unknown[]): Promise<unknown> =>
-  devRpc(localSourceRpcUrl(), method, params)
 
 /**
  * Poll `check` until it reports done, or give up with `message`.
@@ -228,13 +205,12 @@ async function pollUntil(
  * endpoint is what makes that misconfiguration fail loudly instead of being
  * papered over by a fill that happens anyway.
  */
-async function waitForDeposit(transactionHash: string): Promise<void> {
+async function waitForDeposit(sourceRpcUrl: string, transactionHash: string): Promise<void> {
   await pollUntil(
     async () => {
-      const receipt = (await sourceRpc('eth_getTransactionReceipt', [transactionHash])) as
-        | { status?: string }
-        | undefined
-        | null
+      const receipt = (await devRpc(sourceRpcUrl, 'eth_getTransactionReceipt', [
+        transactionHash,
+      ])) as { status?: string } | undefined | null
       if (!receipt) {
         return false
       }
@@ -246,94 +222,9 @@ async function waitForDeposit(transactionHash: string): Promise<void> {
     {
       intervalMs: RECEIPT_POLL_MS,
       timeoutMs: RECEIPT_TIMEOUT_MS,
-      message: `The payment was never seen on the local source chain. Check that your wallet's network is ${localSourceRpcUrl()} (chain ${LOCAL_SOURCE_CHAIN_ID}).`,
+      message: `The payment was never seen on the local source chain. Check that your wallet's network is ${sourceRpcUrl} (chain ${LOCAL_SOURCE_CHAIN_ID}).`,
     },
   )
-}
-
-/** Native balance on the local source chain, in wei. */
-export async function sourceEthBalance(address: string): Promise<bigint> {
-  return BigInt((await sourceRpc('eth_getBalance', [address, 'latest'])) as string)
-}
-
-/**
- * Hand an address source-chain ETH.
- *
- * Minted rather than transferred: the source chain is a bare anvil with no bake
- * behind it, so there is no faucet account to send from — the cheat code is the
- * only source of funds here. Added to the balance rather than assigned, so two
- * sends accumulate the way a faucet's would.
- */
-export async function mintSourceEth(address: string, wei: bigint): Promise<void> {
-  const balance = await sourceEthBalance(address).catch(() => {
-    throw new Error(
-      `No source chain answering at ${localSourceRpcUrl()} — start it with \`pnpm dev:source-chain\` (or the whole stack with \`pnpm dev:local\`).`,
-    )
-  })
-  await sourceRpc('anvil_setBalance', [address, `0x${(balance + wei).toString(16)}`])
-}
-
-/**
- * Mock-USDC balance on the local source chain, in the token's base units.
- * Rejects while the mock is not installed — a call to a codeless address
- * answers `0x`, and reporting that as a zero balance would hide that the
- * token does not exist yet.
- */
-export async function sourceUsdcBalance(address: string): Promise<bigint> {
-  const result = (await sourceRpc('eth_call', [
-    {
-      to: LOCAL_SOURCE_USDC_ADDRESS,
-      data: encodeFunctionData({
-        abi: erc20Abi,
-        functionName: 'balanceOf',
-        args: [address as `0x${string}`],
-      }),
-    },
-    'latest',
-  ])) as string
-  if (result === '0x') {
-    throw new Error(
-      'No mock USDC on the source chain yet — the solver installs it at startup (pnpm dev:local).',
-    )
-  }
-  return BigInt(result)
-}
-
-/** The mock's own open mint — see `MockUsdc.sol` for why it is ungated. */
-const MOCK_USDC_MINT_ABI = parseAbi(['function mint(address to, uint256 value)'])
-
-/** Anvil's first default account signs the mint; any unlocked account would do. */
-const SOURCE_MINTER = '0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266'
-
-/**
- * Hand an address mock USDC, through the token's own open mint.
- *
- * The code check first is what turns "sent, but nothing arrived" into an
- * actionable message: a transaction to a codeless address succeeds as a no-op,
- * and the mock is only installed by the solver at ITS startup.
- */
-export async function mintSourceUsdc(address: string, units: bigint): Promise<void> {
-  const code = await sourceRpc('eth_getCode', [LOCAL_SOURCE_USDC_ADDRESS, 'latest']).catch(() => {
-    throw new Error(
-      `No source chain answering at ${localSourceRpcUrl()} — start it with \`pnpm dev:source-chain\` (or the whole stack with \`pnpm dev:local\`).`,
-    )
-  })
-  if (typeof code !== 'string' || code === '0x') {
-    throw new Error(
-      'No mock USDC on the source chain yet — the solver installs it at startup (pnpm dev:local).',
-    )
-  }
-  await sourceRpc('eth_sendTransaction', [
-    {
-      from: SOURCE_MINTER,
-      to: LOCAL_SOURCE_USDC_ADDRESS,
-      data: encodeFunctionData({
-        abi: MOCK_USDC_MINT_ABI,
-        functionName: 'mint',
-        args: [address as `0x${string}`, units],
-      }),
-    },
-  ])
 }
 
 /**
@@ -341,8 +232,11 @@ export async function mintSourceUsdc(address: string, units: bigint): Promise<vo
  * Gnosis-side chain. This is the whole point of the rail being split: the app
  * signs, then waits on money it does not control, exactly as it waits on Relay.
  */
-async function waitForDelivery(recipient: `0x${string}`, before: bigint): Promise<void> {
-  const chain = await postageChain()
+async function waitForDelivery(
+  chain: MultichainClient,
+  recipient: `0x${string}`,
+  before: bigint,
+): Promise<void> {
   await pollUntil(async () => (await chain.getNativeBalance(recipient)) > before, {
     intervalMs: DELIVERY_POLL_MS,
     timeoutMs: DELIVERY_TIMEOUT_MS,
@@ -366,7 +260,11 @@ async function waitForDelivery(recipient: `0x${string}`, before: bigint): Promis
  * the wallet prompt. The second prompt is announced through the card instead,
  * which is also how Relay's own step reports read.
  */
-async function executeLocalPayment(options: ExecutePaymentOptions): Promise<void> {
+async function executeLocalPayment(
+  options: ExecutePaymentOptions,
+  sourceRpcUrl: string,
+  gnosisRpcUrl: string,
+): Promise<void> {
   const handle = options.quote.handle
   if (!isLocalHandle(handle)) {
     throw new Error('This payment was quoted by a different rail.')
@@ -378,7 +276,7 @@ async function executeLocalPayment(options: ExecutePaymentOptions): Promise<void
   structuredClone(options.quote)
 
   // Read before signing: delivery is judged by this balance rising.
-  const chain = await postageChain()
+  const chain = await postageChain(gnosisRpcUrl)
   const before = await chain.getNativeBalance(handle.recipient)
 
   if (handle.token) {
@@ -397,7 +295,7 @@ async function executeLocalPayment(options: ExecutePaymentOptions): Promise<void
       ],
     })) as string
     options.onStatus?.('Confirming the approval')
-    await waitForDeposit(approveHash)
+    await waitForDeposit(sourceRpcUrl, approveHash)
     options.onStatus?.('Confirm the payment in your wallet')
   }
 
@@ -422,33 +320,34 @@ async function executeLocalPayment(options: ExecutePaymentOptions): Promise<void
   })) as string
 
   options.onStatus?.('Confirming your payment')
-  await waitForDeposit(transactionHash)
+  await waitForDeposit(sourceRpcUrl, transactionHash)
 
   options.onStatus?.('Cross-swap xDAI on Relay')
-  await waitForDelivery(handle.recipient, before)
-}
-
-const localPaymentRail: PaymentRail = {
-  get chains() {
-    // A getter so the module has no top-level side effect: built eagerly, the
-    // chain would read `localStorage` at import. `combineRails` snapshots the
-    // array, so an edited endpoint lands on the next `resolvePaymentRail()`.
-    return [localSourceChain()]
-  },
-  tokens: (chainId) => (chainId === LOCAL_SOURCE_CHAIN_ID ? LOCAL_TOKENS : []),
-  quote: (request) => Promise.resolve(quoteLocalPayment(request)),
-  execute: executeLocalPayment,
+  await waitForDelivery(chain, handle.recipient, before)
 }
 
 /**
  * The local rail, if there is a local source chain to sign on.
  *
  * Probed rather than cached: it is a connection-refused-fast call on localhost
- * that only runs when a payment is actually needed, and caching would mean
- * starting the chain mid-session had no effect. The chain id is checked too, so
- * an unrelated service on the port is not mistaken for the source chain.
+ * that only runs when a payment is actually needed. The chain id is checked too,
+ * so an unrelated service on the port is not mistaken for the source chain.
  */
-export async function resolveLocalRail(): Promise<PaymentRail | undefined> {
-  const chainId = await probeChainId(localSourceRpcUrl()).catch(() => undefined)
-  return chainId === LOCAL_SOURCE_CHAIN_ID ? localPaymentRail : undefined
+export async function resolveLocalRail({
+  devSourceRpcUrl,
+  gnosisRpcUrl,
+}: PaymentEndpoints): Promise<PaymentRail | undefined> {
+  if (!devSourceRpcUrl) {
+    return undefined
+  }
+  const chainId = await probeChainId(devSourceRpcUrl).catch(() => undefined)
+  if (chainId !== LOCAL_SOURCE_CHAIN_ID) {
+    return undefined
+  }
+  return {
+    chains: [localSourceChain(devSourceRpcUrl)],
+    tokens: (id) => (id === LOCAL_SOURCE_CHAIN_ID ? LOCAL_TOKENS : []),
+    quote: (request) => Promise.resolve(quoteLocalPayment(request)),
+    execute: (options) => executeLocalPayment(options, devSourceRpcUrl, gnosisRpcUrl),
+  }
 }

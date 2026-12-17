@@ -4,22 +4,28 @@
  * Securing and unlocking an account with an Ethereum wallet, through the wallet
  * app on its own origin (`wallet/`, docs/Wallet-Origin-Isolation.md) and its real
  * wallet picker. Only the wallet itself is a stand-in: an injected provider.
+ *
+ * Runs against the dev servers, and through `playwright.production.config.ts`
+ * against the production builds in three browsers.
  */
 import { type BrowserContext, type Page, expect, test } from '@playwright/test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { type Hex, isHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
-import { gotoAccessStep } from './helpers'
+import { ID_ORIGIN, WALLET_ORIGIN, gotoAccessStep } from './helpers'
 
-const IDENTITY_ORIGIN = 'http://localhost:5500'
-const WALLET_ORIGIN = 'http://localhost:5530'
-/** Serves pages from an origin the wallet app does not know. */
-const STRANGER_ORIGIN = 'http://localhost:3500'
+/** `playwright.production.config.ts`: the wallet app as deployed, headers included. */
+const PRODUCTION_BUILDS = process.env.PRODUCTION_BUILDS !== undefined
 const SIGNING_MESSAGE =
   'Swarm ID\n\nSign this message to encrypt your recovery phrase on this device.\n\nv1'
 const WALLET_NAME = 'Test Wallet'
 const WALLET_APP_TIMEOUT_MS = 15_000
+const HTTP_OK = 200
 const QUIET_MS = 1_500
+/** Long enough for the app to announce itself in a stranger's frame. */
+const FRAME_LOAD_MS = 5_000
 
 interface InjectedWallet {
   /** Origin of the page that asked, and the message, per signature. */
@@ -99,6 +105,26 @@ async function installWallet(
       held = new Promise((resolve) => (release = resolve))
     },
     release: () => release(),
+  }
+}
+
+/**
+ * A site the wallet app does not know. Really served, and from localhost: the
+ * browser itself keeps any other page from framing a local one, which would pass
+ * for the app's own refusal.
+ */
+async function serveStranger() {
+  const server = createServer((_request, response) => {
+    response.writeHead(HTTP_OK, { 'content-type': 'text/html' })
+    response.end('<!doctype html><body></body>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve))
+  return {
+    origin: `http://localhost:${(server.address() as AddressInfo).port}`,
+    async [Symbol.asyncDispose]() {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    },
   }
 }
 
@@ -202,24 +228,28 @@ test('closing the wallet window ends the attempt', async ({ page, context }) => 
 
 test('the wallet app does nothing for a site it does not know', async ({ page, context }) => {
   const wallet = await installWallet(context)
-  await page.goto(STRANGER_ORIGIN)
+  await using stranger = await serveStranger()
+  await page.goto(stranger.origin)
 
-  await page.evaluate(
-    ([url, message]) =>
-      new Promise<void>((resolve) => {
+  const loaded = await page.evaluate(
+    ([url, message, timeoutMs]) =>
+      new Promise<boolean>((resolve) => {
         const frame = document.createElement('iframe')
         window.addEventListener('message', (event) => {
           if (event.source !== frame.contentWindow) return
           const { port1, port2 } = new MessageChannel()
           frame.contentWindow?.postMessage({ type: 'wallet-port' }, '*', [port2])
           port1.postMessage({ type: 'sign-access', mode: 'unlock', message })
-          resolve()
+          resolve(true)
         })
+        setTimeout(() => resolve(false), timeoutMs)
         frame.src = url
         document.body.append(frame)
       }),
-    [`${WALLET_ORIGIN}/`, SIGNING_MESSAGE] as const,
+    [`${WALLET_ORIGIN}/`, SIGNING_MESSAGE, FRAME_LOAD_MS] as const,
   )
+  // As deployed, its `frame-ancestors` header keeps it out of the frame altogether.
+  expect(loaded).toBe(!PRODUCTION_BUILDS)
 
   // Nothing is the expected outcome, so give it the time to go wrong.
   await page.waitForTimeout(QUIET_MS)
@@ -229,7 +259,7 @@ test('the wallet app does nothing for a site it does not know', async ({ page, c
 
 test('the wallet app cannot read what the identity UI stores', async ({ page, context }) => {
   await installWallet(context)
-  await page.goto(IDENTITY_ORIGIN)
+  await page.goto(ID_ORIGIN)
   await page.evaluate(() => localStorage.setItem('wallet-isolation-probe', 'vault'))
   await chooseWalletAccess(page)
   await expect(walletFrame(page).getByRole('button', { name: WALLET_NAME })).toBeVisible({

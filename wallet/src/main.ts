@@ -9,13 +9,17 @@
  * nothing to trick anyone into clicking.
  */
 import {
+  MAX_TEXT_LENGTH,
   type WalletEvent,
   WalletConnectPortSchema,
   WalletRequestSchema,
 } from '$ui/wallet-app/protocol'
 
+import './app.css'
+
 import { openFromFrame } from './app-links'
 import { identityOrigins } from './identity-origins'
+import { type PayTask, startPayment } from './pay'
 import { signAccess } from './sign-access'
 
 const INTERACTIVE_POLL_MS = 100
@@ -33,8 +37,15 @@ function showNotice(text: string): void {
   }
 }
 
-/** Whether a wallet library has something on screen. They all cover the page with a backdrop. */
+/**
+ * Whether the app has something on screen. The wallet libraries all cover the page
+ * with a backdrop. Our own dialog is looked up instead: an open select in it takes
+ * pointer events off the body, and with them the dialog out of `elementFromPoint`.
+ */
 function modalOpen(): boolean {
+  if (document.querySelector('[aria-modal="true"]')) {
+    return true
+  }
   return MODAL_HEIGHTS.some((height) => {
     const element = document.elementFromPoint(window.innerWidth / 2, window.innerHeight * height)
     return element !== null && element !== document.documentElement && element !== document.body
@@ -63,8 +74,18 @@ function relayAppLinks(post: (event: WalletEvent) => void): void {
   )
 }
 
+/** An error's message, short enough for the identity UI to accept. */
+function clipped(message: string): string {
+  return message.slice(0, MAX_TEXT_LENGTH)
+}
+
 function serve(port: MessagePort): void {
-  const post = (event: WalletEvent) => port.postMessage(event)
+  const post = (event: WalletEvent) =>
+    port.postMessage(
+      (event.type === 'failed' || event.type === 'unconfirmed') && event.message !== undefined
+        ? { ...event, message: clipped(event.message) }
+        : event,
+    )
   if (embedded) {
     reportInteractive(post)
     relayAppLinks(post)
@@ -73,14 +94,27 @@ function serve(port: MessagePort): void {
   }
 
   let busy = false
+  let payment: PayTask | undefined
   port.onmessage = async ({ data }: MessageEvent<unknown>) => {
-    const request = WalletRequestSchema.safeParse(data)
-    if (busy || !request.success) {
+    const parsed = WalletRequestSchema.safeParse(data)
+    if (!parsed.success) {
+      return
+    }
+    const request = parsed.data
+    if (request.type === 'cancel') {
+      payment?.cancel()
+      return
+    }
+    if (busy) {
       return
     }
     busy = true
     try {
-      post({ type: 'signed', ...(await signAccess(request.data)) })
+      if (request.type === 'pay') {
+        payment = startPayment(request, embedded, post)
+      } else {
+        post({ type: 'signed', ...(await signAccess(request)) })
+      }
     } catch (caught) {
       post({ type: 'failed', message: caught instanceof Error ? caught.message : undefined })
     }

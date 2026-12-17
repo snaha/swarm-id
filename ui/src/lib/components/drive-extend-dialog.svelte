@@ -307,8 +307,7 @@
 
 {#if funding.pending}
   <PaymentDialog
-    need={funding.pending.need}
-    rail={funding.pending.rail}
+    need={funding.pending}
     onPaid={funding.resolve}
     onCancel={funding.cancel}
     onUseCard={cardOffered ? () => funding.cancel({ reason: 'use-card' }) : undefined}

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 
-import { WalletEventSchema, isWalletAppLink } from './protocol'
+import { WalletEventSchema, WalletRequestSchema, isWalletAppLink } from './protocol'
 
 describe('isWalletAppLink', () => {
   it.each([
@@ -29,5 +29,38 @@ describe('isWalletAppLink', () => {
   ])('refuses anything else: %j', (url) => {
     expect(isWalletAppLink(url)).toBe(false)
     expect(WalletEventSchema.safeParse({ type: 'open-app', url }).success).toBe(false)
+  })
+})
+
+describe('the pay request', () => {
+  const pay = {
+    type: 'pay',
+    need: { destination: `0x${'1'.repeat(40)}`, bzz: 5n, xdai: 0n },
+    gnosisRpcUrl: 'https://rpc.example',
+    theme: 'dark',
+  }
+
+  it('carries the owner address and the amounts', () => {
+    expect(WalletRequestSchema.parse(pay)).toEqual(pay)
+  })
+
+  it.each([
+    [
+      'a key where the address goes',
+      { ...pay, need: { ...pay.need, destination: '1'.repeat(64) } },
+    ],
+    ['a negative amount', { ...pay, need: { ...pay.need, bzz: -1n } }],
+  ])('refuses %s', (_what, request) => {
+    expect(WalletRequestSchema.safeParse(request).success).toBe(false)
+  })
+})
+
+describe('the paid event', () => {
+  it('names an asset we settle, and no amount is taken from it', () => {
+    expect(WalletEventSchema.parse({ type: 'paid', input: 'usdc', amount: 5n })).toEqual({
+      type: 'paid',
+      input: 'usdc',
+    })
+    expect(WalletEventSchema.safeParse({ type: 'paid', input: 'weth' }).success).toBe(false)
   })
 })

@@ -25,6 +25,7 @@ import {
 import { prefix0x } from '$lib/crypto/hex'
 import { type OwnerFunds, ownerFunds, postageChain } from '$lib/payment/chain'
 import type { DilutionChainState } from '$lib/payment/delete-dilution'
+import { GAS_BUDGET_XDAI_WEI } from '$lib/payment/funding-quote'
 import { ttlSecondsFor } from '$lib/payment/purchase'
 import type { Account } from '$lib/types'
 
@@ -34,10 +35,6 @@ const CONFIRMATION_TIMEOUT_MS = 90_000
 // out, because the replica we read can lag the transaction the shop confirmed.
 const TOP_UP_READS = 5
 const TOP_UP_READ_INTERVAL_MS = 2_000
-
-/** xDAI budget covering approve + topUp + increaseDepth with ample headroom
- * (each op costs well under 0.001 xDAI at current Gnosis gas prices). */
-export const GAS_BUDGET_XDAI_WEI = 5_000_000_000_000_000n // 0.005 xDAI
 
 /** xDAI set aside per transaction when one operation sends many (account
  * deletion dilutes every drive): the same headroom as the budget above. */

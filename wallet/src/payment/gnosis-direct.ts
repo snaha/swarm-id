@@ -21,8 +21,10 @@ import {
   chainIdentity,
   isGnosisMainnetGenesis,
   postageChain,
-} from '$lib/payment/chain'
-import { ownerGasCredit, withSwapBuffer } from '$lib/payment/funding'
+} from '$ui/payment/chain-client'
+import { displayAmount, displayUsd } from '$ui/payment/display-amount'
+import { ownerGasCredit, withSwapBuffer } from '$ui/payment/funding-quote'
+
 import {
   type ExecutePaymentOptions,
   NATIVE_CURRENCY,
@@ -30,11 +32,8 @@ import {
   type PaymentRail,
   type PaymentToken,
   type QuoteRequest,
-  displayAmount,
-  displayUsd,
   walletGenesisHash,
-} from '$lib/payment/payment-rail'
-import { networkSettingsStore } from '$lib/stores/network-settings.svelte'
+} from './payment-rail'
 
 export const GNOSIS_CHAIN_ID = 100
 const XDAI_DECIMALS = 18
@@ -131,12 +130,12 @@ function acceptedFor(currency: string): (typeof ACCEPTED)[number] | undefined {
  * answers as 100 on purpose. Naming it says which one a wallet is being sent
  * to, since the chain id cannot.
  */
-function gnosisChain(identity: ChainIdentity): Chain {
+function gnosisChain(identity: ChainIdentity, rpcUrl: string): Chain {
   return defineChain({
     id: GNOSIS_CHAIN_ID,
     name: identity.kind === 'mainnet' ? GNOSIS_NAME : FAKE_GNOSIS_NAME,
     nativeCurrency: { name: 'xDAI', symbol: 'xDAI', decimals: XDAI_DECIMALS },
-    rpcUrls: { default: { http: [networkSettingsStore.gnosisRpcUrl] } },
+    rpcUrls: { default: { http: [rpcUrl] } },
     // What `switchWalletChain` verifies the wallet against: two networks share
     // this chain id — the real Gnosis and the local chain wearing its id on
     // purpose — and only genesis says which one the wallet actually landed on.
@@ -160,8 +159,7 @@ interface DirectHandle {
    *
    * What the WALLET sends, which on a token leg is the quote's amount less
    * whatever of that token is already at the owner address — so zero is a
-   * legitimate leg (an earlier transfer covered it), not a broken one. The
-   * amount the swap spends is `delivers`.
+   * legitimate leg (an earlier transfer covered it), not a broken one.
    */
   input: SwapInput
   token: string
@@ -193,7 +191,10 @@ function isDirectHandle(handle: unknown): handle is DirectHandle {
  * point: the trade quoted here is the trade that runs, where a conversion
  * through xDAI would price a swap nobody makes and pay the spread twice.
  */
-export async function quoteDirectPayment(request: QuoteRequest): Promise<PaymentQuote> {
+export async function quoteDirectPayment(
+  request: QuoteRequest,
+  rpcUrl: string,
+): Promise<PaymentQuote> {
   const accepted = acceptedFor(request.currency)
   if (!accepted) {
     throw new Error('That token cannot be paid with on Gnosis.')
@@ -213,7 +214,7 @@ export async function quoteDirectPayment(request: QuoteRequest): Promise<Payment
       amountFormatted: displayAmount(amount),
       // xDAI is a dollar stablecoin, so the USD figure is the amount itself.
       amountUsd: displayUsd(amount),
-      delivers: { input: 'xdai', amount: request.xdaiWei - request.gasXdaiWei },
+      delivers: 'xdai',
       charges: [{ currency: NATIVE_CURRENCY, amount: request.xdaiWei }],
     }
   }
@@ -228,7 +229,7 @@ export async function quoteDirectPayment(request: QuoteRequest): Promise<Payment
   // executed exact-input later at a fresher price, the difference between the
   // two is under-delivery discovered after the token has been spent. Exact-input
   // spends the headroom on more BZZ, where the next funds check consumes it.
-  const chain = await postageChain()
+  const chain = await postageChain(rpcUrl)
   const amount =
     accepted.input === 'bzz'
       ? request.bzzPlur
@@ -245,7 +246,7 @@ export async function quoteDirectPayment(request: QuoteRequest): Promise<Payment
     accepted.input === 'bzz'
       ? Promise.resolve(0n)
       : chain.getTokenBalance(accepted.token.address as `0x${string}`, recipient),
-    ownerGasCredit(request.recipient),
+    ownerGasCredit(request.recipient, chain),
   ])
   const transfer = amount > stranded ? amount - stranded : 0n
   const gasXdaiWei = request.gasXdaiWei > gasCredit ? request.gasXdaiWei - gasCredit : 0n
@@ -269,11 +270,7 @@ export async function quoteDirectPayment(request: QuoteRequest): Promise<Payment
       accepted.input === 'usdc' || accepted.input === 'wxdai'
         ? displayUsd(Number(formatted) + Number(gasXdai))
         : '',
-    // The whole leg, not the transfer: what the swap must spend is everything
-    // that will be at the owner address, and a credited residual is already
-    // there. Sizing the swap from the transfer alone would leave the residual
-    // stranded exactly as the retry that credited it was meant to prevent.
-    delivers: { input: accepted.input, amount },
+    delivers: accepted.input,
     // What the wallet sends: the transfer net of any residual, and the gas leg.
     // A covered leg costs the wallet nothing.
     charges: [
@@ -336,7 +333,7 @@ export function walletChainRefusal(
 }
 
 /** Send the xDAI, and wait for it to confirm. */
-async function executeDirectPayment(options: ExecutePaymentOptions): Promise<void> {
+async function executeDirectPayment(options: ExecutePaymentOptions, rpcUrl: string): Promise<void> {
   const handle = options.quote.handle
   if (!isDirectHandle(handle)) {
     throw new Error('This payment was quoted by a different rail.')
@@ -344,17 +341,13 @@ async function executeDirectPayment(options: ExecutePaymentOptions): Promise<voi
 
   // Before anything is signed: the wallet and this app must be on the same
   // chain, and only genesis can prove it.
-  const identity = await chainIdentity()
-  const refusal = walletChainRefusal(
-    identity,
-    await walletGenesisHash(options.provider),
-    networkSettingsStore.gnosisRpcUrl,
-  )
+  const identity = await chainIdentity(rpcUrl)
+  const refusal = walletChainRefusal(identity, await walletGenesisHash(options.provider), rpcUrl)
   if (refusal) {
     throw new Error(refusal)
   }
 
-  const chain = await postageChain()
+  const chain = await postageChain(rpcUrl)
 
   /** Send one transaction and wait for it, naming the wait for the screens. */
   const send = async (
@@ -426,20 +419,20 @@ async function executeDirectPayment(options: ExecutePaymentOptions): Promise<voi
 }
 
 /**
- * The Gnosis rail for the endpoint currently configured, or undefined when that
+ * The Gnosis rail for the endpoint at `rpcUrl`, or undefined when that
  * endpoint cannot be identified — with no answer about which chain it is, we
  * cannot honestly name it to a wallet.
  */
-export async function resolveGnosisDirectRail(): Promise<PaymentRail | undefined> {
-  const identity = await chainIdentity().catch(() => undefined)
+export async function resolveGnosisDirectRail(rpcUrl: string): Promise<PaymentRail | undefined> {
+  const identity = await chainIdentity(rpcUrl).catch(() => undefined)
   if (identity === undefined || identity.kind === 'unsupported') {
     return undefined
   }
-  const chain = gnosisChain(identity)
+  const chain = gnosisChain(identity, rpcUrl)
   return {
     chains: [chain],
     tokens: (chainId) => (chainId === GNOSIS_CHAIN_ID ? ACCEPTED.map((entry) => entry.token) : []),
-    quote: quoteDirectPayment,
-    execute: executeDirectPayment,
+    quote: (request) => quoteDirectPayment(request, rpcUrl),
+    execute: (options) => executeDirectPayment(options, rpcUrl),
   }
 }

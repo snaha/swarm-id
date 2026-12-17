@@ -14,8 +14,8 @@ import { stampWorkerDev } from '../lib/dev/vite-stamp-worker.js'
 
 /**
  * Swap the dev-only modules for inert stubs in a shipped build, so the local
- * payment rail — and the anvil cheat codes and dev faucet private key it pulls
- * in behind `@swarm-id/multichain/dev` — never reach a production bundle. Two
+ * source chain — and the anvil cheat codes and dev faucet private key that come
+ * with it behind `@swarm-id/multichain/dev` — never reach a production bundle. Two
  * things import that tree:
  *
  * - the dev funding seam, `$lib/payment/dev-funding`, the one module
@@ -37,8 +37,8 @@ import { stampWorkerDev } from '../lib/dev/vite-stamp-worker.js'
  * carries only `prerender = false`, and imports nothing.)
  *
  * Verify with a build, not by reading: CI greps the built assets for markers
- * that sit on the leak path (`resolveLocalRail` → the local rail → the solver
- * address and the source-chain URL, and a label of the `/dev` page itself),
+ * that sit on the leak path (the faucet, the
+ * source-chain URL, and a label of the `/dev` page itself),
  * and no chunk may carry any of them. The swaps are unenforceable by
  * inspection, and the seam has been silently broken by a single stray import
  * before.
@@ -105,9 +105,7 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     include: ['src/**/*.{test,spec}.{js,ts}'],
-    // Component tests are Playwright's, not vitest's. And `*.live.test.ts`
-    // talks to a hosted service; it runs from `vitest.live.config.ts` so
-    // `check:all` stays offline-clean.
-    exclude: ['src/**/*.ct.{test,spec}.{js,ts}', 'src/**/*.live.test.ts'],
+    // Component tests are Playwright's, not vitest's.
+    exclude: ['src/**/*.ct.{test,spec}.{js,ts}'],
   },
 }))

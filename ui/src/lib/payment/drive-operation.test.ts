@@ -22,11 +22,8 @@ import {
   runPurchase,
   runResize,
 } from './drive-operation'
-import {
-  CreatePendingError,
-  GAS_BUDGET_XDAI_WEI,
-  GAS_PER_TRANSACTION_XDAI_WEI,
-} from './postage-onchain'
+import { GAS_BUDGET_XDAI_WEI } from './funding-quote'
+import { CreatePendingError, GAS_PER_TRANSACTION_XDAI_WEI } from './postage-onchain'
 import { stampAmountForSeconds, ttlSecondsFor } from './purchase'
 
 // The accounts store reads `browser` and (via the lib storage manager)
@@ -678,6 +675,7 @@ describe('runDeleteDilution', () => {
     expect(requestFunding).toHaveBeenCalledWith({
       destination: SIGNER_ADDRESS,
       bzz: 0n,
+      bzzNeeded: 0n,
       xdai: GAS_BUDGET_XDAI_WEI,
     })
     expect(beforeSpend).not.toHaveBeenCalled()
