@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.10.0](https://github.com/snaha/swarm-id/compare/v0.9.0...v0.10.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* Bee 2.8.4 or newer is required. useWebSocket uploads fail on an older node, and are always direct: deferred: true or a tag with useWebSocket is refused with invalid-request, as pin already was.
+
+### Features
+
+* require Bee 2.8.4, on bee-js 14 and core-sdk 2 ([#1140](https://github.com/snaha/swarm-id/issues/1140)) ([7c734f5](https://github.com/snaha/swarm-id/commit/7c734f5c17382678091c4ce2ba5f856af089dddb))
+
+
+### Bug Fixes
+
+* **deps:** take core-sdk 2.1.1, which keeps hashing fast on the dev server ([#1198](https://github.com/snaha/swarm-id/issues/1198)) ([7bf3e16](https://github.com/snaha/swarm-id/commit/7bf3e16c0a3d0e44527f48f57e50259976eefa9b))
+* **lib:** a device that knows of no other writes the first roster slot ([#1196](https://github.com/snaha/swarm-id/issues/1196)) ([c1d8fd3](https://github.com/snaha/swarm-id/commit/c1d8fd31fe7cd73e55db1297d76b33b2eadfdab4))
+* **lib:** the state-pointer search waits for a late miss, and for fewer of them ([#1197](https://github.com/snaha/swarm-id/issues/1197)) ([64dbaae](https://github.com/snaha/swarm-id/commit/64dbaaee75d488ea204df4d75b15188f94c16bea))
+
 ## [0.9.0](https://github.com/snaha/swarm-id/compare/v0.8.2...v0.9.0) (2026-12-15)
 
 
