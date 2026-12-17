@@ -114,6 +114,7 @@ export {
   MIN_USABLE_BATCH_DEPTH,
   PARTITION_COUNT,
   UtilizationAwareStamper,
+  utilizationAtDepth,
 } from "./utils/batch-utilization"
 
 export { runCoalescedAcrossTabs } from "./utils/coalesced-task"

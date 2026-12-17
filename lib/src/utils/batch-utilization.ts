@@ -26,10 +26,7 @@ import {
   PrivateKey,
   type EnvelopeWithBatchId,
 } from "@ethersphere/bee-js"
-import {
-  makeEncryptedContentAddressedChunk,
-  type ContentAddressedChunk,
-} from "../chunk"
+import { makeEncryptedContentAddressedChunk } from "../chunk"
 import { stamp as stampAtSlot, Bytes } from "@ethersphere/core-sdk"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
 import { uint8ArrayToHex, webBytes, hexToUint8Array } from "./hex"
@@ -268,65 +265,6 @@ export function mergeChunk(
 }
 
 // ============================================================================
-// Dirty Chunk Tracking
-// ============================================================================
-
-/**
- * Tracks which utilization chunks have been modified and need uploading
- */
-export class DirtyChunkTracker {
-  private dirtyChunks = new Set<number>()
-
-  /**
-   * Mark a bucket as dirty (marks its containing chunk)
-   * @param bucketIndex - Bucket index (0-65535)
-   */
-  markDirty(bucketIndex: number): void {
-    const chunkIndex = getChunkIndexForBucket(bucketIndex)
-    this.dirtyChunks.add(chunkIndex)
-  }
-
-  /**
-   * Mark a chunk as clean (uploaded successfully)
-   * @param chunkIndex - Chunk index
-   */
-  markClean(chunkIndex: number): void {
-    this.dirtyChunks.delete(chunkIndex)
-  }
-
-  /**
-   * Get array of dirty chunk indices
-   * @returns Sorted array of chunk indices that need uploading
-   */
-  getDirtyChunks(): number[] {
-    return Array.from(this.dirtyChunks).sort((a, b) => a - b)
-  }
-
-  /**
-   * Check if there are any dirty chunks
-   * @returns true if there are chunks waiting to be uploaded
-   */
-  hasDirtyChunks(): boolean {
-    return this.dirtyChunks.size > 0
-  }
-
-  /**
-   * Clear all dirty markers
-   */
-  clear(): void {
-    this.dirtyChunks.clear()
-  }
-
-  /**
-   * Get number of dirty chunks
-   * @returns Count of chunks waiting to be uploaded
-   */
-  get count(): number {
-    return this.dirtyChunks.size
-  }
-}
-
-// ============================================================================
 // Per-chunk Encryption Key Derivation
 // ============================================================================
 
@@ -541,22 +479,6 @@ export function calculateMaxSlotsPerBucket(batchDepth: number): number {
 }
 
 /**
- * Check if a bucket has capacity for more chunks.
- *
- * `dataCounter` is the per-partition `j`, so it must be compared against the
- * partition's lane capacity — not the raw slots-per-bucket. Comparing against
- * the latter let `j` run past the lane and only surfaced as a mid-stamp bee-js
- * throw with counters already incremented (#416).
- */
-export function hasBucketCapacity(
-  dataCounter: number,
-  batchDepth: number,
-  partitionCount: number = PARTITION_COUNT,
-): boolean {
-  return dataCounter < partitionCapacity(batchDepth, partitionCount)
-}
-
-/**
  * Physical slot index for partition `partition`'s `j`-th data chunk in a
  * bucket: `partitionCount + partition + partitionCount·j`. The first
  * `partitionCount` slots `[0, partitionCount)` are reserved (one per
@@ -732,71 +654,8 @@ export async function loadUtilizationState(
 }
 
 // ============================================================================
-// High-level API
+// Utilization Fraction
 // ============================================================================
-
-/**
- * Update utilization state after writing data chunks
- *
- * This function:
- * 1. Loads current state from the local cache
- * 2. Updates bucket counters for new data chunks
- * 3. Marks affected utilization chunks as dirty
- * 4. Returns state and tracker for later upload
- *
- * @param batchId - Batch ID
- * @param dataChunks - Data chunks that were written
- * @param batchDepth - Batch depth parameter
- * @param options - Load options (local IndexedDB cache)
- * @returns Updated state and dirty chunk tracker
- */
-export async function updateAfterWrite(
-  batchId: BatchId,
-  dataChunks: ContentAddressedChunk[],
-  batchDepth: number,
-  options: {
-    cache: UtilizationStoreDB
-  },
-): Promise<{
-  state: BatchUtilizationState
-  tracker: DirtyChunkTracker
-}> {
-  // Load current state
-  const state = await loadUtilizationState(batchId, batchDepth, options)
-
-  // Create tracker for dirty chunks
-  const tracker = new DirtyChunkTracker()
-
-  // Assign buckets and slots to data chunks
-  for (const chunk of dataChunks) {
-    const bucket = toBucket(chunk.address.toUint8Array())
-    const slot = state.dataCounters[bucket]
-
-    // Check capacity
-    if (!hasBucketCapacity(slot, batchDepth)) {
-      throw new Error(`Bucket ${bucket} is full (slot ${slot})`)
-    }
-
-    // Increment counter
-    state.dataCounters[bucket]++
-
-    // Mark the utilization chunk containing this bucket as dirty
-    tracker.markDirty(bucket)
-  }
-
-  // Log dirty chunks
-  const dirtyChunks = tracker.getDirtyChunks()
-
-  // Mark chunks as dirty in state metadata
-  for (const chunkIndex of dirtyChunks) {
-    state.chunks[chunkIndex].dirty = true
-  }
-
-  return {
-    state,
-    tracker,
-  }
-}
 
 /**
  * Calculate current utilization fraction for a batch
@@ -823,6 +682,23 @@ export function calculateUtilization(
 
   // Utilization is based on the fullest bucket within the partition's lane.
   return capacity <= 0 ? 1 : Math.min(1, maxBucketUsage / capacity)
+}
+
+/**
+ * A utilization fraction at another depth: the chunks in the fullest bucket
+ * stay, and the room around them changes with the depth. Not capped at 1, so a
+ * figure taken to a shallower depth than the batch has comes back whole.
+ */
+export function utilizationAtDepth(
+  utilization: number,
+  fromDepth: number,
+  toDepth: number,
+  partitionCount: number,
+): number {
+  if (fromDepth === toDepth) return utilization
+  const from = partitionCapacity(fromDepth, partitionCount)
+  const to = partitionCapacity(toDepth, partitionCount)
+  return to <= 0 ? 1 : (utilization * Math.max(0, from)) / to
 }
 
 // ============================================================================

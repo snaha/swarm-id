@@ -914,6 +914,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     }
 
     type DriveInternals = {
+      storageWorkQueue: Promise<void>
       ensureCanUpload(batchId?: string): void
       pendingLaneUpdates: Map<string, unknown>
       withModeAwareWriteLock<T>(
@@ -924,6 +925,13 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     }
 
     const internals = () => proxy as unknown as DriveInternals
+
+    /** Every reconcile queued so far has run, and whatever those queued. */
+    const reconciled = async (): Promise<void> => {
+      const queue = internals().storageWorkQueue
+      await queue
+      if (internals().storageWorkQueue !== queue) await reconciled()
+    }
 
     // `coordinatorFor` reads every coordinator built, so only this test's.
     beforeEach(() => {
@@ -1679,6 +1687,43 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           })
           await flushBus()
           expect(stamperDepthsFor(BATCH_ID_HEX)).toHaveLength(2)
+        })
+
+        // The record still names the shallower depth: the identity site
+        // writes the deeper one back, and it may not be open.
+        it("says how full the drive is at that depth", async () => {
+          const FULLEST = partitionCapacity(STORED_DEPTH, 2) + 1
+          nextStamper()
+          await connectWithTwoDrives()
+          await vi.waitFor(() =>
+            expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
+          )
+          const resized = nextStamper()
+          chainDepth(RESIZED_DEPTH)
+          await getDrives("g-resized")
+          await vi.waitFor(() =>
+            expect(stamperDepthsFor(BATCH_ID_HEX)).toHaveLength(2),
+          )
+          await vi.waitFor(() =>
+            expect(
+              vi
+                .mocked(BatchWriteCoordinator)
+                .mock.results.filter(
+                  (result) =>
+                    (result.value as CoordinatorFake).batchId === BATCH_ID_HEX,
+                ),
+            ).toHaveLength(2),
+          )
+          resized.dataCounters[0] = FULLEST
+
+          await coordinatorFor(BATCH_ID_HEX)!.deps.flushStamperState()
+
+          expect(await getDrives("g-written")).toMatchObject({
+            depth: RESIZED_DEPTH,
+            utilization: FULLEST / partitionCapacity(RESIZED_DEPTH, 2),
+          })
+          // As for the tests that record a figure, below
+          await reconciled()
         })
       })
 
@@ -2738,6 +2783,92 @@ describe("SwarmIdProxy partitioned write enablement", () => {
 
       await vi.waitFor(() => expect(second.teardown).toHaveBeenCalled())
       expect(first.teardown).not.toHaveBeenCalled()
+    })
+
+    // What Swarm ID shows as "% used" and warns on as "Storage full" (#1176).
+    describe("records how full a drive is after a write", () => {
+      const BUCKET = 5
+      const HALF_FULL = 64
+      const capacity = partitionCapacity(
+        makeSyncedAccount().postageStamps[0].depth,
+        2,
+      )
+      const storedUtilization = (batchId: string) =>
+        (
+          createAccountsStorageManager().load()[0] as SignedInAccount
+        ).postageStamps.find((stamp) => stamp.batchID.toHex() === batchId)
+          ?.utilization
+      // The proxy reconciles with the account it just wrote. Left running, that
+      // builds a write path during the next test, with the stamper queued there.
+      afterEach(() => reconciled())
+
+      it("from the counters the write went to, on that drive only", async () => {
+        const stamper = nextStamper()
+        await connectWithTwoDrives()
+        stamper.dataCounters[BUCKET] = HALF_FULL
+
+        await coordinatorFor(BATCH_ID_HEX)!.deps.flushStamperState()
+
+        expect(storedUtilization(BATCH_ID_HEX)).toBe(HALF_FULL / capacity)
+        expect(storedUtilization(SECOND_BATCH_ID_HEX)).toBe(0)
+      })
+
+      it("keeps the fuller partition's figure when another is written", async () => {
+        const stamper = nextStamper()
+        await connectWithTwoDrives()
+        const { deps } = coordinatorFor(BATCH_ID_HEX)!
+        stamper.dataCounters[BUCKET] = HALF_FULL
+        await deps.flushStamperState()
+
+        stamper.currentPartition = 1
+        stamper.dataCounters = new Uint32Array(NUM_BUCKETS)
+        stamper.dataCounters[BUCKET] = 1
+        await deps.flushStamperState()
+
+        expect(storedUtilization(BATCH_ID_HEX)).toBe(HALF_FULL / capacity)
+      })
+
+      // Every write to the account document makes the other tabs of the
+      // account publish it, so one that changes nothing must not happen.
+      it("writes nothing while the fullest bucket stays the same", async () => {
+        const stamper = nextStamper()
+        await connectWithTwoDrives()
+        const { deps } = coordinatorFor(BATCH_ID_HEX)!
+        stamper.dataCounters[BUCKET] = HALF_FULL
+        await deps.flushStamperState()
+        expect(storedUtilization(BATCH_ID_HEX)).toBe(HALF_FULL / capacity)
+        const setItem = vi.spyOn(localStorageFake, "setItem")
+
+        stamper.dataCounters[BUCKET + 1] = 1
+        await deps.flushStamperState()
+
+        expect(setItem).not.toHaveBeenCalled()
+      })
+
+      it("in a partitioned session, whose account is not in storage", async () => {
+        // The handover can build the write path twice, the second replacing
+        // the first.
+        const stampers = [nextStamper(), nextStamper()]
+        await connectPartitionedAt(Date.now())
+        await vi.waitFor(() =>
+          expect(coordinatorFor(BATCH_ID_HEX)).toBeDefined(),
+        )
+        for (const { dataCounters } of stampers) {
+          dataCounters[BUCKET] = HALF_FULL
+        }
+
+        await coordinatorFor(BATCH_ID_HEX)!.deps.flushStamperState()
+        await dispatch(
+          { type: "getDrives", requestId: "drives" },
+          PARENT_ORIGIN,
+          parentWindow,
+        )
+
+        const [answer] = messagesOfType("getDrivesResponse")
+        expect((answer.drives as Drive[])[0].utilization).toBe(
+          HALF_FULL / capacity,
+        )
+      })
     })
 
     it("folds a utilization delta into the drive it names", async () => {

@@ -688,3 +688,51 @@ describe('Account.applyRefreshed deletion verdict', () => {
     expect(account.deleted).toBe(false)
   })
 })
+
+describe('how full a drive is', () => {
+  const BATCH = new BatchId('cc'.repeat(32))
+  const addDrive = (utilization: number, depth: number, partitionCount = 2) => {
+    const account = accountsStore.add({ ...signedInRecord(), partitionCount })
+    account.addStamp({
+      batchID: BATCH,
+      signerKey: new PrivateKey('22'.repeat(32)),
+      utilization,
+      usable: true,
+      depth,
+      amount: 1n,
+      bucketDepth: 16,
+      blockNumber: 1,
+      immutableFlag: false,
+      exists: true,
+    })
+    return account
+  }
+  const utilization = () => (stored()[0] as SignedInAccount).postageStamps[0]?.utilization
+
+  it('drops when the drive is resized', () => {
+    const account = addDrive(1, 20)
+    account.updateStamp(BATCH, { depth: 21 })
+    // A partition's bucket holds 7 chunks at depth 20 and 15 at depth 21.
+    expect(utilization()).toBeCloseTo(7 / 15)
+  })
+
+  it('drops by the room of a batch that is not split, for an account with one partition', () => {
+    const account = addDrive(1, 20, 1)
+    account.updateStamp(BATCH, { depth: 21 })
+    expect(utilization()).toBeCloseTo(15 / 31)
+  })
+
+  it('stays as it was when only the lifespan changes', () => {
+    const account = addDrive(0.5, 20)
+    account.updateStamp(BATCH, { batchTTL: 100 })
+    expect(utilization()).toBe(0.5)
+  })
+
+  it('never falls on a write to an emptier partition', () => {
+    const account = addDrive(0.5, 20)
+    account.updateStampUtilization(BATCH, 0.1)
+    expect(utilization()).toBe(0.5)
+    account.updateStampUtilization(BATCH, 0.6)
+    expect(utilization()).toBe(0.6)
+  })
+})

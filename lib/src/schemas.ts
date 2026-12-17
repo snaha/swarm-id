@@ -217,6 +217,8 @@ export const PostageStampSchemaV1 = z.object({
   // carry old batch fields past a concurrent dilute/top-up, nor resurrect a
   // tombstone. Optional: unnamed/never-renamed stamps have none.
   nameUpdatedAt: z.number().optional(),
+  // The fullest bucket's fill, of what one partition may write into it at
+  // `depth`: past 1 while `depth` trails the batch's own.
   utilization: z.number(),
   usable: z.boolean(),
   depth: z.number(),

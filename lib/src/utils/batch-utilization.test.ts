@@ -18,14 +18,13 @@ import {
   extractChunk,
   getChunkIndexForBucket,
   getChunkLayout,
-  hasBucketCapacity,
-  updateAfterWrite,
   calculateUtilization,
   initializeBatchUtilization,
   MIN_USABLE_BATCH_DEPTH,
   MIN_USABLE_PARTITION_CAPACITY,
   mergeChunk,
   serializeUint32Array,
+  utilizationAtDepth,
 } from "./batch-utilization"
 import { EthAddress, PrivateKey } from "@ethersphere/bee-js"
 import { uint8ArrayToHex } from "./hex"
@@ -1225,49 +1224,22 @@ describe("UtilizationAwareStamper synced reference", () => {
   })
 })
 
-describe("hasBucketCapacity (partition-aware, #416)", () => {
-  // dataCounters hold the per-partition `j`, so capacity is the partition's
-  // lane (partitionCapacity), NOT the raw slots-per-bucket.
-  const DEPTH = 24 // 2^(24-16)=256 slots/bucket → partitionCapacity(2)=127
-
-  it("is full when j reaches the partition capacity, not the raw slot count", () => {
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    expect(hasBucketCapacity(cap - 1, DEPTH, PARTITION_COUNT)).toBe(true)
-    // j === cap means the lane is full — the bug let this through (127 < 256).
-    expect(hasBucketCapacity(cap, DEPTH, PARTITION_COUNT)).toBe(false)
+describe("utilizationAtDepth", () => {
+  it("leaves the figure alone when the depth does not change", () => {
+    expect(utilizationAtDepth(0.5, 21, 21, PARTITION_COUNT)).toBe(0.5)
   })
 
-  it("defaults to PARTITION_COUNT so callers get the partitioned capacity", () => {
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    expect(hasBucketCapacity(cap, DEPTH)).toBe(false)
+  it("measures by the room the account's partitions have", () => {
+    // A bucket holds 7 chunks at depth 20 and 15 at depth 21 for one of two
+    // partitions, 15 and 31 for a batch that is not split.
+    expect(utilizationAtDepth(1, 20, 21, 2)).toBeCloseTo(7 / 15)
+    expect(utilizationAtDepth(1, 20, 21, 1)).toBeCloseTo(15 / 31)
   })
 
-  it("K=1 uses the full lane (raw slots minus the reserved slot)", () => {
-    const cap = partitionCapacity(DEPTH, 1)
-    expect(hasBucketCapacity(cap - 1, DEPTH, 1)).toBe(true)
-    expect(hasBucketCapacity(cap, DEPTH, 1)).toBe(false)
-  })
-})
-
-describe("updateAfterWrite capacity guard (#416)", () => {
-  const cache = {
-    getAllChunks: async () => [],
-    putChunk: async () => undefined,
-  } as unknown as UtilizationStoreDB
-
-  it("throws 'Bucket is full' at the partition capacity, before bee-js would", async () => {
-    const DEPTH = 20 // 2^(20-16)=16 slots/bucket → partitionCapacity(2)=7
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    const BUCKET = 0x1234
-    // Distinct content-addressed chunks that all hash into the same bucket.
-    const chunks = Array.from({ length: cap + 1 }, (_, i) => {
-      const c = makeAddressInBucket(BUCKET, i)
-      return {
-        address: { toUint8Array: () => c },
-      } as unknown as Parameters<typeof updateAfterWrite>[1][number]
-    })
-    await expect(
-      updateAfterWrite(TEST_BATCH_ID, chunks, DEPTH, { cache }),
-    ).rejects.toThrow(/is full/)
+  it("is not capped, so a figure taken to a shallower depth comes back whole", () => {
+    const deep = 10 / partitionCapacity(21, 2)
+    const shallow = utilizationAtDepth(deep, 21, 20, 2)
+    expect(shallow).toBeCloseTo(10 / 7)
+    expect(utilizationAtDepth(shallow, 20, 21, 2)).toBeCloseTo(deep)
   })
 })

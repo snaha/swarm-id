@@ -87,7 +87,11 @@ export async function refreshAccountFromSwarm(accountId: string): Promise<Refres
       mergeConnectedApps(account.connectedApps, state.connectedApps),
       account.connectedApps,
     )
-    const mergedStamps = mergePostageStamps(account.postageStamps, state.postageStamps)
+    const mergedStamps = mergePostageStamps(
+      account.postageStamps,
+      state.postageStamps,
+      account.partitionCount ?? 1,
+    )
     // Keep *this* device first-class even if no feed lists it yet.
     const mergedDevices = mergeDevices(
       mergeDevicesList(account.devices, state.devices),

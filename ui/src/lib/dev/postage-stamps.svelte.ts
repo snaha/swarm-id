@@ -23,14 +23,12 @@ import { accountsStore } from '$lib/stores/accounts.svelte'
 let utilizationStore: UtilizationStoreDB | undefined
 
 /**
- * The tab's ONE utilization cache, shared with `sync.svelte.ts` — both reach
- * the same IndexedDB database, so a second instance is a second connection to
- * it for nothing.
+ * The tab's ONE utilization cache: a second instance is a second connection
+ * to the same IndexedDB database for nothing.
  *
- * @throws off the browser, where there is no IndexedDB to open. Callers that
- *   can run during SSR check `browser` before asking.
+ * @throws off the browser, where there is no IndexedDB to open.
  */
-export const getUtilizationStore = () => {
+const getUtilizationStore = () => {
   if (!browser) {
     throw new Error('Utilization store not available (browser only)')
   }

@@ -558,6 +558,45 @@ describe("mergeSnapshotWithRemote — apps / stamps", () => {
   })
 })
 
+// The figure is the fullest bucket a device has seen, and each device sees its
+// own partition: the merge keeps the highest, whichever record wins.
+describe("mergeSnapshotWithRemote — how full a drive is", () => {
+  const BATCH = "bd".repeat(32)
+  const merged = (local: PostageStamp, remote: PostageStamp) =>
+    mergeSnapshotWithRemote(
+      makeSnapshot({ postageStamps: [local], partitionCount: 2 }),
+      makeSnapshot({ postageStamps: [remote], partitionCount: 2 }),
+    ).postageStamps[0]
+
+  it("is not lowered by a peer's newer record", () => {
+    const result = merged(
+      { ...makeStamp(BATCH), utilization: 0.9, updatedAt: 2_000_000 },
+      { ...makeStamp(BATCH), utilization: 0.1, updatedAt: 5_000_000 },
+    )
+    expect(result.updatedAt).toBe(5_000_000)
+    expect(result.utilization).toBe(0.9)
+  })
+
+  it("rises to a peer's figure, though ours is the newer record", () => {
+    const result = merged(
+      { ...makeStamp(BATCH), utilization: 0.1, updatedAt: 5_000_000 },
+      { ...makeStamp(BATCH), utilization: 0.9, updatedAt: 2_000_000 },
+    )
+    expect(result.updatedAt).toBe(5_000_000)
+    expect(result.utilization).toBe(0.9)
+  })
+
+  it("is brought to the depth of the record that wins", () => {
+    // A partition's bucket holds 7 chunks at depth 20 and 15 at depth 21.
+    const result = merged(
+      { ...makeStamp(BATCH), depth: 20, utilization: 1 },
+      { ...makeStamp(BATCH), depth: 21, utilization: 0, updatedAt: 5_000_000 },
+    )
+    expect(result.depth).toBe(21)
+    expect(result.utilization).toBeCloseTo(7 / 15)
+  })
+})
+
 describe("mergeSnapshotWithRemote — scalar metadata fields", () => {
   it("local wins for accountName / partitionCount", () => {
     const result = mergeSnapshotWithRemote(
