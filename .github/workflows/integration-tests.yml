@@ -9,6 +9,7 @@ on:
       - 'multichain/**'
       - 'ui/tests/**'
       - 'ui/playwright.cluster.config.ts'
+      - 'package.json' # pins the cluster's Bee version
       - 'pnpm-lock.yaml'
       - '.github/workflows/integration-tests.yml'
 
