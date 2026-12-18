@@ -11,7 +11,7 @@
  *
  * Runs under `playwright.devices.config.ts`, with the same rig.
  */
-import { type Page, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 import { Device, UPLOAD_TIMEOUT_MS, readFromBee, rigUp } from './devices-rig'
 import {
@@ -43,11 +43,12 @@ test.skip(
 
 /**
  * How many stamps the device has counted, summed over the buckets of every
- * batch in its cache (one account, one drive here). Read from the identity
- * origin's IndexedDB, which the proxy iframe shares.
+ * batch in its cache (one account, one drive here). Read in the demo's proxy
+ * iframe, which saves them: a browser that partitions storage keeps that
+ * store apart from the identity site's own pages (#1215).
  */
-function cachedStampCount(identity: Page): Promise<number> {
-  return identity.evaluate(
+function cachedStampCount(device: Device): Promise<number> {
+  return device.proxyFrame().evaluate(
     () =>
       new Promise<number>((resolve, reject) => {
         const open = indexedDB.open('swarm-utilization-store')
@@ -83,7 +84,7 @@ async function uploadResizeUpload(device: Device) {
   expect(await device.partition(), 'the upload left no partition held').toBeDefined()
 
   await identity.goto('/')
-  const stampedBefore = await cachedStampCount(identity)
+  const stampedBefore = await cachedStampCount(device)
   expect(stampedBefore, 'nothing was cached for the first upload').toBeGreaterThan(0)
   await identity.getByRole('tab', { name: 'Storage' }).click()
   await identity.getByRole('button', { name: 'Expand drive' }).click()
@@ -105,7 +106,7 @@ async function uploadResizeUpload(device: Device) {
   // The device's own count of what it stamped: carried over the resize and
   // counted on from there. Misread rows show up as counts in the tens of
   // thousands, or as a total that went down.
-  const stampedAfter = await cachedStampCount(identity)
+  const stampedAfter = await cachedStampCount(device)
   expect(stampedAfter, 'the cached counters did not survive the resize').toBeGreaterThan(
     stampedBefore,
   )

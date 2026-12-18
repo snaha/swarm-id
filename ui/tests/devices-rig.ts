@@ -174,7 +174,11 @@ export class Device {
       // Once only: the script runs on every page load in the context, and the
       // device's own store moves on from the seed — its connection to the demo
       // is written there by the popup, and re-seeding would erase it.
+      // And in the identity site's own pages only: a script here runs in
+      // every frame, and the store of an iframe a browser partitions never
+      // held the account.
       await context.addInitScript((state: Seed) => {
+        if (window.top !== window.self) return
         if (localStorage.getItem('swarm-id-accounts')) return
         if (state.accounts) localStorage.setItem('swarm-id-accounts', state.accounts)
         if (state.current) localStorage.setItem('swarm-id-current-account-v2', state.current)
@@ -365,7 +369,7 @@ export class Device {
     }, ms)
   }
 
-  private proxyFrame(page: Page) {
+  proxyFrame(page: Page = this.page) {
     const proxy = page.frames().find((frame) => frame.url().startsWith(ID_ORIGIN))
     if (!proxy) throw new Error(`${this.label}: no proxy iframe`)
     return proxy

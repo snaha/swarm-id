@@ -407,6 +407,9 @@ importers:
       knip:
         specifier: 5.88.1
         version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
+      playwright-core:
+        specifier: 1.57.0
+        version: 1.57.0
       prettier:
         specifier: 3.7.3
         version: 3.7.3
