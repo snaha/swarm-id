@@ -21,6 +21,7 @@ import {
   type SyncedAccount,
   appSessionDuration,
   deriveSecret,
+  markAppStorageApart,
   serializeSyncedAccount,
   stampClocks,
   stampsReachableByApp,
@@ -122,6 +123,9 @@ function sendSecretToOpener(account: Account, request: ConnectRequest, appSecret
   if (!request.partitionChallenge || !window.opener) {
     return
   }
+  // The identity site's own pages learn here that apps' uploads leave no
+  // counters in their store (#1215).
+  markAppStorageApart()
   const message = {
     type: 'setSecret',
     appOrigin: request.appOrigin,

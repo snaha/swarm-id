@@ -26,6 +26,7 @@ import {
   updateAfterWrite,
   calculateUtilization,
   UtilizationAwareStamper,
+  PARTITION_COUNT,
 } from "../utils/batch-utilization"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
 import type {
@@ -36,6 +37,10 @@ import type { SyncResult } from "./types"
 import { accountToStateSnapshot } from "../utils/account-state-snapshot"
 import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import { withTimeout } from "../utils/promise"
+import {
+  PUBLISHED_COUNTER_READ_TIMEOUT_MS,
+  readPublishedCounter,
+} from "./published-counter"
 import type { PostageStamp } from "../schemas"
 import {
   BatchWriteCoordinator,
@@ -73,6 +78,15 @@ export interface SyncAccountOptions {
    * is taken by asking over the bus: without this the sync skips.
    */
   lanes?: () => BusLanes | undefined
+
+  /**
+   * Whether apps in this browser keep their storage apart from this page's
+   * (Safari). Their uploads then leave no counters here, so a drive's used
+   * share is also read from what its lanes published (#1215). That read asks
+   * the node for entries that are not there, which takes seconds on a real
+   * network: no other browser pays for it.
+   */
+  appsHaveOwnStorage?: () => boolean
 }
 
 /**
@@ -119,6 +133,7 @@ export function createSyncAccount(
   async function handleUtilizationUpdate(
     accountId: string,
     chunkAddresses: Uint8Array[],
+    keys: { backupSigner: PrivateKey; swarmEncryptionKey: Uint8Array },
   ): Promise<void> {
     // Get account
     const account = accountsStore.getAccount(new EthAddress(accountId))
@@ -162,6 +177,37 @@ export function createSyncAccount(
 
     // Update stamp in store (without triggering sync)
     postageStampsStore.updateStampUtilization(batchID, newUtilization)
+
+    if (!options.appsHaveOwnStorage?.()) return
+    // Not awaited: the sync holds a lane meanwhile.
+    void Promise.all(
+      Array.from({ length: PARTITION_COUNT }, (_, partition) =>
+        withTimeout(
+          readPublishedCounter({ bee, ...keys, batchId: batchID, partition }),
+          PUBLISHED_COUNTER_READ_TIMEOUT_MS,
+          "Reading how full the drive is timed out.",
+        ),
+      ),
+    )
+      .then((lanes) => {
+        const fullest = Math.max(
+          newUtilization,
+          ...lanes.map((lane) =>
+            lane
+              ? calculateUtilization(
+                  { ...utilizationState, dataCounters: lane.dataCounters },
+                  stamp.depth,
+                )
+              : 0,
+          ),
+        )
+        if (fullest > newUtilization) {
+          postageStampsStore.updateStampUtilization(batchID, fullest)
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn("[SyncCoordinator] Published counters not read:", error)
+      })
   }
 
   /**
@@ -352,7 +398,10 @@ export function createSyncAccount(
                 (d) => d.deviceId === deviceId,
               ),
               onChunksUploaded: (addresses) =>
-                handleUtilizationUpdate(accountId, addresses),
+                handleUtilizationUpdate(accountId, addresses, {
+                  backupSigner: accountKey,
+                  swarmEncryptionKey: hexToUint8Array(encryptionKey),
+                }),
             }),
           { wait: "skip" },
         ),
