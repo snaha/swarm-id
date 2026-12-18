@@ -97,6 +97,13 @@
           { label: 'ACT Ref', value: actResult.actReference },
           { label: 'Grantee List Ref', value: actResult.granteeListReference },
         ],
+        code: `curl "http://localhost:1633/bzz/${actResult.encryptedReference}/" \\
+  -H "Swarm-Act: true" \\
+  -H "Swarm-Act-Publisher: ${actResult.publisherPubKey}" \\
+  -H "Swarm-Act-History-Address: ${actResult.historyReference}"`,
+        codeDark: true,
+        status: 'A Bee node that is a grantee can download it (curl):',
+        statusVariant: 'success' as const,
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -121,7 +128,10 @@
     />
     <p class="text-xs text-muted-foreground">
       Grantees are SwarmID users — copy an app key (this app only) or a sharing key (every app they
-      use) from the Account tab.
+      use) from the Account tab. A Bee node can be a grantee too:
+      <code class="bg-muted px-1 rounded"
+        >curl -s http://localhost:1633/addresses | jq -r '.publicKey'</code
+      >
     </p>
     <div class="flex items-start gap-2">
       <Checkbox bind:checked={publishAsIdentity} id="publish-as-identity" />

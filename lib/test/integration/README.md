@@ -105,6 +105,10 @@ independent and can run in any order against the shared node.
   a stamp the batch owner did not sign being refused at the queen and through
   the gateway alike (`user-stamp-gateway.test.ts`)
 
+- ACT: publish, read, add and revoke through the node, the node reading the
+  library's ACT as a grantee over `/bytes` and `/bzz`, and the library reading
+  an ACT the node published (`act.test.ts`)
+
 ### Not covered
 
 - **Tags through a gateway.** gateway-proxy does not proxy `/tags`, so
@@ -120,7 +124,7 @@ independent and can run in any order against the shared node.
 
 ## Next steps
 
-Natural extensions: sequential/epoch feeds, ACT, and manifests. These need
+Natural extensions: sequential/epoch feeds and manifests. These need
 network push and retrieval to work, which is why they waited on a multi-node
 cluster; `dev:cluster:start` has run queen + 3 full workers with public
 reachability since bee-compose 0.1.4, so the original blocker is gone and the
