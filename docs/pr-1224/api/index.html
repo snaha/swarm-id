@@ -3481,8 +3481,10 @@ the chunk key first:</p>
 <p>Revokes access from grantees by removing them from the ACT.</p>
 <p>Revocation rotates the access key. The content reference is decrypted at the latest version and
 sealed again under the new key, so pass the <code dir="auto">encryptedReference</code> returned by the latest upload or
-revoke: the returned <code dir="auto">encryptedReference</code> and <code dir="auto">timestamp</code> replace it. Each reference is sealed under
-its own nonce, so sealing the same content again exposes no keystream.</p>
+revoke: the returned <code dir="auto">encryptedReference</code> and <code dir="auto">timestamp</code> replace it. An earlier one is refused with
+code <code dir="auto">invalid-request</code> and nothing written: it would decrypt at the latest version to a reference to
+nothing, without an error to tell. Each reference is sealed under its own nonce, so sealing the same
+content again exposes no keystream.</p>
 <aside aria-label="Revocation is forward-only" class="starlight-aside starlight-aside--caution"><p class="starlight-aside__title" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" class="starlight-aside__icon"><path d="M12 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm10.67 1.47-8.05-14a3 3 0 0 0-5.24 0l-8 14A3 3 0 0 0 3.94 22h16.12a3 3 0 0 0 2.61-4.53Zm-1.73 2a1 1 0 0 1-.88.51H3.94a1 1 0 0 1-.88-.51 1 1 0 0 1 0-1l8-14a1 1 0 0 1 1.78 0l8.05 14a1 1 0 0 1 .05 1.02v-.02ZM12 8a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0V9a1 1 0 0 0-1-1Z"/></svg>Revocation is forward-only</p><div class="starlight-aside__content"><p>Revoking a grantee <strong>does not take back access to content already published</strong>. History is
 immutable, so the earlier <code dir="auto">encryptedReference</code> stays readable, at its own timestamp, to whoever was
 a grantee then. What revocation stops is access to what is sealed <em>after</em> it.</p><p>If content must become unreadable to a former grantee, it has to be re-uploaded as new content
@@ -3508,7 +3510,7 @@ under a new ACT.</p></div></aside>
 <td><code dir="auto">encryptedReference</code></td>
 <td><code dir="auto">string</code></td>
 <td>Yes</td>
-<td>The encrypted reference returned by the latest upload or revoke</td>
+<td>The encrypted reference returned by the latest upload or revoke (162 hex chars, version 1); an earlier or a legacy one is refused</td>
 </tr>
 <tr>
 <td><code dir="auto">revokeGrantees</code></td>
