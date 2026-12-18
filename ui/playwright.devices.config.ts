@@ -24,6 +24,9 @@ import { PARTITIONED_ENV } from './tests/webkit-partitioned'
  *   DEVICE_BROWSERS=chromium,firefox,webkit pnpm test:devices
  *   DEVICE_BROWSERS=webkit-partitioned pnpm test:devices   # as Safari partitions
  *
+ * `webkit-partitioned` is run by hand: CI does not run it (a full run takes
+ * about 20 minutes).
+ *
  * One worker: every test in a file shares the same devices.
  */
 const BROWSERS = (process.env.DEVICE_BROWSERS ?? 'chromium').split(',')
