@@ -7,6 +7,23 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-18 ACT comes from core-sdk, and a revoke returns a new reference
+
+**Context.** The lib carried its own ACT implementation. Its access-key and grantee-list
+encryption took a keystream from the key alone, so two versions of an ACT shared one and a revoked
+grantee could recover the next access key (#408). Revocation therefore kept the access key and
+returned the content reference unchanged (#496). `@ethersphere/core-sdk` now ships ACT with a
+random nonce per ACT, per grantee list and per content reference (ethersphere/core-sdk#68).
+
+**Decision.** `lib/src/proxy/act` is an adapter over core-sdk's `Act`: it supplies chunk I/O and
+picks which of the session's key candidates an ACT names. The lib's own format is deleted, with no
+reader kept for it. A revoke rotates the access key and returns a new `encryptedReference`. The
+`beeCompatible` upload option is gone: the manifest under an ACT is always encrypted, because the
+ACT seals a 64-byte reference only. ACT references on the wire are 81 bytes (162 hex).
+
+**Why.** One implementation, shared with Bee's test vectors, instead of a second one to keep in
+step. Pre-production, so there is no data to migrate.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

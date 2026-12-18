@@ -204,15 +204,14 @@ export class Grantee {
   /**
    * Revokes grantees from an existing ACT.
    *
-   * This method removes public keys from the ACT's access list, producing a new
-   * ACT/history without the revoked entries.
+   * The ACT gets a new access key that the revoked keys are not given, and the
+   * content reference is sealed again under it: store the returned
+   * `encryptedReference` with the returned `historyReference`.
    *
    * IMPORTANT: Revocation cannot un-share already-published content. A former
    * grantee kept the access key while granted and the reference lives in
    * immutable history, so they can still decrypt content published before
    * revocation. Revocation only stops access to content published afterwards.
-   * The returned `encryptedReference` is unchanged — it is NOT re-encrypted, as
-   * that would leak the keystream to former grantees (#496).
    *
    * @param historyReference - The current history reference
    * @param encryptedReference - The current encrypted reference
@@ -220,7 +219,7 @@ export class Grantee {
    * @param options - Optional `batchID`: the drive the rotated history goes to (#862)
    * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
    * @returns A promise resolving to the new references after revocation
-   * @returns return.encryptedReference - The content reference, unchanged
+   * @returns return.encryptedReference - The new content reference, sealed under the rotated key
    * @returns return.historyReference - The new history reference after revocation
    * @returns return.granteeListReference - The new grantee list reference
    * @returns return.actReference - The new ACT reference after revocation
@@ -233,7 +232,7 @@ export class Grantee {
    * const revokeKeys = ['03a1b2c3...'] // Public keys to revoke
    * const result = await client.grantee.revoke(historyReference, encryptedReference, revokeKeys)
    * console.log('New History Reference:', result.historyReference)
-   * // encryptedReference is unchanged; historyReference/actReference are new
+   * // encryptedReference, historyReference and actReference are all new
    * ```
    */
   revoke(

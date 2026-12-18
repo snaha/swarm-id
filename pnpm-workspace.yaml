@@ -44,6 +44,9 @@ minimumReleaseAgeExclude:
 # svelte 3 and esbuild 0.19 (@web3-onboard/core, built against them), deepmerge
 # (no fixed release published).
 overrides:
+  # Unreleased: ethersphere/core-sdk#68 (ACT) built at 7fa8251, for bee-js too so
+  # there is one copy. Replace both this and lib's dependency with the release.
+  '@ethersphere/core-sdk': file:lib/vendor/ethersphere-core-sdk-act-7fa8251.tgz
   axios@^1: 1.21.0
   # bnc-sdk only calls SHA1, so the PBKDF2 flaw is unreachable; 2.x keeps SHA1
   # on the default export, which is all it imports.
