@@ -257,9 +257,6 @@ import {
   addGranteesToAct,
   revokeGranteesFromAct,
   getGranteesFromAct,
-  parseCompressedPublicKey,
-  publicKeyFromPrivate,
-  compressPublicKey,
 } from "./proxy/act"
 
 /**
@@ -4012,12 +4009,10 @@ export class SwarmIdProxy {
 
     let appKey: ConnectionInfo["appKey"] = undefined
     if (this.authenticated && this.appSecret) {
-      const privKeyBytes = hexToUint8Array(this.appSecret)
-      const { x, y } = publicKeyFromPrivate(privKeyBytes)
-      const compressed = compressPublicKey(x, y)
+      const publicKey = new PrivateKey(this.appSecret).publicKey()
       appKey = {
-        address: new PrivateKey(this.appSecret).publicKey().address().toHex(),
-        publicKey: uint8ArrayToHex(compressed),
+        address: publicKey.address().toHex(),
+        publicKey: publicKey.toCompressedHex(),
       }
     }
 
@@ -6324,11 +6319,6 @@ export class SwarmIdProxy {
       const batchID = options?.batchID
       this.ensureCanUpload(batchID)
 
-      // Parse grantee public keys from compressed hex
-      const granteePublicKeys = grantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
       // The app key publishes unless the dApp asked for the identity-level
       // key, which the user may have switched off for this app (#885)
       if (
@@ -6344,8 +6334,6 @@ export class SwarmIdProxy {
       if (!publisherPrivateKey) {
         throw new Error("No sharing key: this session carries no account")
       }
-      const beeCompatible = options?.beeCompatible === true
-
       const {
         result: { actResult, contentUpload },
         stampedChunks,
@@ -6398,7 +6386,8 @@ export class SwarmIdProxy {
               })
               return {}
             },
-            { encrypt: !beeCompatible },
+            // The ACT seals a 64-byte reference only
+            { encrypt: true },
           )
 
           // Step 4: Use manifest reference for ACT encryption
@@ -6411,8 +6400,12 @@ export class SwarmIdProxy {
             target,
             manifestReferenceBytes,
             publisherPrivateKey,
-            granteePublicKeys,
-            options,
+            grantees,
+            {
+              pin: options?.pin,
+              deferred: options?.deferred,
+              tag: options?.tag,
+            },
             requestOptions,
           )
 
@@ -6558,11 +6551,6 @@ export class SwarmIdProxy {
 
       const publisherPrivateKey = this.actKeys("writeAccess")
 
-      // Parse grantee public keys from compressed hex
-      const newGranteePublicKeys = grantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
       // Add grantees to ACT
       const { result, stampedChunks } = await this.withCountedWrite(
         { event, message, useWorkers: true },
@@ -6572,7 +6560,7 @@ export class SwarmIdProxy {
             this.bee,
             historyReference,
             publisherPrivateKey,
-            newGranteePublicKeys,
+            grantees,
             undefined,
             requestOptions,
           )
@@ -6611,12 +6599,7 @@ export class SwarmIdProxy {
 
       const publisherPrivateKey = this.actKeys("writeAccess")
 
-      // Parse grantee public keys from compressed hex
-      const revokePublicKeys = revokeGrantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
-      // Revoke grantees from ACT (drops their entries; reference unchanged, #496)
+      // Revoke grantees from ACT: a new access key, and the reference sealed under it
       const { result, stampedChunks } = await this.withCountedWrite(
         { event, message, useWorkers: true },
         async (target) => {
@@ -6626,7 +6609,7 @@ export class SwarmIdProxy {
             historyReference,
             encryptedReference,
             publisherPrivateKey,
-            revokePublicKeys,
+            revokeGrantees,
             undefined,
             requestOptions,
           )

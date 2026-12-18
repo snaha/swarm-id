@@ -40,6 +40,13 @@ export const ReferenceSchema = z
     message:
       "Reference must be 64 hex chars (32 bytes) or 128 hex chars (64 bytes for encrypted)",
   })
+// A reference published under an ACT: 32 or 64 bytes as Bee wrote them before
+// version 1, or 81 bytes (encrypted reference, 16-byte nonce, version byte)
+export const ActReferenceSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{64}$|^[0-9a-fA-F]{128}$|^[0-9a-fA-F]{162}$/, {
+    message: "ACT reference must be 64, 128 or 162 hex chars",
+  })
 export const BatchIdSchema = hexString(64) // 32 bytes
 export const AddressSchema = hexString(40) // 20 bytes
 export const PrivateKeySchema = hexString(64) // 32 bytes
