@@ -22,12 +22,15 @@
     encryptedRef?: string
     historyRef?: string
     publisherPubKey?: string
+    /** The ACT version to read, Unix seconds; empty reads the latest */
+    timestamp?: string
   }
 
   let {
     encryptedRef = $bindable(''),
     historyRef = $bindable(''),
     publisherPubKey = $bindable(''),
+    timestamp = $bindable(''),
   }: Props = $props()
 
   let result = $state<ResultData | undefined>(undefined)
@@ -35,6 +38,8 @@
 
   const REFERENCE_LENGTH = 64
   const ENCRYPTED_REFERENCE_LENGTH = 128
+  /** Bee's version-1 ACT reference: 81 bytes */
+  const ACT_REFERENCE_LENGTH = 162
   const COMPRESSED_PUBKEY_LENGTH = 66
 
   async function handleDownload() {
@@ -43,9 +48,10 @@
     const ref = encryptedRef.trim()
     const hist = historyRef.trim()
     const pub = publisherPubKey.trim().replace(/^0x/i, '')
+    const at = timestamp.trim()
 
-    if (!ref || (ref.length !== REFERENCE_LENGTH && ref.length !== ENCRYPTED_REFERENCE_LENGTH)) {
-      error = `Invalid encrypted reference (must be ${REFERENCE_LENGTH} or ${ENCRYPTED_REFERENCE_LENGTH} hex chars)`
+    if (!ref || ref.length !== ACT_REFERENCE_LENGTH) {
+      error = `Invalid encrypted reference (must be ${ACT_REFERENCE_LENGTH} hex chars)`
       logStore.log('Invalid encrypted reference', 'error')
       return
     }
@@ -62,6 +68,12 @@
       return
     }
 
+    if (at && !/^[1-9][0-9]*$/.test(at)) {
+      error = 'Invalid timestamp (Unix seconds, or empty for the latest version)'
+      logStore.log('Invalid timestamp', 'error')
+      return
+    }
+
     try {
       const client = clientStore.requireClient()
       logStore.log('Downloading ACT data...')
@@ -69,7 +81,7 @@
       logStore.log(`History Ref: ${hist}`)
       logStore.log(`Publisher Key: ${pub}`)
 
-      const data = await client.grantee.download(ref, hist, pub)
+      const data = await client.grantee.download(ref, hist, pub, at ? Number(at) : undefined)
       const text = new TextDecoder().decode(data)
 
       logStore.log(`ACT Download successful! (${data.length} bytes)`)
@@ -90,9 +102,13 @@
     </CardDescription>
   </CardHeader>
   <CardContent class="space-y-4">
-    <Input bind:value={encryptedRef} placeholder="Encrypted Reference (64 hex chars)" />
+    <Input bind:value={encryptedRef} placeholder="Encrypted Reference (162 hex chars)" />
     <Input bind:value={historyRef} placeholder="History Reference (64 hex chars)" />
     <Input bind:value={publisherPubKey} placeholder="Publisher Public Key (66 hex chars)" />
+    <Input
+      bind:value={timestamp}
+      placeholder="Timestamp (optional, Unix seconds; latest if empty)"
+    />
     <Button onclick={handleDownload} disabled={!clientStore.authenticated}>
       Download ACT Data
     </Button>

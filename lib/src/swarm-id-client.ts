@@ -3620,6 +3620,7 @@ export class SwarmIdClient {
       granteeListReference: string
       publisherPubKey: string
       actReference: string
+      timestamp: number
       tagUid?: number
       stampedChunks?: number
     }>(requestId, data, onProgress, (wire) => ({
@@ -3640,6 +3641,7 @@ export class SwarmIdClient {
       granteeListReference: response.granteeListReference,
       publisherPubKey: response.publisherPubKey,
       actReference: response.actReference,
+      timestamp: response.timestamp,
       tagUid: response.tagUid,
       stampedChunks: response.stampedChunks,
     }
@@ -3766,6 +3768,7 @@ export class SwarmIdClient {
       historyReference: string
       granteeListReference: string
       actReference: string
+      timestamp: number
       stampedChunks?: number
     }>({
       type: "actRevokeGrantees",
@@ -3782,6 +3785,7 @@ export class SwarmIdClient {
       historyReference: response.historyReference,
       granteeListReference: response.granteeListReference,
       actReference: response.actReference,
+      timestamp: response.timestamp,
       stampedChunks: response.stampedChunks,
     }
   }

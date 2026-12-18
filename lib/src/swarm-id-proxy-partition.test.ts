@@ -229,6 +229,7 @@ vi.mock("./proxy/act", async (importActual) => {
           historyReference: "h",
           granteeListReference: "g",
           actReference: "a",
+          timestamp: 1,
         }
       },
     ),

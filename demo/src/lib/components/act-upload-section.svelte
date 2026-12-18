@@ -26,6 +26,7 @@
       encryptedReference: string
       historyReference: string
       publisherPubKey: string
+      timestamp: number
     }) => void
   }
 
@@ -33,7 +34,6 @@
 
   let data = $state('Secret message for ACT test!')
   let granteesInput = $state('')
-  let beeCompatible = $state(true)
   let publishAsIdentity = $state(false)
   let result = $state<ResultData | undefined>(undefined)
   let error = $state<string | undefined>(undefined)
@@ -74,7 +74,6 @@
       const actResult = await client.grantee.upload(uint8Data, grantees, {
         ...clientStore.uploadTarget,
         deferred: clientStore.deferred,
-        beeCompatible,
         publisher: publishAsIdentity ? 'identity' : 'app',
       })
 
@@ -83,11 +82,13 @@
       logStore.log(`History Reference: ${actResult.historyReference}`)
       logStore.log(`Publisher Key: ${actResult.publisherPubKey}`)
       logStore.log(`ACT Reference: ${actResult.actReference}`)
+      logStore.log(`Timestamp: ${actResult.timestamp}`)
 
       onUploadResult?.({
         encryptedReference: actResult.encryptedReference,
         historyReference: actResult.historyReference,
         publisherPubKey: actResult.publisherPubKey,
+        timestamp: actResult.timestamp,
       })
 
       result = {
@@ -98,22 +99,16 @@
           { label: 'Publisher Key', value: actResult.publisherPubKey },
           { label: 'ACT Ref', value: actResult.actReference },
           { label: 'Grantee List Ref', value: actResult.granteeListReference },
+          { label: 'Timestamp', value: String(actResult.timestamp) },
         ],
-        ...(beeCompatible
-          ? {
-              code: `curl "http://localhost:1633/bzz/${actResult.encryptedReference}/" \\
+        code: `curl "http://localhost:1633/bzz/${actResult.encryptedReference}/" \\
   -H "Swarm-Act: true" \\
   -H "Swarm-Act-Publisher: ${actResult.publisherPubKey}" \\
-  -H "Swarm-Act-History-Address: ${actResult.historyReference}"`,
-              codeDark: true,
-              status: 'To download with Bee node (curl):',
-              statusVariant: 'success' as const,
-            }
-          : {
-              status:
-                'Bee node download disabled: use the ACT Download section (client-side decrypt).',
-              statusVariant: 'warning' as const,
-            }),
+  -H "Swarm-Act-History-Address: ${actResult.historyReference}" \\
+  -H "Swarm-Act-Timestamp: ${actResult.timestamp}"`,
+        codeDark: true,
+        status: 'To download with a Bee node, 2.8.5 or newer (curl):',
+        statusVariant: 'success',
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -136,26 +131,13 @@
       bind:value={granteesInput}
       placeholder="Grantee public keys (comma-separated, 66 hex chars each)"
     />
-    <div class="flex items-start gap-2">
-      <Checkbox bind:checked={beeCompatible} id="bee-compat" />
-      <Label for="bee-compat" class="cursor-pointer text-sm text-muted-foreground">
-        Bee-compatible ACT (enable Bee node /bzz download with ACT headers)
-      </Label>
-    </div>
-
-    {#if beeCompatible}
-      <p class="text-xs text-muted-foreground">
-        Get Bee node's public key:
-        <code class="bg-muted px-1 rounded"
-          >curl -s http://localhost:1633/addresses | jq -r '.publicKey'</code
-        >
-      </p>
-    {:else}
-      <p class="text-xs text-muted-foreground">
-        Grantees are SwarmID users — copy an app key (this app only) or a sharing key (every app
-        they use) from the Account tab.
-      </p>
-    {/if}
+    <p class="text-xs text-muted-foreground">
+      Grantees are SwarmID users — copy an app key (this app only) or a sharing key (every app they
+      use) from the Account tab — or a Bee node:
+      <code class="bg-muted px-1 rounded"
+        >curl -s http://localhost:1633/addresses | jq -r '.publicKey'</code
+      >
+    </p>
     <div class="flex items-start gap-2">
       <Checkbox bind:checked={publishAsIdentity} id="publish-as-identity" />
       <Label for="publish-as-identity" class="cursor-pointer text-sm text-muted-foreground">

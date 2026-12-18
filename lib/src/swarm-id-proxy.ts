@@ -257,9 +257,6 @@ import {
   addGranteesToAct,
   revokeGranteesFromAct,
   getGranteesFromAct,
-  parseCompressedPublicKey,
-  publicKeyFromPrivate,
-  compressPublicKey,
 } from "./proxy/act"
 
 /**
@@ -4012,12 +4009,10 @@ export class SwarmIdProxy {
 
     let appKey: ConnectionInfo["appKey"] = undefined
     if (this.authenticated && this.appSecret) {
-      const privKeyBytes = hexToUint8Array(this.appSecret)
-      const { x, y } = publicKeyFromPrivate(privKeyBytes)
-      const compressed = compressPublicKey(x, y)
+      const publicKey = new PrivateKey(this.appSecret).publicKey()
       appKey = {
-        address: new PrivateKey(this.appSecret).publicKey().address().toHex(),
-        publicKey: uint8ArrayToHex(compressed),
+        address: publicKey.address().toHex(),
+        publicKey: publicKey.toCompressedHex(),
       }
     }
 
@@ -6324,11 +6319,6 @@ export class SwarmIdProxy {
       const batchID = options?.batchID
       this.ensureCanUpload(batchID)
 
-      // Parse grantee public keys from compressed hex
-      const granteePublicKeys = grantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
       // The app key publishes unless the dApp asked for the identity-level
       // key, which the user may have switched off for this app (#885)
       if (
@@ -6344,7 +6334,6 @@ export class SwarmIdProxy {
       if (!publisherPrivateKey) {
         throw new Error("No sharing key: this session carries no account")
       }
-      const beeCompatible = options?.beeCompatible === true
 
       const {
         result: { actResult, contentUpload },
@@ -6387,7 +6376,8 @@ export class SwarmIdProxy {
             "website-index-document": DEFAULT_ACT_FILENAME,
           })
 
-          // Step 3: Upload the Mantaray manifest
+          // Step 3: Upload the Mantaray manifest, encrypted: an ACT seals
+          // only a 64-byte reference
           const manifestResult = await saveMantarayTree(
             manifest,
             async (chunkData) => {
@@ -6398,7 +6388,7 @@ export class SwarmIdProxy {
               })
               return {}
             },
-            { encrypt: !beeCompatible },
+            { encrypt: true },
           )
 
           // Step 4: Use manifest reference for ACT encryption
@@ -6409,9 +6399,10 @@ export class SwarmIdProxy {
           // Create ACT for the manifest (which points to the content)
           const actResultValue = await createActForContent(
             target,
+            this.bee,
             manifestReferenceBytes,
             publisherPrivateKey,
-            granteePublicKeys,
+            grantees,
             options,
             requestOptions,
           )
@@ -6434,6 +6425,7 @@ export class SwarmIdProxy {
         granteeListReference: actResult.granteeListReference,
         publisherPubKey: actResult.publisherPubKey,
         actReference: actResult.actReference,
+        timestamp: actResult.timestamp,
         tagUid: contentUpload.tagUid,
       })
     } catch (error) {
@@ -6558,11 +6550,6 @@ export class SwarmIdProxy {
 
       const publisherPrivateKey = this.actKeys("writeAccess")
 
-      // Parse grantee public keys from compressed hex
-      const newGranteePublicKeys = grantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
       // Add grantees to ACT
       const { result, stampedChunks } = await this.withCountedWrite(
         { event, message, useWorkers: true },
@@ -6572,7 +6559,7 @@ export class SwarmIdProxy {
             this.bee,
             historyReference,
             publisherPrivateKey,
-            newGranteePublicKeys,
+            grantees,
             undefined,
             requestOptions,
           )
@@ -6611,12 +6598,8 @@ export class SwarmIdProxy {
 
       const publisherPrivateKey = this.actKeys("writeAccess")
 
-      // Parse grantee public keys from compressed hex
-      const revokePublicKeys = revokeGrantees.map((hex) =>
-        parseCompressedPublicKey(hex),
-      )
-
-      // Revoke grantees from ACT (drops their entries; reference unchanged, #496)
+      // Revocation rotates the access key: the content reference comes back
+      // sealed under the new one, with the version it was sealed under
       const { result, stampedChunks } = await this.withCountedWrite(
         { event, message, useWorkers: true },
         async (target) => {
@@ -6626,7 +6609,7 @@ export class SwarmIdProxy {
             historyReference,
             encryptedReference,
             publisherPrivateKey,
-            revokePublicKeys,
+            revokeGrantees,
             undefined,
             requestOptions,
           )
@@ -6639,6 +6622,7 @@ export class SwarmIdProxy {
         requestId,
         stampedChunks,
         encryptedReference: result.encryptedReference,
+        timestamp: result.timestamp,
         historyReference: result.historyReference,
         granteeListReference: result.granteeListReference,
         actReference: result.actReference,

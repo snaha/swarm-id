@@ -18,6 +18,7 @@ import {
   openBridge,
   type BridgeGateway,
 } from "./bridge-test-utils"
+import { PrivateKey } from "@ethersphere/bee-js"
 import { SwarmIdClient } from "./swarm-id-client"
 import type { IframeToParentMessage, RequestOptions } from "./types"
 import { CHUNK_SIZE, STREAM_PIECE_SIZE } from "./proxy/chunking"
@@ -1221,19 +1222,51 @@ describe("streaming across the bridge", () => {
   })
 
   describe("actUploadData", () => {
+    /** Bee's version-1 ACT reference: 81 bytes */
+    const ACT_REFERENCE_HEX = 162
+
     it("takes a Blob and a stream, and they read back", async () => {
       const data = makeData(CHUNK_SIZE * 3 + 1)
 
       for (const input of [new Blob([data]), streamOf(data, 1000)]) {
         const result = await client.actUploadData(input, [])
+        expect(result.encryptedReference).toHaveLength(ACT_REFERENCE_HEX)
         expect(
           await client.actDownloadData(
             result.encryptedReference,
             result.historyReference,
             result.publisherPubKey,
+            result.timestamp,
           ),
         ).toEqual(data)
       }
+      expectNothingLeftBehind()
+    })
+
+    it("revokes, and the reference it returns reads at its timestamp", async () => {
+      const data = makeData(CHUNK_SIZE + 1)
+      const grantee = new PrivateKey("cd".repeat(32)).publicKey()
+      const uploaded = await client.actUploadData(data, [
+        grantee.toCompressedHex(),
+      ])
+
+      const revoked = await client.actRevokeGrantees(
+        uploaded.historyReference,
+        uploaded.encryptedReference,
+        [grantee.toCompressedHex()],
+      )
+
+      expect(revoked.encryptedReference).not.toBe(uploaded.encryptedReference)
+      expect(revoked.timestamp).toBeGreaterThan(uploaded.timestamp)
+      expect(
+        await client.actDownloadData(
+          revoked.encryptedReference,
+          revoked.historyReference,
+          uploaded.publisherPubKey,
+          revoked.timestamp,
+        ),
+      ).toEqual(data)
+      expect(await client.actGetGrantees(revoked.historyReference)).toEqual([])
       expectNothingLeftBehind()
     })
   })
