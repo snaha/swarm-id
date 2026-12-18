@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineConfig, devices } from '@playwright/test'
 
+import { PARTITIONED_ENV } from './tests/webkit-partitioned'
+
 /**
  * The device scenarios: three browser contexts of one account sharing two
  * write partitions (`tests/three-devices.test.ts`), and two of them writing
@@ -20,6 +22,7 @@ import { defineConfig, devices } from '@playwright/test'
  *   pnpm dev:local                      # cluster + chain + solver + apps
  *   pnpm test:devices                   # chromium
  *   DEVICE_BROWSERS=chromium,firefox,webkit pnpm test:devices
+ *   DEVICE_BROWSERS=webkit-partitioned pnpm test:devices   # as Safari partitions
  *
  * One worker: every test in a file shares the same devices.
  */
@@ -56,12 +59,17 @@ export default defineConfig({
       ...devices[
         name === 'firefox'
           ? 'Desktop Firefox'
-          : name === 'webkit'
+          : name.startsWith('webkit')
             ? 'Desktop Safari'
             : 'Desktop Chrome'
       ],
       ...(name === 'chromium'
         ? { launchOptions: { args: ['--disable-popup-blocking', '--no-sandbox', '--disable-gpu'] } }
+        : {}),
+      // WebKit with each iframe's storage apart from its origin's own pages,
+      // as in Safari (`tests/webkit-partitioned.ts`).
+      ...(name === 'webkit-partitioned'
+        ? { launchOptions: { env: { ...process.env, [PARTITIONED_ENV]: '1' } } }
         : {}),
     },
   })),
