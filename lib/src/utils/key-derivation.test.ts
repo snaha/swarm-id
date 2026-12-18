@@ -14,7 +14,7 @@ import {
   derivePostageSignerKey,
   derivePostageSignerKeySync,
 } from "./key-derivation"
-import { publicKeyFromPrivate, compressPublicKey } from "../proxy/act/crypto"
+import { PrivateKey } from "@ethersphere/core-sdk"
 import { uint8ArrayToHex } from "./hex"
 
 const PARENT_KEY = "ab".repeat(32)
@@ -65,10 +65,9 @@ describe("deriveSharingKey (#519)", () => {
     )
   })
 
-  it("reports the public key the ACT module derives from the secret", () => {
+  it("reports the compressed public key of the secret, as ACT takes it", () => {
     const { secret, publicKey } = deriveSharingKey(PARENT_KEY)
-    const { x, y } = publicKeyFromPrivate(secret)
-    expect(publicKey).toBe(uint8ArrayToHex(compressPublicKey(x, y)))
+    expect(publicKey).toBe(new PrivateKey(secret).publicKey().toCompressedHex())
   })
 })
 

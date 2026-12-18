@@ -229,6 +229,7 @@ vi.mock("./proxy/act", async (importActual) => {
           historyReference: "h",
           granteeListReference: "g",
           actReference: "a",
+          timestamp: 1,
         }
       },
     ),
@@ -323,6 +324,8 @@ const PARENT_ORIGIN = "https://dapp.example.com"
 const SIBLING_ORIGIN = "https://other.example.com"
 const ID_ORIGIN = "https://id.example.com"
 const BATCH_ID_HEX = "cc".repeat(32)
+/** Bee's version-1 ACT reference, 81 bytes: what a revocation takes */
+const ACT_REFERENCE_HEX = "ef".repeat(81)
 /** A second account: same dApp connection, different bus room. */
 const OTHER_DERIVATION_KEY = "99".repeat(32)
 /** A delta on the lane the tests bind (`partition 0` of 2), so a proxy that
@@ -1978,7 +1981,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       {
         type: "actRevokeGrantees",
         historyReference: HEX_32,
-        encryptedReference: HEX_32,
+        encryptedReference: ACT_REFERENCE_HEX,
         revokeGrantees: [],
         batchID: SECOND_BATCH_ID_HEX,
       },
@@ -2087,7 +2090,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
             type: "actRevokeGrantees",
             requestId: "revoke",
             historyReference: history,
-            encryptedReference: "ef".repeat(32),
+            encryptedReference: ACT_REFERENCE_HEX,
             revokeGrantees: [grantee],
           },
           PARENT_ORIGIN,

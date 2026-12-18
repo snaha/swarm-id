@@ -2,31 +2,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * ACT (Access Control Tries) - Bee-Compatible Implementation
+ * ACT (Access Control Tries) over core-sdk's `Act`, in Bee's format: the
+ * history and the ACT are plain chunks, the grantee list is encrypted, and a
+ * reference published under the ACT is Bee's 81-byte version 1.
  *
- * This module provides client-side ACT operations with Bee-compatible
- * Simple Manifest (JSON) format:
- * - ACT manifest (JSON with lookup key -> encrypted access key mappings)
- * - Encrypted grantee list (stored separately)
- * - History manifest (tracks ACT versions over time)
+ * This module adds what a proxy session needs around it: chunk I/O through
+ * the session's Bee node and upload target, and the candidate keys a session
+ * holds without knowing which one a share names.
  */
 
-import type { Bee, BeeRequestOptions, UploadOptions } from "@ethersphere/bee-js"
-import type { UploadProgress } from "../types"
-import { uploadData, type UploadTarget } from "../upload"
-import { downloadDataWithChunkAPI } from "../download-data"
-import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
 import {
-  deriveKeys,
-  counterModeEncrypt,
-  counterModeDecrypt,
-  publicKeyFromPrivate,
-  generateRandomKey,
-  publicKeyFromCompressed,
-  compressPublicKey,
-} from "./crypto"
+  Act,
+  ActError,
+  ActReference,
+  PrivateKey,
+  Reference,
+} from "@ethersphere/core-sdk"
+import type { ActChunkFetcher, ActChunkSink } from "@ethersphere/core-sdk"
+import type { BeeRequestOptions, UploadOptions } from "@ethersphere/bee-js"
+import { SwarmIdError } from "../../errors"
+import { uploadChunk, type UploadTarget } from "../upload"
+import { isChunkAbsent, type ChunkDownloader } from "../download-data"
 
-type ActUploadOptions = UploadOptions & { beeCompatible?: boolean }
+/** A content reference starts with the address of its root chunk */
+const CHUNK_ADDRESS_BYTES = 32
+
+/** What an ACT write takes of the upload options */
+export type ActWriteOptions = Pick<UploadOptions, "pin" | "deferred" | "tag">
 
 /**
  * The private keys one session may read or publish with. A proxy holds two —
@@ -37,274 +39,195 @@ type ActUploadOptions = UploadOptions & { beeCompatible?: boolean }
  * A candidate may be **denied** (#885): it is still tried, and when it is the
  * one the ACT names the call fails with that error instead of succeeding. So
  * a share made out to a key the user has switched off reads as a permission
- * problem, not as "not a grantee".
+ * problem, not as "not a grantee". A denied candidate never writes.
  */
 export type ActKeyCandidate =
   | Uint8Array
   | { privateKey: Uint8Array; denied: Error }
 export type ActKeyCandidates = ActKeyCandidate | ActKeyCandidate[]
 
-function candidateKeys(
-  keys: ActKeyCandidates,
-): { privateKey: Uint8Array; denied?: Error }[] {
+interface Candidate {
+  privateKey: Uint8Array
+  denied: Error | undefined
+}
+
+function candidateKeys(keys: ActKeyCandidates): Candidate[] {
   return (Array.isArray(keys) ? keys : [keys]).map((key) =>
-    key instanceof Uint8Array ? { privateKey: key } : key,
+    key instanceof Uint8Array
+      ? { privateKey: key, denied: undefined }
+      : { privateKey: key.privateKey, denied: key.denied },
   )
 }
 
+function isActError(error: unknown, code: ActError["code"]): boolean {
+  return error instanceof ActError && error.code === code
+}
+
+function compressedPublicKey(privateKey: Uint8Array): string {
+  return new PrivateKey(privateKey).publicKey().toCompressedHex()
+}
+
 /**
- * The candidate that published the ACT: the one whose self-entry (ECDH with
- * its own public key) the manifest carries.
+ * Chunk reads for one ACT operation, each chunk fetched once: trying several
+ * candidate keys reads the history and the ACT once. `chunks` is the cache,
+ * which {@link chunkWriter} fills with what it writes.
  */
-function findPublisherKey(
-  entries: ActEntry[],
+function chunkReader(
+  bee: ChunkDownloader,
+  requestOptions: BeeRequestOptions | undefined,
+  signal?: AbortSignal,
+): { fetch: ActChunkFetcher; chunks: Map<string, Promise<Uint8Array>> } {
+  const chunks = new Map<string, Promise<Uint8Array>>()
+  const options = signal ? { ...requestOptions, signal } : requestOptions
+
+  const fetch: ActChunkFetcher = (address: Reference) => {
+    const hex = address.toHex()
+    const known = chunks.get(hex)
+    if (known) return known
+    const download = bee.chunk.download(hex, undefined, options)
+    chunks.set(hex, download)
+    download.catch(() => chunks.delete(hex))
+    return download
+  }
+
+  return { fetch, chunks }
+}
+
+/**
+ * Chunk I/O for one ACT write: chunks are stamped and uploaded through the
+ * target, and read back from what was written, so a step that reads what the
+ * one before it wrote does not depend on the node serving it yet.
+ */
+function chunkWriter(
+  target: UploadTarget,
+  bee: ChunkDownloader,
+  options: ActWriteOptions | undefined,
+  requestOptions: BeeRequestOptions | undefined,
+): { fetch: ActChunkFetcher; onChunk: ActChunkSink } {
+  const { fetch, chunks } = chunkReader(bee, requestOptions, target.signal)
+
+  const onChunk: ActChunkSink = async ({ address, data }) => {
+    chunks.set(address.toHex(), Promise.resolve(data))
+    await uploadChunk(target, data, {
+      pin: options?.pin,
+      deferred: options?.deferred,
+      tag: options?.tag,
+    })
+  }
+
+  return { fetch, onChunk }
+}
+
+/**
+ * The candidate that published the ACT, and its grantee list. Each candidate
+ * is asked for the grantee list, which only the publisher can read and which
+ * writes nothing: a denied candidate is found out before it could write.
+ * With none the publisher, the last `NOT_PUBLISHER` reaches the caller.
+ */
+async function findPublisher(
   keys: ActKeyCandidates,
-): {
-  privateKey: Uint8Array
-  derived: ReturnType<typeof deriveKeys>
-  entry: ActEntry
-} {
+  history: string,
+  fetch: ActChunkFetcher,
+): Promise<{ privateKey: Uint8Array; grantees: string[] }> {
+  let refusal: unknown = new ActError(
+    "NOT_PUBLISHER",
+    "No key of this session published the ACT",
+  )
   for (const { privateKey, denied } of candidateKeys(keys)) {
-    const pub = publicKeyFromPrivate(privateKey)
-    const derived = deriveKeys(privateKey, pub.x, pub.y)
-    const entry = findEntryByLookupKey(entries, derived.lookupKey)
-    if (entry) {
+    try {
+      const grantees = await Act.getGrantees({ privateKey, history, fetch })
       if (denied) throw denied
-      return { privateKey, derived, entry }
+      return {
+        privateKey,
+        grantees: grantees.map((key) => key.toCompressedHex()),
+      }
+    } catch (error) {
+      if (!isActError(error, "NOT_PUBLISHER")) throw error
+      refusal = error
     }
   }
-  throw new Error("Cannot find publisher entry in ACT")
+  throw refusal
 }
 
-import {
-  serializeAct,
-  deserializeAct,
-  findEntryByLookupKey,
-  publicKeysEqual,
-  type ActEntry,
-} from "./act"
-import {
-  serializeAndEncryptGranteeList,
-  decryptAndDeserializeGranteeList,
-  type UncompressedPublicKey,
-} from "./grantee-list"
-import {
-  createHistoryManifest,
-  addHistoryEntry,
-  getLatestEntry,
-  getEntryAtTimestamp,
-  saveHistoryTreeRecursively,
-  deserializeHistory,
-  loadHistoryEntries,
-  getCurrentTimestamp,
-} from "./history"
-
-// Reference size constants
-const REFERENCE_SIZE = 32
-
-/**
- * Result of ACT upload operation
- */
+/** Result of an ACT upload */
 export interface ActUploadResult {
-  encryptedReference: string // Encrypted content reference (NOT stored in ACT)
-  historyReference: string // History manifest reference (root of ACT versions)
-  granteeListReference: string // Encrypted grantee list reference
-  publisherPubKey: string // Compressed public key for sharing with grantees
-  actReference: string // Latest ACT reference (for convenience)
-  tagUid?: number
+  /** Bee's version-1 ACT reference of the content reference (81 bytes) */
+  encryptedReference: string
+  /** History root: the ACT's versions over time */
+  historyReference: string
+  /** The publisher's encrypted grantee list (an 81-byte ACT reference) */
+  granteeListReference: string
+  /** Compressed public key, for grantees to read with */
+  publisherPubKey: string
+  /** The latest ACT */
+  actReference: string
+  /** The ACT version `encryptedReference` was sealed under, Unix seconds */
+  timestamp: number
 }
 
-/**
- * Result of ACT grantee modification
- */
+/** Result of a grantee change */
 export interface ActGranteeModifyResult {
   historyReference: string
   granteeListReference: string
   actReference: string
-  tagUid?: number
 }
 
 /**
- * Result of ACT revocation. `encryptedReference` is returned unchanged (#496):
- * revocation drops the revoked entries but must not re-encrypt the reference.
+ * Result of a revocation: the content reference sealed again under the
+ * rotated access key, and the version it was sealed under.
  */
 export interface ActRevocationResult extends ActGranteeModifyResult {
-  encryptedReference: string // Unchanged content reference (see #496)
+  encryptedReference: string
+  timestamp: number
 }
 
 /**
- * Format decrypted reference - trim to 32 bytes if second half is all zeros
- */
-function formatDecryptedReference(decryptedRef: Uint8Array): string {
-  let isShortRef = true
-  for (let i = REFERENCE_SIZE; i < decryptedRef.length; i++) {
-    if (decryptedRef[i] !== 0) {
-      isShortRef = false
-      break
-    }
-  }
-
-  if (isShortRef) {
-    return uint8ArrayToHex(decryptedRef.slice(0, REFERENCE_SIZE))
-  }
-  return uint8ArrayToHex(decryptedRef)
-}
-
-/**
- * Create an ACT-protected upload
- *
- * This creates:
- * 1. ACT manifest (JSON Simple Manifest with lookup key -> encrypted access key mappings)
- * 2. Encrypted grantee list (for publisher management)
- * 3. History manifest (tracks ACT versions over time)
- *
- * @param config - Upload configuration (stamper or subsidised gateway)
- * @param contentReference - The reference to protect (32 or 64 bytes)
- * @param publisherPrivateKey - Publisher's private key (32 bytes)
- * @param granteePublicKeys - Array of grantee public keys
- * @param options - Upload options
- * @param requestOptions - Bee request options
- * @param onProgress - Progress callback
- * @returns Multiple references for ACT
+ * Publish `contentReference` (64 bytes: core-sdk refuses an unencrypted
+ * reference) under a new ACT made out to `grantees`, compressed public keys
+ * in hex. The publisher reads it too.
  */
 export async function createActForContent(
   target: UploadTarget,
+  bee: ChunkDownloader,
   contentReference: Uint8Array,
   publisherPrivateKey: Uint8Array,
-  granteePublicKeys: Array<{ x: Uint8Array; y: Uint8Array }>,
-  options?: ActUploadOptions,
+  grantees: string[],
+  options?: ActWriteOptions,
   requestOptions?: BeeRequestOptions,
-  onProgress?: (progress: UploadProgress) => void,
 ): Promise<ActUploadResult> {
-  // Generate random access key
-  const accessKey = generateRandomKey()
-
-  // Encrypt the content reference with the access key
-  // CTR mode preserves input length - 32-byte ref → 32-byte encrypted
-  const encryptedRef = counterModeEncrypt(contentReference, accessKey)
-
-  // Get publisher's public key
-  const publisherPubKey = publicKeyFromPrivate(publisherPrivateKey)
-
-  // Create entries for publisher and all grantees
-  const entries: ActEntry[] = []
-
-  // Entry for publisher (so they can decrypt their own content)
-  const publisherKeys = deriveKeys(
-    publisherPrivateKey,
-    publisherPubKey.x,
-    publisherPubKey.y,
-  )
-  entries.push({
-    lookupKey: publisherKeys.lookupKey,
-    encryptedAccessKey: counterModeEncrypt(
-      accessKey,
-      publisherKeys.accessKeyDecryptionKey,
-    ),
+  const io = chunkWriter(target, bee, options, requestOptions)
+  const updated = await Act.updateGrantees({
+    privateKey: publisherPrivateKey,
+    add: grantees,
+    ...io,
   })
-
-  // Entry for each grantee
-  for (const granteePubKey of granteePublicKeys) {
-    const granteeKeys = deriveKeys(
-      publisherPrivateKey,
-      granteePubKey.x,
-      granteePubKey.y,
-    )
-    entries.push({
-      lookupKey: granteeKeys.lookupKey,
-      encryptedAccessKey: counterModeEncrypt(
-        accessKey,
-        granteeKeys.accessKeyDecryptionKey,
-      ),
-    })
-  }
-
-  // 1. Serialize and upload ACT manifest (JSON Simple Manifest format)
-  const actJson = serializeAct(entries)
-
-  const beeCompatible = options?.beeCompatible === true
-
-  const actResult = await uploadData(target, actJson, {
-    encryptionKey: beeCompatible ? undefined : true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    tag: options?.tag,
-    requestOptions,
+  const sealed = await Act.encryptReference({
+    privateKey: publisherPrivateKey,
+    reference: contentReference,
+    history: updated.history,
+    fetch: io.fetch,
   })
-
-  // 2. Serialize and upload encrypted grantee list
-  const encryptedGranteeList = serializeAndEncryptGranteeList(
-    granteePublicKeys,
-    publisherPrivateKey,
-  )
-
-  const granteeListResult = await uploadData(target, encryptedGranteeList, {
-    encryptionKey: true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    requestOptions,
-  })
-
-  // 3. Create and upload history manifest
-  const timestamp = getCurrentTimestamp()
-  const historyManifest = createHistoryManifest()
-  addHistoryEntry(
-    historyManifest,
-    timestamp,
-    actResult.reference,
-    granteeListResult.reference,
-  )
-
-  // Save history tree bottom-up using Bee's actual returned references
-  // This ensures parent nodes reference children by their actual storage addresses
-  const historyResult = await saveHistoryTreeRecursively(
-    historyManifest,
-    async (data, isRoot) => {
-      return uploadData(target, data, {
-        encryptionKey: beeCompatible ? undefined : true,
-        pin: options?.pin,
-        deferred: options?.deferred,
-        tag: options?.tag,
-        onProgress: isRoot ? onProgress : undefined,
-        requestOptions,
-      })
-    },
-  )
-
-  const historyReference = historyResult.rootReference
-  const historyTagUid = historyResult.tagUid
-
-  // Compress publisher public key for API response
-  const compressedPubKey = compressPublicKey(
-    publisherPubKey.x,
-    publisherPubKey.y,
-  )
 
   return {
-    encryptedReference: uint8ArrayToHex(encryptedRef),
-    historyReference,
-    granteeListReference: granteeListResult.reference,
-    publisherPubKey: uint8ArrayToHex(compressedPubKey),
-    actReference: actResult.reference,
-    tagUid: historyTagUid,
+    encryptedReference: sealed.reference.toHex(),
+    historyReference: sealed.history.toHex(),
+    granteeListReference: updated.granteeList.toHex(),
+    publisherPubKey: compressedPublicKey(publisherPrivateKey),
+    actReference: updated.act.toHex(),
+    timestamp: Number(sealed.timestamp),
   }
 }
 
 /**
- * Decrypt an ACT-protected reference
+ * Decrypt a reference published under an ACT, with the first candidate the
+ * ACT names: as a grantee of `publisherPubKeyHex`, or as the publisher
+ * itself. Without `timestamp` the latest version decrypts, which is the
+ * version an upload or a revocation returns its reference for.
  *
- * @param bee - Bee instance
- * @param encryptedReference - The encrypted reference (hex string)
- * @param historyReference - History manifest reference
- * @param publisherPubKeyHex - Publisher's compressed public key (hex)
- * @param readerPrivateKeys - Reader's private key(s), 32 bytes each; the first
- *   one the ACT names (as a grantee, or as the publisher itself) decrypts
- * @param timestamp - Optional timestamp to look up specific ACT version
- * @param requestOptions - Bee request options
- * @returns Decrypted content reference (hex string)
+ * @returns The content reference, 64 bytes in hex
  */
 export async function decryptActReference(
-  bee: Bee,
+  bee: ChunkDownloader,
   encryptedReference: string,
   historyReference: string,
   publisherPubKeyHex: string,
@@ -312,517 +235,174 @@ export async function decryptActReference(
   timestamp?: number,
   requestOptions?: BeeRequestOptions,
 ): Promise<string> {
-  // Parse publisher public key
-  const compressedPubKey = hexToUint8Array(publisherPubKeyHex)
-  const publisherPubKey = publicKeyFromCompressed(compressedPubKey)
-
-  // Download history manifest
-  const historyData = await downloadDataWithChunkAPI(
-    bee,
-    historyReference,
-    undefined,
-    undefined,
-    requestOptions,
+  const { fetch } = chunkReader(bee, requestOptions)
+  let refusal: unknown = new ActError(
+    "NOT_A_GRANTEE",
+    "No key of this session is named by the ACT",
   )
-  const historyManifest = deserializeHistory(
-    historyData,
-    hexToUint8Array(historyReference),
-  )
-
-  // Load child nodes to populate entry data
-  await loadHistoryEntries(historyManifest, async (ref) => {
-    return downloadDataWithChunkAPI(
-      bee,
-      ref,
-      undefined,
-      undefined,
-      requestOptions,
-    )
-  })
-
-  // Get the appropriate entry
-  const entry = timestamp
-    ? getEntryAtTimestamp(historyManifest, timestamp)
-    : getLatestEntry(historyManifest)
-
-  if (!entry) {
-    throw new Error("No ACT entry found in history")
-  }
-
-  const actReference = entry.metadata.actReference
-
-  // Download ACT manifest (JSON Simple Manifest)
-  const actData = await downloadDataWithChunkAPI(
-    bee,
-    actReference,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-  const entries = deserializeAct(actData)
-
-  // Each candidate key, first as a grantee (ECDH with the publisher), then as
-  // the publisher itself (ECDH with its own key) — all local, the manifest is
-  // already here.
-  for (const { privateKey: readerPrivateKey, denied } of candidateKeys(
-    readerPrivateKeys,
-  )) {
-    const readerPubKey = publicKeyFromPrivate(readerPrivateKey)
-    for (const peer of [publisherPubKey, readerPubKey]) {
-      const keys = deriveKeys(readerPrivateKey, peer.x, peer.y)
-      const entry = findEntryByLookupKey(entries, keys.lookupKey)
-      if (!entry) continue
-      if (denied) throw denied
-      const accessKey = counterModeDecrypt(
-        entry.encryptedAccessKey,
-        keys.accessKeyDecryptionKey,
-      )
-      const decryptedRef = counterModeDecrypt(
-        hexToUint8Array(encryptedReference),
-        accessKey,
-      )
-      return formatDecryptedReference(decryptedRef)
+  for (const { privateKey, denied } of candidateKeys(readerPrivateKeys)) {
+    const own = compressedPublicKey(privateKey)
+    const peers = own === publisherPubKeyHex ? [own] : [publisherPubKeyHex, own]
+    for (const publisher of peers) {
+      try {
+        const reference = await Act.decryptReference({
+          privateKey,
+          publisher,
+          reference: encryptedReference,
+          history: historyReference,
+          timestamp,
+          fetch,
+        })
+        if (denied) throw denied
+        return reference.toHex()
+      } catch (error) {
+        if (!isActError(error, "NOT_A_GRANTEE")) throw error
+        refusal = error
+      }
     }
   }
-
-  throw new Error("Access denied: no ACT entry found for this key")
+  throw refusal
 }
 
 /**
- * Add grantees to an existing ACT
+ * Add grantees to an ACT. The access key stays: every reference published
+ * under it reads for the new grantees at the latest version.
  */
 export async function addGranteesToAct(
   target: UploadTarget,
-  bee: Bee,
+  bee: ChunkDownloader,
   historyReference: string,
   publisherCandidates: ActKeyCandidates,
-  newGranteePublicKeys: Array<{ x: Uint8Array; y: Uint8Array }>,
-  options?: ActUploadOptions,
+  grantees: string[],
+  options?: ActWriteOptions,
   requestOptions?: BeeRequestOptions,
-  onProgress?: (progress: UploadProgress) => void,
 ): Promise<ActGranteeModifyResult> {
-  const beeCompatible = historyReference.length === 64
-
-  // Download history manifest
-  const historyData = await downloadDataWithChunkAPI(
-    bee,
+  const io = chunkWriter(target, bee, options, requestOptions)
+  const { privateKey } = await findPublisher(
+    publisherCandidates,
     historyReference,
-    undefined,
-    undefined,
-    requestOptions,
+    io.fetch,
   )
-  const historyManifest = deserializeHistory(
-    historyData,
-    hexToUint8Array(historyReference),
-  )
-
-  // Load child nodes to populate entry data
-  await loadHistoryEntries(historyManifest, async (ref) => {
-    return downloadDataWithChunkAPI(
-      bee,
-      ref,
-      undefined,
-      undefined,
-      requestOptions,
-    )
+  const updated = await Act.updateGrantees({
+    privateKey,
+    history: historyReference,
+    add: grantees,
+    ...io,
   })
-
-  // Get latest entry
-  const latestEntry = getLatestEntry(historyManifest)
-  if (!latestEntry) {
-    throw new Error("History manifest is empty")
-  }
-
-  // Download current ACT (JSON Simple Manifest)
-  const actData = await downloadDataWithChunkAPI(
-    bee,
-    latestEntry.metadata.actReference,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-  const entries = deserializeAct(actData)
-
-  // Recover the access key with whichever candidate published the ACT
-  const {
-    privateKey: publisherPrivateKey,
-    derived: publisherKeys,
-    entry: publisherEntry,
-  } = findPublisherKey(entries, publisherCandidates)
-  const accessKey = counterModeDecrypt(
-    publisherEntry.encryptedAccessKey,
-    publisherKeys.accessKeyDecryptionKey,
-  )
-
-  // Create new ACT manifest with existing entries plus new grantees
-  const newEntries: ActEntry[] = [...entries]
-  for (const granteePubKey of newGranteePublicKeys) {
-    const granteeKeys = deriveKeys(
-      publisherPrivateKey,
-      granteePubKey.x,
-      granteePubKey.y,
-    )
-    newEntries.push({
-      lookupKey: granteeKeys.lookupKey,
-      encryptedAccessKey: counterModeEncrypt(
-        accessKey,
-        granteeKeys.accessKeyDecryptionKey,
-      ),
-    })
-  }
-
-  // Download and update grantee list
-  let existingGrantees: UncompressedPublicKey[] = []
-  if (latestEntry.metadata.encryptedGranteeListRef) {
-    const encryptedList = await downloadDataWithChunkAPI(
-      bee,
-      latestEntry.metadata.encryptedGranteeListRef,
-      undefined,
-      undefined,
-      requestOptions,
-    )
-    existingGrantees = decryptAndDeserializeGranteeList(
-      encryptedList,
-      publisherPrivateKey,
-    )
-  }
-  const updatedGrantees = [...existingGrantees, ...newGranteePublicKeys]
-
-  // Upload new ACT manifest (JSON Simple Manifest format)
-  const newActJson = serializeAct(newEntries)
-
-  const actResult = await uploadData(target, newActJson, {
-    encryptionKey: beeCompatible ? undefined : true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    tag: options?.tag,
-    requestOptions,
-  })
-
-  // Upload updated grantee list
-  const encryptedGranteeList = serializeAndEncryptGranteeList(
-    updatedGrantees,
-    publisherPrivateKey,
-  )
-  const granteeListResult = await uploadData(target, encryptedGranteeList, {
-    encryptionKey: true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    requestOptions,
-  })
-
-  // Add new history entry
-  const timestamp = getCurrentTimestamp()
-  addHistoryEntry(
-    historyManifest,
-    timestamp,
-    actResult.reference,
-    granteeListResult.reference,
-  )
-
-  // Save history tree bottom-up using Bee's actual returned references
-  const historyResult = await saveHistoryTreeRecursively(
-    historyManifest,
-    async (data, isRoot) => {
-      return uploadData(target, data, {
-        encryptionKey: beeCompatible ? undefined : true,
-        pin: options?.pin,
-        deferred: options?.deferred,
-        tag: options?.tag,
-        onProgress: isRoot ? onProgress : undefined,
-        requestOptions,
-      })
-    },
-  )
-
-  const newHistoryReference = historyResult.rootReference
-  const historyTagUid = historyResult.tagUid
 
   return {
-    historyReference: newHistoryReference,
-    granteeListReference: granteeListResult.reference,
-    actReference: actResult.reference,
-    tagUid: historyTagUid,
+    historyReference: updated.history.toHex(),
+    granteeListReference: updated.granteeList.toHex(),
+    actReference: updated.act.toHex(),
   }
 }
 
 /**
- * Revoke grantees from an ACT by dropping their entries. The content reference is
- * returned unchanged — revocation must not re-encrypt it (#496).
+ * Refuse a revocation of a reference that does not resolve. A reference
+ * sealed under an earlier ACT version still decrypts at the latest one, to
+ * a wrong 64-byte reference nothing tells apart from the right one; sealing
+ * that again would hand back a reference to nothing. The content's root
+ * chunk is asked for: a node that does not have it refuses the revocation,
+ * any other failure reaches the caller as it is.
+ */
+async function assertContentResolves(
+  content: Reference,
+  fetch: ActChunkFetcher,
+): Promise<void> {
+  const root = new Reference(
+    content.toUint8Array().slice(0, CHUNK_ADDRESS_BYTES),
+  )
+  try {
+    await fetch(root)
+  } catch (error) {
+    if (!isChunkAbsent(error)) throw error
+    throw new SwarmIdError(
+      "invalid-request",
+      "The encryptedReference does not decrypt to content at the latest ACT version: pass the encryptedReference the latest upload or revoke returned",
+      { cause: error },
+    )
+  }
+}
+
+/**
+ * Revoke grantees from an ACT. Revocation rotates the access key, so the
+ * content reference is decrypted at the latest version and sealed again
+ * under the new one: `encryptedReference` must be the version-1 reference
+ * (81 bytes) the latest upload or revocation returned. One sealed under an
+ * earlier version does not decrypt there; it is refused, with nothing
+ * written, as is a legacy reference. Each reference is sealed under its own
+ * nonce, so sealing the same content reference under the new key exposes
+ * no keystream. The earlier reference stays readable, at its own timestamp,
+ * to whoever was a grantee then: revocation only reaches what is published
+ * after it.
  */
 export async function revokeGranteesFromAct(
   target: UploadTarget,
-  bee: Bee,
+  bee: ChunkDownloader,
   historyReference: string,
   encryptedReference: string,
   publisherCandidates: ActKeyCandidates,
-  revokePublicKeys: Array<{ x: Uint8Array; y: Uint8Array }>,
-  options?: ActUploadOptions,
+  revoke: string[],
+  options?: ActWriteOptions,
   requestOptions?: BeeRequestOptions,
-  onProgress?: (progress: UploadProgress) => void,
 ): Promise<ActRevocationResult> {
-  const beeCompatible = historyReference.length === 64
-
-  // Download history manifest
-  const historyData = await downloadDataWithChunkAPI(
-    bee,
+  if (new ActReference(encryptedReference).isLegacy()) {
+    throw new SwarmIdError(
+      "invalid-request",
+      "Revocation takes the version-1 encryptedReference (162 hex chars) the latest upload or revoke returned, not a legacy reference",
+    )
+  }
+  const io = chunkWriter(target, bee, options, requestOptions)
+  const { privateKey } = await findPublisher(
+    publisherCandidates,
     historyReference,
-    undefined,
-    undefined,
-    requestOptions,
+    io.fetch,
   )
-  const historyManifest = deserializeHistory(
-    historyData,
-    hexToUint8Array(historyReference),
-  )
-
-  // Load child nodes to populate entry data
-  await loadHistoryEntries(historyManifest, async (ref) => {
-    return downloadDataWithChunkAPI(
-      bee,
-      ref,
-      undefined,
-      undefined,
-      requestOptions,
-    )
+  const content = await Act.decryptReference({
+    privateKey,
+    publisher: compressedPublicKey(privateKey),
+    reference: encryptedReference,
+    history: historyReference,
+    fetch: io.fetch,
   })
-
-  // Get latest entry
-  const latestEntry = getLatestEntry(historyManifest)
-  if (!latestEntry) {
-    throw new Error("History manifest is empty")
-  }
-
-  // Download current ACT (JSON Simple Manifest)
-  const actData = await downloadDataWithChunkAPI(
-    bee,
-    latestEntry.metadata.actReference,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-  const entries = deserializeAct(actData)
-
-  // Recover the access key with whichever candidate published the ACT
-  const {
-    privateKey: publisherPrivateKey,
-    derived: publisherKeys,
-    entry: publisherEntry,
-  } = findPublisherKey(entries, publisherCandidates)
-
-  // Keep the existing access key. Rotating it and re-encrypting the SAME content
-  // reference under the new key was a revocation bypass (#496): counterModeEncrypt
-  // is nonce-free CTR, so two ciphertexts of the same reference expose the new
-  // keystream to any former grantee, who read both from immutable history. Re-keying
-  // is also pointless — immutability keeps the old ciphertext readable forever, so
-  // it can never un-share. Revocation only drops the revoked entries from the ACT.
-  const accessKey = counterModeDecrypt(
-    publisherEntry.encryptedAccessKey,
-    publisherKeys.accessKeyDecryptionKey,
-  )
-
-  // Get current grantee list and filter out revoked
-  let currentGrantees: UncompressedPublicKey[] = []
-  if (latestEntry.metadata.encryptedGranteeListRef) {
-    const encryptedList = await downloadDataWithChunkAPI(
-      bee,
-      latestEntry.metadata.encryptedGranteeListRef,
-      undefined,
-      undefined,
-      requestOptions,
-    )
-    currentGrantees = decryptAndDeserializeGranteeList(
-      encryptedList,
-      publisherPrivateKey,
-    )
-  }
-
-  const remainingGrantees = currentGrantees.filter((grantee) => {
-    return !revokePublicKeys.some((revoked) =>
-      publicKeysEqual(grantee, revoked),
-    )
+  await assertContentResolves(content, io.fetch)
+  const updated = await Act.updateGrantees({
+    privateKey,
+    history: historyReference,
+    revoke,
+    ...io,
   })
-
-  // Rebuild the ACT with the surviving entries under the same access key.
-  const newEntries: ActEntry[] = []
-
-  // Entry for publisher
-  newEntries.push({
-    lookupKey: publisherKeys.lookupKey,
-    encryptedAccessKey: counterModeEncrypt(
-      accessKey,
-      publisherKeys.accessKeyDecryptionKey,
-    ),
+  const sealed = await Act.encryptReference({
+    privateKey,
+    reference: content,
+    history: updated.history,
+    fetch: io.fetch,
   })
-
-  // Entry for each remaining grantee
-  for (const granteePubKey of remainingGrantees) {
-    const granteeKeys = deriveKeys(
-      publisherPrivateKey,
-      granteePubKey.x,
-      granteePubKey.y,
-    )
-    newEntries.push({
-      lookupKey: granteeKeys.lookupKey,
-      encryptedAccessKey: counterModeEncrypt(
-        accessKey,
-        granteeKeys.accessKeyDecryptionKey,
-      ),
-    })
-  }
-
-  // Upload new ACT manifest (JSON Simple Manifest format)
-  const newActJson = serializeAct(newEntries)
-
-  const actResult = await uploadData(target, newActJson, {
-    encryptionKey: beeCompatible ? undefined : true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    tag: options?.tag,
-    requestOptions,
-  })
-
-  // Upload updated grantee list
-  const encryptedGranteeList = serializeAndEncryptGranteeList(
-    remainingGrantees,
-    publisherPrivateKey,
-  )
-  const granteeListResult = await uploadData(target, encryptedGranteeList, {
-    encryptionKey: true,
-    pin: options?.pin,
-    deferred: options?.deferred,
-    requestOptions,
-  })
-
-  // Add new history entry
-  const timestamp = getCurrentTimestamp()
-  addHistoryEntry(
-    historyManifest,
-    timestamp,
-    actResult.reference,
-    granteeListResult.reference,
-  )
-
-  // Save history tree bottom-up using Bee's actual returned references
-  const historyResult = await saveHistoryTreeRecursively(
-    historyManifest,
-    async (data, isRoot) => {
-      return uploadData(target, data, {
-        encryptionKey: beeCompatible ? undefined : true,
-        pin: options?.pin,
-        deferred: options?.deferred,
-        tag: options?.tag,
-        onProgress: isRoot ? onProgress : undefined,
-        requestOptions,
-      })
-    },
-  )
-
-  const newHistoryReference = historyResult.rootReference
-  const historyTagUid = historyResult.tagUid
 
   return {
-    // Unchanged — see #496: revocation must not re-encrypt the reference.
-    encryptedReference,
-    historyReference: newHistoryReference,
-    granteeListReference: granteeListResult.reference,
-    actReference: actResult.reference,
-    tagUid: historyTagUid,
+    encryptedReference: sealed.reference.toHex(),
+    historyReference: sealed.history.toHex(),
+    granteeListReference: updated.granteeList.toHex(),
+    actReference: updated.act.toHex(),
+    timestamp: Number(sealed.timestamp),
   }
 }
 
 /**
- * Get grantees from an ACT
+ * The grantees of the ACT's latest version, compressed public keys in hex,
+ * without the publisher. Only the publisher can read them.
  */
 export async function getGranteesFromAct(
-  bee: Bee,
+  bee: ChunkDownloader,
   historyReference: string,
   publisherCandidates: ActKeyCandidates,
   requestOptions?: BeeRequestOptions,
 ): Promise<string[]> {
-  // Download history manifest
-  const historyData = await downloadDataWithChunkAPI(
-    bee,
-    historyReference,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-  const historyManifest = deserializeHistory(
-    historyData,
-    hexToUint8Array(historyReference),
-  )
-
-  // Load child nodes to populate entry data
-  await loadHistoryEntries(historyManifest, async (ref) => {
-    return downloadDataWithChunkAPI(
-      bee,
-      ref,
-      undefined,
-      undefined,
-      requestOptions,
-    )
-  })
-
-  // Get latest entry
-  const latestEntry = getLatestEntry(historyManifest)
-  if (!latestEntry || !latestEntry.metadata.encryptedGranteeListRef) {
-    return []
-  }
-
-  // The ACT manifest says which candidate published it. Decrypting the list
-  // with the wrong key yields garbage that only a 0x04 prefix check would
-  // catch, so it is not used to tell the keys apart.
-  const actData = await downloadDataWithChunkAPI(
-    bee,
-    latestEntry.metadata.actReference,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-  const { privateKey: publisherPrivateKey } = findPublisherKey(
-    deserializeAct(actData),
+  const { fetch } = chunkReader(bee, requestOptions)
+  const { grantees } = await findPublisher(
     publisherCandidates,
+    historyReference,
+    fetch,
   )
-
-  // Download and decrypt grantee list
-  const encryptedList = await downloadDataWithChunkAPI(
-    bee,
-    latestEntry.metadata.encryptedGranteeListRef,
-    undefined,
-    undefined,
-    requestOptions,
-  )
-
-  const grantees = decryptAndDeserializeGranteeList(
-    encryptedList,
-    publisherPrivateKey,
-  )
-
-  // Return as compressed hex strings
-  return grantees.map((grantee) => {
-    const compressed = compressPublicKey(grantee.x, grantee.y)
-    return uint8ArrayToHex(compressed)
-  })
+  return grantees
 }
-
-/**
- * Parse a compressed public key from hex string
- */
-export function parseCompressedPublicKey(hex: string): {
-  x: Uint8Array
-  y: Uint8Array
-} {
-  const compressed = hexToUint8Array(hex)
-  return publicKeyFromCompressed(compressed)
-}
-
-// Re-export types and utilities
-export { type ActEntry } from "./act"
-export { type UncompressedPublicKey } from "./grantee-list"
-export { type HistoryEntry, type HistoryEntryMetadata } from "./history"
-export {
-  publicKeyFromPrivate,
-  compressPublicKey,
-  publicKeyFromCompressed,
-} from "./crypto"

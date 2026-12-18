@@ -11,6 +11,8 @@ import {
   NetworkSettingsSchemaV1,
   SyncedAccountSchemaV1,
   ReferenceSchema,
+  ActReferenceSchema,
+  SealedActReferenceSchema,
   BatchIdSchema,
   AddressSchema,
   PrivateKeySchema,
@@ -136,7 +138,6 @@ export const ActPublisherSchema = z.enum(["app", "identity"])
 export type ActPublisher = z.infer<typeof ActPublisherSchema>
 
 export const ActUploadOptionsSchema = UploadOptionsObjectSchema.extend({
-  beeCompatible: z.boolean().optional(),
   publisher: ActPublisherSchema.optional(),
 }).optional()
 
@@ -328,7 +329,6 @@ export const CollectionEntrySchema = z.object({
 })
 export type CollectionEntry = z.infer<typeof CollectionEntrySchema>
 export interface ActUploadOptions extends UploadOptions {
-  beeCompatible?: boolean
   /**
    * Which of the user's keys publishes the ACT (default `"app"`, the
    * origin-bound app key). `"identity"` publishes with the account-wide
@@ -347,11 +347,18 @@ export interface FeedManifestOptions {
 
 /** What `client.grantee.upload` resolves to. */
 export interface ActUploadResult {
+  /** Bee's version-1 ACT reference: 81 bytes, 162 hex chars */
   encryptedReference: string
   historyReference: string
+  /** The publisher's encrypted grantee list, an 81-byte ACT reference */
   granteeListReference: string
   publisherPubKey: string
   actReference: string
+  /**
+   * The ACT version `encryptedReference` was sealed under, in Unix seconds:
+   * pass it as the `timestamp` of a download to read that version.
+   */
+  timestamp: number
   tagUid?: number
   stampedChunks?: number
 }
@@ -367,7 +374,10 @@ export interface ActAddGranteesResult {
 
 /** What `client.grantee.revoke` resolves to. */
 export interface ActRevokeGranteesResult extends ActAddGranteesResult {
+  /** The content reference sealed again under the rotated access key */
   encryptedReference: string
+  /** The ACT version `encryptedReference` was sealed under, in Unix seconds */
+  timestamp: number
 }
 
 // ============================================================================
@@ -1598,7 +1608,7 @@ export const ActUploadDataMessageSchema = z.object({
 export const ActDownloadDataMessageSchema = z.object({
   type: z.literal("actDownloadData"),
   requestId: z.string(),
-  encryptedReference: ReferenceSchema,
+  encryptedReference: ActReferenceSchema,
   historyReference: ReferenceSchema,
   publisherPubKey: z.string(), // Compressed public key (33 bytes = 66 hex chars)
   timestamp: z.number().optional(), // Optional: specific ACT version
@@ -1608,7 +1618,7 @@ export const ActDownloadDataMessageSchema = z.object({
 export const ActDownloadDataStreamMessageSchema = z.object({
   type: z.literal("actDownloadDataStream"),
   requestId: z.string(),
-  encryptedReference: ReferenceSchema,
+  encryptedReference: ActReferenceSchema,
   historyReference: ReferenceSchema,
   publisherPubKey: z.string(), // Compressed public key (33 bytes = 66 hex chars)
   timestamp: z.number().optional(), // Optional: specific ACT version
@@ -1628,7 +1638,7 @@ export const ActRevokeGranteesMessageSchema = z.object({
   type: z.literal("actRevokeGrantees"),
   requestId: z.string(),
   historyReference: ReferenceSchema,
-  encryptedReference: ReferenceSchema, // Needed for key rotation
+  encryptedReference: SealedActReferenceSchema, // Sealed again under the rotated key
   revokeGrantees: z.array(z.string()), // Compressed public keys to revoke
   batchID: DriveTargetSchema,
   requestOptions: RequestOptionsSchema,
@@ -2302,11 +2312,12 @@ export const ActUploadDataResponseMessageSchema = z.object({
   type: z.literal("actUploadDataResponse"),
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
-  encryptedReference: ReferenceSchema,
+  encryptedReference: SealedActReferenceSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   publisherPubKey: z.string(), // Compressed public key
   actReference: ReferenceSchema,
+  timestamp: z.number().int(), // The ACT version, Unix seconds
   tagUid: z.number().optional(),
 })
 
@@ -2327,7 +2338,7 @@ export const ActAddGranteesResponseMessageSchema = z.object({
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   actReference: ReferenceSchema,
 })
 
@@ -2335,10 +2346,11 @@ export const ActRevokeGranteesResponseMessageSchema = z.object({
   type: z.literal("actRevokeGranteesResponse"),
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
-  encryptedReference: ReferenceSchema,
+  encryptedReference: SealedActReferenceSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   actReference: ReferenceSchema,
+  timestamp: z.number().int(), // The ACT version, Unix seconds
 })
 
 export const ActGetGranteesResponseMessageSchema = z.object({

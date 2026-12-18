@@ -61,6 +61,10 @@ overrides:
   ws@^8: 8.23.0
   # Scoped: a bare zod@^4 also rewrites abitype's zod peer range.
   '@ethersphere/bee-js>zod': 4.6.7
+  # The client-side ACT of ethersphere/core-sdk#68 (head 7fa8251), not yet
+  # released. One copy for lib and bee-js alike: lib hands core-sdk objects
+  # (MantarayNode, Reference) to bee-js.
+  '@ethersphere/core-sdk': file:lib/vendor/ethersphere-core-sdk-2.1.1-act-7fa8251.tgz
   # Dev tooling only (`pnpm audit`, not --prod), same rule. Not overridden:
   # minimatch 10 (fix only in the next major).
   '@humanfs/node@^0.16': 0.16.8

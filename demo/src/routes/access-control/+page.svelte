@@ -11,21 +11,27 @@
   let actEncryptedRef = $state('')
   let actHistoryRef = $state('')
   let actPublisherPubKey = $state('')
+  let actTimestamp = $state('')
   let actAddHistoryRef = $state('')
 
   function handleActUploadResult(result: {
     encryptedReference: string
     historyReference: string
     publisherPubKey: string
+    timestamp: number
   }) {
     actEncryptedRef = result.encryptedReference
     actHistoryRef = result.historyReference
     actPublisherPubKey = result.publisherPubKey
+    actTimestamp = String(result.timestamp)
     actAddHistoryRef = result.historyReference
   }
 
   function handleActHistoryUpdate(newHistoryRef: string) {
     actHistoryRef = newHistoryRef
+    // Adding grantees keeps the access key: the new ones read at the latest
+    // version, not at the one the upload was sealed under
+    actTimestamp = ''
     actAddHistoryRef = newHistoryRef
   }
 </script>
@@ -45,6 +51,7 @@
     bind:encryptedRef={actEncryptedRef}
     bind:historyRef={actHistoryRef}
     bind:publisherPubKey={actPublisherPubKey}
+    bind:timestamp={actTimestamp}
   />
   <ActGranteesSection bind:historyRef={actAddHistoryRef} onHistoryUpdate={handleActHistoryUpdate} />
 </div>

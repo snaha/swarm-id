@@ -7,6 +7,37 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-18 ACT comes from core-sdk
+
+**Context.** The proxy built ACTs with its own code (`lib/src/proxy/act/`): its own history,
+ACT and grantee-list formats, close to Bee's but not Bee's, and a mode that stored the history and
+the ACT as encrypted chunks no Bee node could read. `@ethersphere/core-sdk` now has a client-side
+`Act` (ethersphere/core-sdk#68) that writes Bee's own structures and is tested against vectors from
+Bee 2.8.5.
+
+**Decision.** The proxy uses core-sdk's `Act`. `lib/src/proxy/act/` keeps only an adapter: chunk
+I/O through the session's node and drive, and the candidate keys a session holds. The
+consequences:
+
+- References are Bee's version 1: an `encryptedReference` and a `granteeListReference` are 81
+  bytes (the sealed reference, a per-reference nonce, a version byte), and each ACT version has
+  its own nonce. A content reference must be 64 bytes, so the manifest an ACT upload wraps the
+  content in is always stored encrypted.
+- Revocation rotates the access key and returns the content reference sealed again under the new
+  one, with the version's `timestamp`. The earlier reference still reads at its own timestamp for
+  whoever was a grantee then: revocation is forward-only, as it was. The reason #496 kept the key,
+  two ciphertexts of one reference under one nonce-free keystream, does not hold here: every
+  reference is sealed under its own nonce. A revocation takes only a version-1 reference and refuses
+  one that does not resolve at the latest version, before writing anything: a reference sealed
+  under an earlier version decrypts there silently, to a wrong reference that would be sealed again
+  and handed back as valid.
+- The mode that stored the history and the ACT as encrypted chunks (`beeCompatible: false`) is
+  gone. Every ACT reads on a Bee node that supports version 1 (2.8.5 and newer).
+
+**Why.** One implementation of a security-critical format, shared with Bee's other clients and
+checked against Bee's vectors, rather than a second one this project maintains alone. A share made
+here reads on a Bee node and in any other core-sdk client, and the other way round.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

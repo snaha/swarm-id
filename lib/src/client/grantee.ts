@@ -53,10 +53,13 @@ export class Grantee {
    *   manifest and the ACT's own chunks go over HTTP
    * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
    * @returns A promise resolving to the ACT upload result
-   * @returns return.encryptedReference - The encrypted reference that must be stored with the ACT
+   * @returns return.encryptedReference - The content reference sealed under the ACT: Bee's version-1
+   *   ACT reference, 81 bytes (162 hex chars). Store it with the history reference
+   * @returns return.timestamp - The ACT version `encryptedReference` was sealed under, in Unix seconds.
+   *   Pass it back as the `timestamp` of a download to read that version
    * @returns return.actReference - The Swarm reference (hash) of the ACT manifest
    * @returns return.historyReference - The Swarm reference of the history manifest (use for future operations)
-   * @returns return.granteeListReference - The Swarm reference of the encrypted grantee list
+   * @returns return.granteeListReference - The publisher's encrypted grantee list, an 81-byte ACT reference
    * @returns return.publisherPubKey - The publisher's compressed public key (share with grantees)
    * @returns return.tagUid - The tag UID if a tag was created
    * @throws {Error} If the client is not initialized
@@ -93,10 +96,12 @@ export class Grantee {
    * then downloads and returns the decrypted data. Only authorized
    * grantees (including the publisher) can successfully decrypt.
    *
-   * @param encryptedReference - The encrypted reference from `client.grantee.upload`
-   * @param historyReference - The history reference from `client.grantee.upload`
+   * @param encryptedReference - The encrypted reference from `client.grantee.upload` or `client.grantee.revoke`
+   * @param historyReference - The history reference from `client.grantee.upload`, or any later one
    * @param publisherPubKey - The publisher's compressed public key from `client.grantee.upload`
-   * @param timestamp - Optional timestamp to look up a specific ACT version
+   * @param timestamp - The ACT version to read, the `timestamp` the upload or revocation returned with
+   *   `encryptedReference`. Without it the latest version is read, which reads a reference sealed before
+   *   a later revocation wrongly: pass the timestamp for any reference that is not the latest
    * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request
    * @returns A promise resolving to the decrypted data as a Uint8Array
    * @throws {Error} If the client is not initialized
@@ -136,10 +141,10 @@ export class Grantee {
    * `client.grantee.download` for reading as the bytes arrive. The same contract
    * as `client.data.downloadReadable`.
    *
-   * @param encryptedReference - The encrypted reference from `client.grantee.upload`
-   * @param historyReference - The history reference from `client.grantee.upload`
+   * @param encryptedReference - The encrypted reference from `client.grantee.upload` or `client.grantee.revoke`
+   * @param historyReference - The history reference from `client.grantee.upload`, or any later one
    * @param publisherPubKey - The publisher's compressed public key from `client.grantee.upload`
-   * @param timestamp - Optional timestamp to look up a specific ACT version
+   * @param timestamp - The ACT version to read, as for `client.grantee.download`; without it, the latest
    * @param requestOptions - Optional request configuration
    * @returns The content's stream and length in bytes
    * @throws {Error} If the user is not authorized to decrypt the ACT: before any stream exists
@@ -184,7 +189,7 @@ export class Grantee {
    * const newGrantees = ['03d4e5f6...'] // New public keys to grant access
    * const result = await client.grantee.add(historyReference, newGrantees)
    * console.log('New History Reference:', result.historyReference)
-   * // The encrypted reference remains the same
+   * // The access key is kept: the encrypted reference reads for the new grantees too
    * ```
    */
   add(
@@ -204,28 +209,33 @@ export class Grantee {
   /**
    * Revokes grantees from an existing ACT.
    *
-   * This method removes public keys from the ACT's access list, producing a new
-   * ACT/history without the revoked entries.
+   * This method removes public keys from the ACT's access list and rotates the
+   * access key, producing a new ACT/history without the revoked entries. The
+   * content reference is sealed again under the new key: the returned
+   * `encryptedReference` and `timestamp` replace the ones passed in.
    *
-   * IMPORTANT: Revocation cannot un-share already-published content. A former
-   * grantee kept the access key while granted and the reference lives in
-   * immutable history, so they can still decrypt content published before
-   * revocation. Revocation only stops access to content published afterwards.
-   * The returned `encryptedReference` is unchanged — it is NOT re-encrypted, as
-   * that would leak the keystream to former grantees (#496).
+   * IMPORTANT: Revocation cannot un-share already-published content. History
+   * is immutable, so the earlier `encryptedReference` stays readable, at its own
+   * timestamp, to whoever was a grantee then. Revocation only stops access to
+   * what is sealed afterwards.
    *
    * @param historyReference - The current history reference
-   * @param encryptedReference - The current encrypted reference
+   * @param encryptedReference - The reference returned by the latest upload or revoke, 162 hex chars
+   *   (version 1): it is decrypted at the latest ACT version, and an earlier one, which decrypts
+   *   there to a reference to nothing, is refused with code `invalid-request` before anything is
+   *   written
    * @param revokeGrantees - Array of grantee public keys to revoke as compressed hex strings
    * @param options - Optional `batchID`: the drive the rotated history goes to (#862)
    * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
    * @returns A promise resolving to the new references after revocation
-   * @returns return.encryptedReference - The content reference, unchanged
+   * @returns return.encryptedReference - The content reference sealed under the rotated key
+   * @returns return.timestamp - The ACT version it was sealed under, in Unix seconds
    * @returns return.historyReference - The new history reference after revocation
    * @returns return.granteeListReference - The new grantee list reference
    * @returns return.actReference - The new ACT reference after revocation
    * @throws {Error} If the client is not initialized
    * @throws {Error} If the user is not the publisher
+   * @throws {SwarmIdError} Code `invalid-request` if `encryptedReference` is not the latest one
    * @throws {Error} If the request times out
    *
    * @example
@@ -233,7 +243,7 @@ export class Grantee {
    * const revokeKeys = ['03a1b2c3...'] // Public keys to revoke
    * const result = await client.grantee.revoke(historyReference, encryptedReference, revokeKeys)
    * console.log('New History Reference:', result.historyReference)
-   * // encryptedReference is unchanged; historyReference/actReference are new
+   * // Keep result.encryptedReference and result.timestamp: they replace the earlier ones
    * ```
    */
   revoke(
