@@ -3349,6 +3349,21 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(window.open).not.toHaveBeenCalled()
     })
 
+    // Building the write path reads the network, and a page may reload or
+    // move on while it does.
+    it("is stored before the write path is built", async () => {
+      const challenge = await startPartitionedConnect()
+      vi.spyOn(
+        proxy as unknown as { refreshStampFromStorage(): Promise<void> },
+        "refreshStampFromStorage",
+      ).mockReturnValue(new Promise<void>(() => undefined))
+      void sendSetSecret(challenge, {
+        account: serializeSyncedAccount(makeSyncedAccount()),
+      })
+
+      await vi.waitFor(() => expect(storedSession()).toBeTruthy())
+    })
+
     it("keeps the deadline the session was given, not a fresh one", async () => {
       await connectPartitioned()
       const record = storedSession()!
