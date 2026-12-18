@@ -164,7 +164,11 @@ export {
   serializeSyncedAccount,
 } from "./utils/storage-managers"
 
-export { markFirstPartyStorage } from "./utils/storage-probe"
+export {
+  isAppStorageApart,
+  markAppStorageApart,
+  markFirstPartyStorage,
+} from "./utils/storage-probe"
 
 export { GNOSIS_BLOCK_TIME, calculateStampAmountForDays } from "./utils/ttl"
 
