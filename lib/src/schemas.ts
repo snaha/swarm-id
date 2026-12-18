@@ -49,6 +49,10 @@ export const ActReferenceSchema = z
     message:
       "ACT reference must be 64 hex chars (32 bytes), 128 hex chars (64 bytes) or 162 hex chars (81 bytes, version 1)",
   })
+// Bee's version-1 ACT reference alone (81 bytes), as an upload, an add or a
+// revoke returns it: what a revocation takes, which has no legacy reference
+// to read
+export const SealedActReferenceSchema = hexString(162)
 export const BatchIdSchema = hexString(64) // 32 bytes
 export const AddressSchema = hexString(40) // 20 bytes
 export const PrivateKeySchema = hexString(64) // 32 bytes

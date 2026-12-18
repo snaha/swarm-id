@@ -11,15 +11,21 @@
  * holds without knowing which one a share names.
  */
 
-import { Act, ActError, PrivateKey } from "@ethersphere/core-sdk"
-import type {
-  ActChunkFetcher,
-  ActChunkSink,
+import {
+  Act,
+  ActError,
+  ActReference,
+  PrivateKey,
   Reference,
 } from "@ethersphere/core-sdk"
+import type { ActChunkFetcher, ActChunkSink } from "@ethersphere/core-sdk"
 import type { BeeRequestOptions, UploadOptions } from "@ethersphere/bee-js"
+import { SwarmIdError } from "../../errors"
 import { uploadChunk, type UploadTarget } from "../upload"
-import type { ChunkDownloader } from "../download-data"
+import { isChunkAbsent, type ChunkDownloader } from "../download-data"
+
+/** A content reference starts with the address of its root chunk */
+const CHUNK_ADDRESS_BYTES = 32
 
 /** What an ACT write takes of the upload options */
 export type ActWriteOptions = Pick<UploadOptions, "pin" | "deferred" | "tag">
@@ -292,10 +298,39 @@ export async function addGranteesToAct(
 }
 
 /**
+ * Refuse a revocation of a reference that does not resolve. A reference
+ * sealed under an earlier ACT version still decrypts at the latest one, to
+ * a wrong 64-byte reference nothing tells apart from the right one; sealing
+ * that again would hand back a reference to nothing. The content's root
+ * chunk is asked for: a node that does not have it refuses the revocation,
+ * any other failure reaches the caller as it is.
+ */
+async function assertContentResolves(
+  content: Reference,
+  fetch: ActChunkFetcher,
+): Promise<void> {
+  const root = new Reference(
+    content.toUint8Array().slice(0, CHUNK_ADDRESS_BYTES),
+  )
+  try {
+    await fetch(root)
+  } catch (error) {
+    if (!isChunkAbsent(error)) throw error
+    throw new SwarmIdError(
+      "invalid-request",
+      "The encryptedReference does not decrypt to content at the latest ACT version: pass the encryptedReference the latest upload or revoke returned",
+      { cause: error },
+    )
+  }
+}
+
+/**
  * Revoke grantees from an ACT. Revocation rotates the access key, so the
  * content reference is decrypted at the latest version and sealed again
- * under the new one: `encryptedReference` must be the reference the latest
- * upload or revocation returned. Each reference is sealed under its own
+ * under the new one: `encryptedReference` must be the version-1 reference
+ * (81 bytes) the latest upload or revocation returned. One sealed under an
+ * earlier version does not decrypt there; it is refused, with nothing
+ * written, as is a legacy reference. Each reference is sealed under its own
  * nonce, so sealing the same content reference under the new key exposes
  * no keystream. The earlier reference stays readable, at its own timestamp,
  * to whoever was a grantee then: revocation only reaches what is published
@@ -311,6 +346,12 @@ export async function revokeGranteesFromAct(
   options?: ActWriteOptions,
   requestOptions?: BeeRequestOptions,
 ): Promise<ActRevocationResult> {
+  if (new ActReference(encryptedReference).isLegacy()) {
+    throw new SwarmIdError(
+      "invalid-request",
+      "Revocation takes the version-1 encryptedReference (162 hex chars) the latest upload or revoke returned, not a legacy reference",
+    )
+  }
   const io = chunkWriter(target, bee, options, requestOptions)
   const { privateKey } = await findPublisher(
     publisherCandidates,
@@ -324,6 +365,7 @@ export async function revokeGranteesFromAct(
     history: historyReference,
     fetch: io.fetch,
   })
+  await assertContentResolves(content, io.fetch)
   const updated = await Act.updateGrantees({
     privateKey,
     history: historyReference,

@@ -1941,8 +1941,10 @@ Revokes access from grantees by removing them from the ACT.
 
 Revocation rotates the access key. The content reference is decrypted at the latest version and
 sealed again under the new key, so pass the `encryptedReference` returned by the latest upload or
-revoke: the returned `encryptedReference` and `timestamp` replace it. Each reference is sealed under
-its own nonce, so sealing the same content again exposes no keystream.
+revoke: the returned `encryptedReference` and `timestamp` replace it. An earlier one is refused with
+code `invalid-request` and nothing written: it would decrypt at the latest version to a reference to
+nothing, without an error to tell. Each reference is sealed under its own nonce, so sealing the same
+content again exposes no keystream.
 
 :::caution[Revocation is forward-only]
 Revoking a grantee **does not take back access to content already published**. History is
@@ -1958,7 +1960,7 @@ under a new ACT.
 | Parameter                       | Type                     | Required | Description                                                                                                                                                                                                                                                                               |
 | ------------------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `historyReference`              | `string`                 | Yes      | The current history reference                                                                                                                                                                                                                                                             |
-| `encryptedReference`            | `string`                 | Yes      | The encrypted reference returned by the latest upload or revoke                                                                                                                                                                                                                           |
+| `encryptedReference`            | `string`                 | Yes      | The encrypted reference returned by the latest upload or revoke (162 hex chars, version 1); an earlier or a legacy one is refused                                                                                                                                                         |
 | `revokeGrantees`                | `string[]`               | Yes      | Array of compressed public keys to revoke (66 hex chars)                                                                                                                                                                                                                                  |
 | `requestOptions`                | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                                     |
 | `requestOptions.timeout`        | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it |

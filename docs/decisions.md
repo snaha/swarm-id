@@ -27,7 +27,10 @@ consequences:
   one, with the version's `timestamp`. The earlier reference still reads at its own timestamp for
   whoever was a grantee then: revocation is forward-only, as it was. The reason #496 kept the key,
   two ciphertexts of one reference under one nonce-free keystream, does not hold here: every
-  reference is sealed under its own nonce.
+  reference is sealed under its own nonce. A revocation takes only a version-1 reference and refuses
+  one that does not resolve at the latest version, before writing anything: a reference sealed
+  under an earlier version decrypts there silently, to a wrong reference that would be sealed again
+  and handed back as valid.
 - The mode that stored the history and the ACT as encrypted chunks (`beeCompatible: false`) is
   gone. Every ACT reads on a Bee node that supports version 1 (2.8.5 and newer).
 

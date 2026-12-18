@@ -220,8 +220,10 @@ export class Grantee {
    * what is sealed afterwards.
    *
    * @param historyReference - The current history reference
-   * @param encryptedReference - The reference returned by the latest upload or revoke: it is decrypted
-   *   at the latest ACT version, and an earlier one does not decrypt there
+   * @param encryptedReference - The reference returned by the latest upload or revoke, 162 hex chars
+   *   (version 1): it is decrypted at the latest ACT version, and an earlier one, which decrypts
+   *   there to a reference to nothing, is refused with code `invalid-request` before anything is
+   *   written
    * @param revokeGrantees - Array of grantee public keys to revoke as compressed hex strings
    * @param options - Optional `batchID`: the drive the rotated history goes to (#862)
    * @param requestOptions - Optional request configuration (timeout, headers, endlesslyRetry). `timeout` replaces the client default for this call's whole round trip, not only the Bee request. Time queued behind another write on the same drive is not counted past its first second, and is unbounded: pass `requestOptions.signal` to cap it
@@ -233,6 +235,7 @@ export class Grantee {
    * @returns return.actReference - The new ACT reference after revocation
    * @throws {Error} If the client is not initialized
    * @throws {Error} If the user is not the publisher
+   * @throws {SwarmIdError} Code `invalid-request` if `encryptedReference` is not the latest one
    * @throws {Error} If the request times out
    *
    * @example

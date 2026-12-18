@@ -269,6 +269,8 @@ describe("ACT messages carry Bee's version-1 references", () => {
   // 81 bytes: the 64-byte sealed reference, its 16-byte nonce, the version byte
   const ACT_REFERENCE = "a".repeat(162)
   const TOO_SHORT = "a".repeat(160)
+  const LEGACY_ENCRYPTED_REFERENCE = "a".repeat(128)
+  const LEGACY_PLAIN_REFERENCE = "a".repeat(64)
   const PUBLISHER = "02" + "b".repeat(64)
 
   const downloads = (encryptedReference: string) =>
@@ -298,6 +300,71 @@ describe("ACT messages carry Bee's version-1 references", () => {
   it("rejects an encryptedReference of 80 bytes", () => {
     for (const message of downloads(TOO_SHORT)) {
       expect(ParentToIframeMessageSchema.safeParse(message).success).toBe(false)
+    }
+  })
+
+  it("takes only a version-1 encryptedReference to revoke", () => {
+    const revoke = (encryptedReference: string) =>
+      ParentToIframeMessageSchema.safeParse({
+        type: "actRevokeGrantees",
+        requestId: "r1",
+        historyReference: REFERENCE,
+        encryptedReference,
+        revokeGrantees: [PUBLISHER],
+      }).success
+
+    expect(revoke(ACT_REFERENCE)).toBe(true)
+    expect(revoke(LEGACY_ENCRYPTED_REFERENCE)).toBe(false)
+    expect(revoke(LEGACY_PLAIN_REFERENCE)).toBe(false)
+  })
+
+  it("downloads a legacy reference too", () => {
+    for (const message of downloads(LEGACY_ENCRYPTED_REFERENCE)) {
+      expect(ParentToIframeMessageSchema.safeParse(message).success).toBe(true)
+    }
+  })
+
+  it("answers an upload, an add and a revoke with version-1 references only", () => {
+    const answers = [
+      {
+        type: "actUploadDataResponse",
+        requestId: "r1",
+        encryptedReference: ACT_REFERENCE,
+        historyReference: REFERENCE,
+        granteeListReference: ACT_REFERENCE,
+        publisherPubKey: PUBLISHER,
+        actReference: REFERENCE,
+        timestamp: 1_700_000_000,
+      },
+      {
+        type: "actAddGranteesResponse",
+        requestId: "r1",
+        historyReference: REFERENCE,
+        granteeListReference: ACT_REFERENCE,
+        actReference: REFERENCE,
+      },
+      {
+        type: "actRevokeGranteesResponse",
+        requestId: "r1",
+        encryptedReference: ACT_REFERENCE,
+        historyReference: REFERENCE,
+        granteeListReference: ACT_REFERENCE,
+        actReference: REFERENCE,
+        timestamp: 1_700_000_000,
+      },
+    ]
+
+    for (const answer of answers) {
+      expect(IframeToParentMessageSchema.safeParse(answer).success).toBe(true)
+      for (const field of ["encryptedReference", "granteeListReference"]) {
+        if (!(field in answer)) continue
+        expect(
+          IframeToParentMessageSchema.safeParse({
+            ...answer,
+            [field]: LEGACY_ENCRYPTED_REFERENCE,
+          }).success,
+        ).toBe(false)
+      }
     }
   })
 

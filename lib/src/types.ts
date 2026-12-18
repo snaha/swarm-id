@@ -12,6 +12,7 @@ import {
   SyncedAccountSchemaV1,
   ReferenceSchema,
   ActReferenceSchema,
+  SealedActReferenceSchema,
   BatchIdSchema,
   AddressSchema,
   PrivateKeySchema,
@@ -1637,7 +1638,7 @@ export const ActRevokeGranteesMessageSchema = z.object({
   type: z.literal("actRevokeGrantees"),
   requestId: z.string(),
   historyReference: ReferenceSchema,
-  encryptedReference: ActReferenceSchema, // Sealed again under the rotated key
+  encryptedReference: SealedActReferenceSchema, // Sealed again under the rotated key
   revokeGrantees: z.array(z.string()), // Compressed public keys to revoke
   batchID: DriveTargetSchema,
   requestOptions: RequestOptionsSchema,
@@ -2311,9 +2312,9 @@ export const ActUploadDataResponseMessageSchema = z.object({
   type: z.literal("actUploadDataResponse"),
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
-  encryptedReference: ActReferenceSchema,
+  encryptedReference: SealedActReferenceSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ActReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   publisherPubKey: z.string(), // Compressed public key
   actReference: ReferenceSchema,
   timestamp: z.number().int(), // The ACT version, Unix seconds
@@ -2337,7 +2338,7 @@ export const ActAddGranteesResponseMessageSchema = z.object({
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ActReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   actReference: ReferenceSchema,
 })
 
@@ -2345,9 +2346,9 @@ export const ActRevokeGranteesResponseMessageSchema = z.object({
   type: z.literal("actRevokeGranteesResponse"),
   requestId: z.string(),
   stampedChunks: StampedChunksSchema,
-  encryptedReference: ActReferenceSchema,
+  encryptedReference: SealedActReferenceSchema,
   historyReference: ReferenceSchema,
-  granteeListReference: ActReferenceSchema,
+  granteeListReference: SealedActReferenceSchema,
   actReference: ReferenceSchema,
   timestamp: z.number().int(), // The ACT version, Unix seconds
 })

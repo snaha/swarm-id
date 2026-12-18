@@ -8,17 +8,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import type { Bee, Stamper } from "@ethersphere/bee-js"
-import {
-  Act,
-  ActError,
-  ActReference,
-  PrivateKey,
-  Reference,
-} from "@ethersphere/core-sdk"
-import type { ActChunkFetcher, ActChunkSink } from "@ethersphere/core-sdk"
-import { calculateChunkAddress } from "../../chunk"
-import type { ChunkCounter, UploadTarget } from "../upload"
+import { Act, ActReference, Reference } from "@ethersphere/core-sdk"
 import {
   addGranteesToAct,
   createActForContent,
@@ -27,105 +17,28 @@ import {
   revokeGranteesFromAct,
 } from "./index"
 import type { ActKeyCandidate } from "./index"
+import {
+  actErrorCode,
+  compressed,
+  createStore,
+  hex,
+  key,
+  publishContent,
+  storeContent,
+} from "./act-test-utils"
+import type { ChunkStore } from "./act-test-utils"
+import { SwarmIdError } from "../../errors"
 
 const PLAIN_REFERENCE_BYTES = 32
-const ENCRYPTED_REFERENCE_BYTES = 64
 const COMPRESSED_PUBLIC_KEY_BYTES = 33
-const PRIVATE_KEY_BYTES = 32
-
-interface ChunkStore {
-  chunks: Map<string, Uint8Array>
-  /** Every address a download asked for, in order */
-  downloads: string[]
-  bee: Bee
-  counter: ChunkCounter
-  target: UploadTarget
-  /** Raw core-sdk I/O against the same store */
-  fetch: ActChunkFetcher
-  onChunk: ActChunkSink
-}
-
-function createStore(): ChunkStore {
-  const chunks = new Map<string, Uint8Array>()
-  const downloads: string[] = []
-  const read = (hex: string): Uint8Array => {
-    const data = chunks.get(hex)
-    if (!data) throw new Error(`Chunk not found: ${hex}`)
-    return data
-  }
-  const bee = {
-    url: "http://bee.test",
-    chunk: {
-      async upload(_envelope: unknown, data: Uint8Array) {
-        const address = calculateChunkAddress(data)
-        chunks.set(address.toHex(), data)
-        return { reference: address }
-      },
-      async download(reference: string | Uint8Array | Reference) {
-        const hex = new Reference(reference).toHex()
-        downloads.push(hex)
-        return read(hex)
-      },
-    },
-  } as unknown as Bee
-  const counter: ChunkCounter = { chunks: 0 }
-  const stamper = { stamp: () => ({}) } as unknown as Stamper
-  return {
-    chunks,
-    downloads,
-    bee,
-    counter,
-    target: { mode: "stamper", bee, stamper, counter },
-    fetch: async (address) => read(address.toHex()),
-    onChunk: async ({ address, data }) => {
-      chunks.set(address.toHex(), data)
-    },
-  }
-}
-
-function key(seed: number): Uint8Array {
-  const bytes = new Uint8Array(PRIVATE_KEY_BYTES)
-  bytes[PRIVATE_KEY_BYTES - 1] = seed
-  return bytes
-}
-
-function compressed(privateKey: Uint8Array): string {
-  return new PrivateKey(privateKey).publicKey().toCompressedHex()
-}
-
-function randomReference(): Uint8Array {
-  return crypto.getRandomValues(new Uint8Array(ENCRYPTED_REFERENCE_BYTES))
-}
-
-function hex(bytes: Uint8Array): string {
-  return new Reference(bytes).toHex()
-}
-
-async function actErrorCode(promise: Promise<unknown>): Promise<string> {
-  try {
-    await promise
-  } catch (error) {
-    if (error instanceof ActError) return error.code
-    throw error
-  }
-  throw new Error("Expected an ActError, the call succeeded")
-}
 
 const publisher = key(10)
 const grantee = key(11)
 const other = key(12)
 const stranger = key(13)
 
-async function upload(store: ChunkStore, grantees: Uint8Array[]) {
-  const content = randomReference()
-  const result = await createActForContent(
-    store.target,
-    store.bee,
-    content,
-    publisher,
-    grantees.map(compressed),
-  )
-  return { content, result }
+function upload(store: ChunkStore, grantees: Uint8Array[]) {
+  return publishContent(store, publisher, grantees)
 }
 
 describe("createActForContent and decryptActReference", () => {
@@ -204,9 +117,13 @@ describe("createActForContent and decryptActReference", () => {
 
   it("counts the chunks it uploads on the target", async () => {
     const store = createStore()
-    await upload(store, [grantee])
+    const content = await storeContent(store)
+    const stored = store.chunks.size
+    await createActForContent(store.target, store.bee, content, publisher, [
+      compressed(grantee),
+    ])
     expect(store.counter.chunks).toBeGreaterThan(0)
-    expect(store.counter.chunks).toBe(store.chunks.size)
+    expect(store.counter.chunks).toBe(store.chunks.size - stored)
   })
 })
 
@@ -285,6 +202,117 @@ describe("revokeGranteesFromAct", () => {
     expect(
       await getGranteesFromAct(store.bee, revoked.historyReference, publisher),
     ).toEqual([compressed(grantee)])
+  })
+
+  it("refuses a reference sealed under an earlier version, and writes nothing", async () => {
+    const store = createStore()
+    const { result } = await upload(store, [grantee, other])
+    const revoked = await revokeGranteesFromAct(
+      store.target,
+      store.bee,
+      result.historyReference,
+      result.encryptedReference,
+      publisher,
+      [compressed(other)],
+    )
+    const before = store.counter.chunks
+    const stored = store.chunks.size
+
+    const refusal = revokeGranteesFromAct(
+      store.target,
+      store.bee,
+      revoked.historyReference,
+      result.encryptedReference,
+      publisher,
+      [compressed(grantee)],
+    )
+
+    await expect(refusal).rejects.toBeInstanceOf(SwarmIdError)
+    await expect(refusal).rejects.toMatchObject({
+      code: "invalid-request",
+      message: expect.stringMatching(/latest ACT version/),
+    })
+    expect(store.counter.chunks).toBe(before)
+    expect(store.chunks.size).toBe(stored)
+  })
+
+  it("takes the reference the latest revocation returned", async () => {
+    const store = createStore()
+    const { content, result } = await upload(store, [grantee, other])
+    const revoked = await revokeGranteesFromAct(
+      store.target,
+      store.bee,
+      result.historyReference,
+      result.encryptedReference,
+      publisher,
+      [compressed(other)],
+    )
+
+    const again = await revokeGranteesFromAct(
+      store.target,
+      store.bee,
+      revoked.historyReference,
+      revoked.encryptedReference,
+      publisher,
+      [compressed(grantee)],
+    )
+
+    expect(
+      await decryptActReference(
+        store.bee,
+        again.encryptedReference,
+        again.historyReference,
+        result.publisherPubKey,
+        publisher,
+      ),
+    ).toBe(hex(content))
+    expect(
+      await getGranteesFromAct(store.bee, again.historyReference, publisher),
+    ).toEqual([])
+  })
+
+  it("lets a failed read of the content chunk through as it is", async () => {
+    const store = createStore()
+    const { content, result } = await upload(store, [grantee, other])
+    const failure = new Error("network down")
+    const contentAddress = hex(content.slice(0, PLAIN_REFERENCE_BYTES))
+    store.serve = async (address) => {
+      if (address === contentAddress) throw failure
+      return store.read(address)
+    }
+    const before = store.counter.chunks
+
+    await expect(
+      revokeGranteesFromAct(
+        store.target,
+        store.bee,
+        result.historyReference,
+        result.encryptedReference,
+        publisher,
+        [compressed(other)],
+      ),
+    ).rejects.toBe(failure)
+    expect(store.counter.chunks).toBe(before)
+  })
+
+  it("refuses a legacy reference before reading or writing anything", async () => {
+    const store = createStore()
+    const { content, result } = await upload(store, [grantee, other])
+    store.downloads.length = 0
+    const before = store.counter.chunks
+
+    await expect(
+      revokeGranteesFromAct(
+        store.target,
+        store.bee,
+        result.historyReference,
+        hex(content),
+        publisher,
+        [compressed(other)],
+      ),
+    ).rejects.toMatchObject({ code: "invalid-request" })
+    expect(store.downloads).toEqual([])
+    expect(store.counter.chunks).toBe(before)
   })
 })
 
@@ -451,7 +479,7 @@ describe("candidate keys, publishing", () => {
 describe("interop with core-sdk's Act", () => {
   it("reads a share core-sdk made", async () => {
     const store = createStore()
-    const content = randomReference()
+    const content = await storeContent(store)
     const { history } = await Act.updateGrantees({
       privateKey: publisher,
       add: [compressed(grantee)],
