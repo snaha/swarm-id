@@ -138,6 +138,10 @@ export async function goToApp(popup: Page) {
 /** The identity origin, absolute because a partitioned demo is not on it. */
 export const ID_ORIGIN = 'http://localhost:5500'
 
+/** Same-site with the identity origin, so every context's proxy reads the
+ *  shared store — three devices, not three partitions of one. */
+export const DEMO_ORIGIN = 'http://localhost:3500'
+
 /**
  * Open the connect popup through the **proxy's own** button — the one rendered
  * inside `#swarm-id-button`'s iframe, beside the demo's own Connect.

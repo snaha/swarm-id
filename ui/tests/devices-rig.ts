@@ -21,6 +21,7 @@ import { randomBytes } from 'node:crypto'
 import { DEVICES_RUN_BZZ_PLUR, stockedSlot } from './global-setup-devices'
 import {
   BEE_API_URL,
+  DEMO_ORIGIN,
   DRIVE_SETTLE_TIMEOUT_MS,
   ID_ORIGIN,
   PASSWORD,
@@ -34,9 +35,6 @@ import {
   waitForBatchIngestion,
 } from './helpers'
 
-/** Same-site with the identity origin, so every context's proxy reads the
- *  shared store — three devices, not three partitions of one. */
-export const DEMO_ORIGIN = 'http://localhost:3500'
 /** The account-bus signaling server `pnpm dev` starts (`dev:signaling`). */
 export const SIGNALING_HEALTH_URL = 'http://localhost:5520/healthz'
 
