@@ -1,12 +1,12 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 import { PrivateKey } from '@ethersphere/bee-js'
-import type { FullConfig } from '@playwright/test'
+import { type BrowserType, type FullConfig, chromium, firefox, webkit } from '@playwright/test'
 import { MultichainClient, gnosisMainnetSettings } from '@swarm-id/multichain'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CHAIN_RPC_URL, chainReachable } from './helpers'
+import { CHAIN_RPC_URL, ID_ORIGIN, chainReachable } from './helpers'
 import { stockWorkerFaucets, workerFaucetKey } from './worker-faucet'
 
 /**
@@ -46,7 +46,35 @@ export const THREE_DEVICES_SEED_FILE = 'three-devices-seed.json'
 export const TWO_DRIVES_SEED_FILE = 'two-drives-seed.json'
 export const STREAMING_TRANSFER_SEED_FILE = 'streaming-transfer-seed.json'
 
+/** A cold dev server on a CI runner rendered the home page in ~10 s (#1216). */
+const WARM_UP_TIMEOUT_MS = 60_000
+
+const BROWSER_TYPES: Record<string, BrowserType> = { chromium, firefox, webkit }
+
+/**
+ * Load the identity UI's home page once before any test does. The first load
+ * of a cold Vite dev server finds dependencies its scan missed, optimizes them
+ * and reloads the page, which outlasts a test's action timeout (#1216). Only a
+ * browser makes Vite do this: it happens as the page's modules are requested.
+ */
+async function warmUpIdentityUi(config: FullConfig): Promise<void> {
+  const project = config.projects[0]
+  const browserType = BROWSER_TYPES[project.name] ?? chromium
+  const browser = await browserType.launch(project.use.launchOptions)
+  try {
+    const page = await browser.newPage()
+    await page.goto(`${ID_ORIGIN}/`, { timeout: WARM_UP_TIMEOUT_MS })
+    await page
+      .getByRole('link', { name: 'Get started' })
+      .first()
+      .waitFor({ timeout: WARM_UP_TIMEOUT_MS })
+  } finally {
+    await browser.close()
+  }
+}
+
 export default async function globalSetup(config: FullConfig): Promise<void> {
+  await warmUpIdentityUi(config)
   // One account per run: the seed survives worker restarts inside a run, not
   // across runs, or the roster grows by three devices every time.
   for (const seed of [
