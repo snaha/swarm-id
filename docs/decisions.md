@@ -7,6 +7,17 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-19 A feed manifest is always a Sequence one
+
+**Context.** `client.feed.createManifest` took `feedType: "Epoch"` and wrote it into the manifest.
+Bee resolves only Sequence feeds (`pkg/feeds/factory`, 2.8.4), so `/bzz` answers 404 for such a
+manifest, and a manifest has no other use (#1228).
+
+**Decision.** The option is gone, and the manifest names a Sequence feed. Epoch feeds stay as they
+are: their readers and writers work on chunks and never go through `/bzz`.
+
+**Why.** An option whose other value cannot work is a way to write a manifest nothing can read.
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

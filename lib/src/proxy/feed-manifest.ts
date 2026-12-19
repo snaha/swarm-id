@@ -22,11 +22,6 @@ export interface CreateFeedManifestOptions {
    * Default: true (encrypted)
    */
   encrypt?: boolean
-  /**
-   * Feed type: "Sequence" for sequential feeds, "Epoch" for epoch feeds.
-   * Default: "Sequence"
-   */
-  feedType?: "Sequence" | "Epoch"
 }
 
 /**
@@ -98,7 +93,8 @@ export async function createFeedManifestDirect(
   rootNode.addFork("/", NULL_ADDRESS, {
     "swarm-feed-owner": normalizedOwner,
     "swarm-feed-topic": topic,
-    "swarm-feed-type": options?.feedType ?? "Sequence",
+    // The one type Bee resolves on /bzz (#1228).
+    "swarm-feed-type": "Sequence",
   })
 
   // 3. Get the "/" child node (addFork created it, we need to access it)
