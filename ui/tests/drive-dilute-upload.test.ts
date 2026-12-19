@@ -20,6 +20,7 @@ import {
   storedDrive,
 } from './drive-onchain-setup'
 import {
+  FIRST_LOAD_TIMEOUT_MS,
   addDrive,
   chooseOption,
   completeCreateFlow,
@@ -134,7 +135,10 @@ test('…and across depth 31 to 32', async ({ browser }) => {
   try {
     const { page } = device
     await page.goto('/')
-    await page.getByRole('link', { name: 'Get started' }).first().click()
+    await page
+      .getByRole('link', { name: 'Get started' })
+      .first()
+      .click({ timeout: FIRST_LOAD_TIMEOUT_MS })
     await completeCreateFlow(page)
     await page.getByRole('button', { name: 'Stay local for now' }).click()
     await mintToPostageSigner(page, MINTED_BZZ_PLUR)

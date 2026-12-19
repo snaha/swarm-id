@@ -15,6 +15,11 @@ import { workerFaucetKey } from './worker-faucet'
 
 export const PASSWORD = 'testpassword123'
 
+/** The first page load of a run: a cold dev server discovers dependencies
+ * while serving it, re-optimizes them and reloads the page, which takes ten
+ * seconds on a CI runner (#1216). */
+export const FIRST_LOAD_TIMEOUT_MS = 30_000
+
 /** Buying a drive is a real on-chain purchase: funding, then an approve +
  * createBatch bundle, then reading the batch back — several 5s blocks. The
  * slowest one measured takes under 30s, so this is margin, not a budget. */
@@ -62,9 +67,10 @@ export async function installVirtualAuthenticator(page: Page, { hasPrf = true } 
 // Walks the create wizard from the home page to the access step.
 export async function gotoAccessStep(page: Page) {
   await page.goto('/')
-  // The first hit on a cold dev server pays vite's on-demand transform of the
-  // whole route graph — give the initial render extra headroom.
-  await page.getByRole('link', { name: 'Get started' }).first().click({ timeout: 15000 })
+  await page
+    .getByRole('link', { name: 'Get started' })
+    .first()
+    .click({ timeout: FIRST_LOAD_TIMEOUT_MS })
   await page.getByRole('link', { name: 'Create a new account' }).click()
 
   await expect(page).toHaveURL(/\/account\/new$/)

@@ -22,6 +22,7 @@ import { DEVICES_RUN_BZZ_PLUR, stockedSlot } from './global-setup-devices'
 import {
   BEE_API_URL,
   DRIVE_SETTLE_TIMEOUT_MS,
+  FIRST_LOAD_TIMEOUT_MS,
   ID_ORIGIN,
   PASSWORD,
   addDrive,
@@ -608,7 +609,10 @@ export async function busReachable(): Promise<boolean> {
  */
 export async function createAccountWithDrives(page: Page, count = 1): Promise<Seed> {
   await page.goto(`${ID_ORIGIN}/`)
-  await page.getByRole('link', { name: 'Get started' }).first().click()
+  await page
+    .getByRole('link', { name: 'Get started' })
+    .first()
+    .click({ timeout: FIRST_LOAD_TIMEOUT_MS })
   await completeCreateFlow(page)
   await page.getByRole('button', { name: 'Stay local for now' }).click()
   const bzzPlur = DEVICES_RUN_BZZ_PLUR * BigInt(count)
