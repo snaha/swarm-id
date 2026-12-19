@@ -3508,7 +3508,6 @@ export class SwarmIdClient {
       requestId,
       topic: normalizedTopic,
       owner: options?.owner,
-      feedType: options?.feedType,
       uploadOptions: chunkWireOptions(options?.uploadOptions),
       requestOptions,
     })

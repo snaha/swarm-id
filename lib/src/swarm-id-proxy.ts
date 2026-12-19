@@ -6846,7 +6846,7 @@ export class SwarmIdProxy {
     message: Abortable<CreateFeedManifestMessage>,
     event: MessageEvent,
   ): Promise<void> {
-    const { topic, owner, feedType, uploadOptions } = message
+    const { topic, owner, uploadOptions } = message
 
     // Resolve owner - use provided or fall back to app signer
     let resolvedOwner = owner
@@ -6881,7 +6881,6 @@ export class SwarmIdProxy {
             resolvedOwner,
             {
               encrypt: uploadOptions?.encrypt !== false,
-              feedType,
             },
             uploadOptions,
           )
