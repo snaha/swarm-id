@@ -23,6 +23,9 @@ it outright, and a context that cannot reach it does not write.
 - The Swarm ID tab itself, where revokes and renames happen.
 - All of the above on the user's other devices.
 
+Which of these count as one device, and so share one partition of a drive, is under
+[Storage](../architecture/#one-device).
+
 ## Topic and key
 
 Both come from the account's `derivationKey` through two separate HMAC contexts
@@ -85,6 +88,7 @@ and stores nothing: a room is a set of open sockets, and it disappears with the 
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `account-delta`                        | Folds the snapshot with the same last-writer-wins rules as a Swarm feed payload — collections on their tombstone clocks, scalars on per-field clocks. App secrets and session deadlines are stripped on send and again on receive. A revoke ends a live session at once.                                                                                                                                 |
 | `lane-claim`, `lane-free`, `lane-held` | Who writes which partition: a context asks for a lane, everyone not writing on it answers "free", and a holder that is not writing hands it over. Nothing on Swarm records the holder. See [Postage Batch Sharing](../multi-device-postage-batches/#who-holds-a-lane).                                                                                                                                   |
+| `lane-over`                            | A claim that was given up, or whose lane was let go, says so: an answer given to it can no longer be used.                                                                                                                                                                                                                                                                                               |
 | `lane-seq`, `lane-seq-known`           | The holder of a lane names the state entry it has just published and where its state is, and everyone answers that they know it. The holder reports the upload as stored only after that, and nobody resumes the lane below an entry they heard of. A context that joins sends `lane-seq` for the newest entry it knows, and a holder told of a newer one than it knows takes the lane again from there. |
 | `presence`                             | Records that the sending device is live (below).                                                                                                                                                                                                                                                                                                                                                         |
 
