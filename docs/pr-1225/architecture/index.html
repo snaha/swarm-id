@@ -162,8 +162,7 @@ popup’s <code dir="auto">postMessage</code> through <code dir="auto">window.op
 from the handed-over view, and a chunk uploads and reads back byte for byte. A handover that
 carries no account view is refused rather than starting a session that could neither upload nor be
 told it had been revoked, and <code dir="auto">ConnectionInfo.uploadUnavailableReason</code> says which of the remaining
-causes a connected session hit.</p><p>What a device is in Safari was measured separately (Safari 27.2 on an iPhone, and WebKit 26.0 with
-partitioning on): the iframe’s store, and the Web Locks with it, follow the origin of the page embedding it.</p><p>A private window passes the same checks; its sessions are still discarded when the window closes,
+causes a connected session hit.</p><p>A private window passes the same checks; its sessions are still discarded when the window closes,
 by design. Not yet checked on a device: whether a dormant account’s partitioned storage survives
 ITP’s roughly 30-day eviction window (<a href="https://github.com/snaha/swarm-id/issues/659">#659</a>).</p><p>Chrome, Firefox and Safari have also been run through the connect flow by hand, on desktop and
 mobile; that is the basis for the browser claim on the Introduction, and this Safari entry is the
