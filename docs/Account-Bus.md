@@ -143,9 +143,11 @@ The last row is what the storage-partitioning specification says and is not meas
 Safari row is measured: in Playwright's WebKit 26.0 with partitioning on, and on an iPhone
 (Safari 27.2, 2026-12-18), two tabs of one app origin shared `localStorage`, its storage events,
 IndexedDB and `BroadcastChannel`, while another origin of the same host, another host, and the
-identity site's own page each had a store alone. The phone was measured on an IP address and a
-`.local` name over `http`, so not on registrable domains and without Web Locks; WebKit's build
-shared the locks with the rest. A private window is a browser of its own.
+identity site's own page each had a store alone. Web Locks follow the same partition (the phone again, over `https`): of two tabs of one
+app origin the first got a lock and the second found it busy, a tab of another origin got its own,
+and the second tab could take the lock over (`steal`) from the first while iOS had that one
+suspended in the background, which is how a follower takes the lead from a leader that stopped. The
+phone was measured on an IP address with ports for origins, not on registrable domains. A private window is a browser of its own.
 
 Contexts of one device talk through the store they share; devices talk through the signaling
 server and Swarm:
