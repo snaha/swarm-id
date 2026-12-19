@@ -16,8 +16,9 @@ the embedding page's origin. Tabs of one app share it; another origin of the sam
 
 **Decision.** A device is whatever shares one `swarm-id-device-id`: one storage partition of the
 identity origin. That is a browser profile where apps are same-site, and in Safari the identity
-site's pages plus one device per app origin. `docs/Account-Bus.md` defines it; the other documents
-point there. Keys that must be per app stay per origin, which is right under either keying.
+site's pages plus one device per app origin. `docs/Account-Bus.md` ("What one device is, and how
+its contexts talk") defines it and records what was measured, Web Locks included; the other
+documents point there, and the docs site states the model without the measurements. Keys that must be per app stay per origin, which is right under either keying.
 
 **Why.** One lane per device (#1178) is only as clear as "device" is. The definition is the one the
 code already had: the lock, the slot channel and the device id all live in the partition.
