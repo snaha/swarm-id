@@ -156,7 +156,7 @@ told it had been revoked, and `ConnectionInfo.uploadUnavailableReason` says whic
 causes a connected session hit.
 
 What a device is in Safari was measured separately (Safari 27.2 on an iPhone, and WebKit 26.0 with
-partitioning on): the iframe's store follows the origin of the page embedding it.
+partitioning on): the iframe's store, and the Web Locks with it, follow the origin of the page embedding it.
 
 A private window passes the same checks; its sessions are still discarded when the window closes,
 by design. Not yet checked on a device: whether a dormant account's partitioned storage survives
