@@ -147,22 +147,9 @@ Chrome, Firefox (the app is same-site)       Safari (every embedded store is apa
 Tabs of one device coordinate through the store they share. Devices coordinate over the
 [account bus](../account-bus/) and through what they publish on Swarm.
 
-:::note[Checked on real Safari]
-The whole path is checked on a device (iOS 18.7 / Safari 26.6): ITP partitions the iframe, the
-popup's `postMessage` through `window.opener` reaches it, the session builds a working stamper
-from the handed-over view, and a chunk uploads and reads back byte for byte. A handover that
-carries no account view is refused rather than starting a session that could neither upload nor be
-told it had been revoked, and `ConnectionInfo.uploadUnavailableReason` says which of the remaining
-causes a connected session hit.
-
-A private window passes the same checks; its sessions are still discarded when the window closes,
-by design. Not yet checked on a device: whether a dormant account's partitioned storage survives
-ITP's roughly 30-day eviction window ([#659](https://github.com/snaha/swarm-id/issues/659)).
-
-Chrome, Firefox and Safari have also been run through the connect flow by hand, on desktop and
-mobile; that is the basis for the browser claim on the Introduction, and this Safari entry is the
-one with a written record.
-:::
+A handover that carries no account view is refused rather than starting a session that could neither
+upload nor be told it had been revoked, and `ConnectionInfo.uploadUnavailableReason` says which of
+the remaining causes a connected session hit.
 
 The Storage Access API is not used: it governs cookies, not `localStorage`, so it can neither
 unpartition the iframe's store nor say whether it is partitioned

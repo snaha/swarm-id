@@ -498,6 +498,9 @@ Done:
   builds a working stamper, a chunk uploads and reads back byte-identical, and the device id
   holds across a reload. A private window passes the same five checks, with its own device id,
   discarded when the window closes.
+- Chrome, Firefox and Safari run through the connect flow by hand, on desktop and mobile: the
+  basis for the browser claim on the docs site's Introduction. The Safari entry above is the one
+  with a written record.
 - What a device is in Safari (2026-12-18): the measurement under "What one device is" above.
   The device scenarios also run in WebKit with its storage partitioned as Safari's is
   (`DEVICE_BROWSERS=webkit-partitioned`, `ui/tests/webkit-partitioned.ts`), by hand and not in CI.
