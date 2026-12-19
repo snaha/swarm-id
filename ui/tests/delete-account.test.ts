@@ -16,6 +16,7 @@ import { devRpc } from '@swarm-id/multichain/dev'
 import {
   CHAIN_RPC_URL,
   DRIVE_SETTLE_TIMEOUT_MS,
+  FIRST_LOAD_TIMEOUT_MS,
   ID_ORIGIN,
   PASSWORD,
   addDrive,
@@ -36,8 +37,6 @@ import {
 const SYNCED_DELETE_TIMEOUT_MS = 6 * 60 * 1000
 /** Dilutions and the publish, after the dialog is confirmed. */
 const DELETION_SETTLE_TIMEOUT_MS = 120_000
-/** The first page load can wait on the dev server compiling the home page. */
-const FIRST_LOAD_TIMEOUT_MS = 15_000
 /** A peer folding the deletion: from the bus at once, from Swarm on load. */
 const PEER_FORGETS_TIMEOUT_MS = 60_000
 const DELETED_ELSEWHERE = 'This account was deleted on another device'
