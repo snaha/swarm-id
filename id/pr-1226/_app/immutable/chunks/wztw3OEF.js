@@ -1,0 +1,1 @@
+import"./DYrviY11.js";import{payload as e}from"../entry/payload.DSmR2FwN.js";e.env;function t(){return`wss://swarm-id.snaha.net/bus`}export{t};
