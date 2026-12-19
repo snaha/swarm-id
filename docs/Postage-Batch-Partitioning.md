@@ -169,7 +169,9 @@ and checked in `models/bus-lease`. Nothing is written to Swarm for it.
 - **The participants are contexts.** Every tab and iframe takes part for itself, under
   the name the signaling server gave its current connection, and answers claims. A context
   that reconnects is a new one that holds nothing.
-- **A browser holds one lane of a batch, or none** (#1178). Of its contexts only the one that
+- **A device holds one lane of a batch, or none** (#1178). A device is one storage partition
+  of the identity origin: a browser, or in Safari one app's tabs
+  ([`Account-Bus.md`](./Account-Bus.md), "What one device is"); "browser" below means that. Of its contexts only the one that
   leads claims; the others upload on slots it assigns
   ([`BatchWriteCoordinator.md`](./BatchWriteCoordinator.md)). A claim names the claimant's
   browser (`device`). A context of the same one that holds a lane of the batch stops writing
@@ -313,7 +315,7 @@ entry is written), and the **state-pointer entries** a search depends on (§8), 
 new entry included. A retained chunk that stands where that new entry goes
 is uploaded again elsewhere first.
 
-## 11. Utilisation reporting over the account bus
+## 11. Utilisation reporting
 
 - **Reporting**: utilisation % is the fill of the fullest bucket, computed by aggregating
   the partitions' per-bucket usage.

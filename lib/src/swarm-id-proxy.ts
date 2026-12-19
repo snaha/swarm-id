@@ -1517,8 +1517,9 @@ export class SwarmIdProxy {
   /**
    * The stored session for THIS parent, if it is still within its deadline.
    *
-   * The key is per dApp origin, because the partition is not: it is scoped to
-   * the top-level SITE, so same-site dApps share this store (#671). The
+   * The key is per dApp origin, because the partition need not be: where the
+   * browser scopes it to the top-level SITE, same-site dApps share this store
+   * (#671). The
    * `parentOrigin` check below is now the belt to that pair of braces rather
    * than the only thing keeping two dApps apart. An expired or malformed
    * record is removed on the way past: it will never become valid again.
@@ -1634,7 +1635,7 @@ export class SwarmIdProxy {
    * shares a channel with other contexts of the same account. The local one is
    * attached whether or not a signaling URL is configured: without it there is
    * still same-device tab↔tab traffic to carry, and a build with no bus server
-   * (GitHub Pages, plain `pnpm dev`) must not lose cross-tab utilization.
+   * (GitHub Pages, plain `pnpm dev`) must not lose it.
    *
    * Because the topic is derived, both transports now attach a few ticks after
    * an auth event rather than at construction, so a peer publishing inside

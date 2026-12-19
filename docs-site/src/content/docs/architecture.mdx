@@ -115,6 +115,38 @@ the handshake. That iframe is a full writer and a peer on the [account bus](../a
 which is how a revoke or a rename made anywhere else still reaches it while it is open.
 [#277](https://github.com/snaha/swarm-id/issues/277) has the background.
 
+### One device
+
+A **device** is one such store: everything that reads the same copy of the identity site's storage.
+It is what the device list shows, and what holds one partition of a drive at a time
+([Postage Batch Sharing](../multi-device-postage-batches/#who-holds-a-lane)).
+
+```text
+Chrome, Firefox (the app is same-site)       Safari (every embedded store is apart)
+
+┌─ browser ─────────────────────────┐        ┌─ browser ─────────────────────────┐
+│ ┌─ device ──────────────────────┐ │        │ ┌─ device ──────────────────────┐ │
+│ │ Swarm ID tab                  │ │        │ │ Swarm ID tab                  │ │
+│ │ app A, tab 1   (iframe)       │ │        │ └───────────────────────────────┘ │
+│ │ app A, tab 2   (iframe)       │ │        │ ┌─ device ──────────────────────┐ │
+│ │ app B          (iframe)       │ │        │ │ app A, tab 1   (iframe)       │ │
+│ └───────────────────────────────┘ │        │ │ app A, tab 2   (iframe)       │ │
+└───────────────────────────────────┘        │ └───────────────────────────────┘ │
+                                             │ ┌─ device ──────────────────────┐ │
+                                             │ │ app B          (iframe)       │ │
+                                             │ └───────────────────────────────┘ │
+                                             └───────────────────────────────────┘
+```
+
+- In Chrome and Firefox, with your app same-site, the Swarm ID tabs and every app's iframe are one
+  device.
+- In Safari the Swarm ID tabs are one device and each app origin is one more. Two tabs of your app
+  are the same device: they share the iframe's storage, and upload side by side on one partition.
+  Another app, even on a subdomain next to yours, is a device of its own.
+
+Tabs of one device coordinate through the store they share. Devices coordinate over the
+[account bus](../account-bus/) and through what they publish on Swarm.
+
 :::note[Checked on real Safari]
 The whole path is checked on a device (iOS 18.7 / Safari 26.6): ITP partitions the iframe, the
 popup's `postMessage` through `window.opener` reaches it, the session builds a working stamper
@@ -122,6 +154,9 @@ from the handed-over view, and a chunk uploads and reads back byte for byte. A h
 carries no account view is refused rather than starting a session that could neither upload nor be
 told it had been revoked, and `ConnectionInfo.uploadUnavailableReason` says which of the remaining
 causes a connected session hit.
+
+What a device is in Safari was measured separately (Safari 27.2 on an iPhone, and WebKit 26.0 with
+partitioning on): the iframe's store follows the origin of the page embedding it.
 
 A private window passes the same checks; its sessions are still discarded when the window closes,
 by design. Not yet checked on a device: whether a dormant account's partitioned storage survives

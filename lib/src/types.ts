@@ -74,9 +74,9 @@ export const STORAGE_KEY_PARTITION_SESSION = "swarm-id-partition-session-v2"
 /**
  * Where a partitioned session is stored, per dApp origin.
  *
- * The store this lands in is partitioned by (iframe origin, top-level SITE),
- * and a site ignores subdomains and ports — so `app1.foo.com` and
- * `app2.foo.com`, or two localhost ports, share it. Under one fixed name the
+ * A browser that keys the partition by the embedding SITE (Chromium) ignores
+ * subdomains and ports — so `app1.foo.com` and `app2.foo.com`, or two localhost
+ * ports, share the store this lands in. Safari keys it by origin. Under one fixed name the
  * second dApp to connect overwrote the first one's session, and the first came
  * back to a record belonging to somebody else, read it as "no session", and
  * needed the popup again — both of them, on every reload (#671). The origin
