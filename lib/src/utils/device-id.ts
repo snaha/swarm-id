@@ -147,9 +147,11 @@ export function detectDeviceName(): string {
 /**
  * The device name a STORAGE-PARTITIONED proxy iframe announces itself under.
  *
- * A partitioned iframe keeps its own `swarm-id-device-id` in the partition, and
- * a partition is one (top-level site, iframe origin) pair — so two tabs of one
- * dApp are one device, while two different dApps on the same browser are two.
+ * A device is one storage partition of the identity origin (docs/Account-Bus.md,
+ * "What one device is"). A partitioned iframe keeps its own `swarm-id-device-id`
+ * in its partition, which the browser keys by the page embedding it — so two
+ * tabs of one dApp are one device, while two different dApps on the same
+ * browser are two.
  * `detectDeviceName()` alone therefore hands a Safari user with three connected
  * dApps three indistinguishable "Safari on Mac" rows (#570). The dApp host is
  * what tells them apart, and the port comes with it: locally the dApps differ
@@ -160,16 +162,17 @@ export function detectDeviceName(): string {
  * identity UI — it is the same device, and naming that after whichever dApp
  * happened to load it would be wrong.
  *
- * The host is finer-grained than the partition key, which is schemeful site
- * (eTLD+1) and may drop the port. Two same-site dApps — `app1.foo.com` and
- * `app2.foo.com`, or two localhost ports — therefore share ONE partition and
- * one device row, and each announces that row under its own host, so the
- * stored name alternates between them on their polls.
+ * Safari keys the partition by the embedding page's origin, so there the host
+ * and the device match. Chromium's storage key names the embedding SITE
+ * (eTLD+1, no port): two same-site dApps — `app1.foo.com` and `app2.foo.com`,
+ * or two localhost ports — share ONE partition and one device row there, and
+ * each announces that row under its own host, so the stored name alternates
+ * between them on their polls.
  *
- * The label is per-origin and the thing it labels is per-site, and both are
- * right for their own job. The name is per-origin because the origin is what a
- * user recognises. The row is per-site because the device id lives in the
- * store the two share, and it is not a security boundary: nothing reads the
+ * The label is per-origin and the thing it labels is per-partition, and both
+ * are right for their own job. The name is per-origin because the origin is
+ * what a user recognises. The row is per-partition because the device id lives
+ * in the store, and it is not a security boundary: nothing reads the
  * device registry to decide whether a write is allowed. Who writes is settled
  * on the account bus, where one of the contexts in a partition claims a lane
  * for them all (`sync/batch-leadership.ts`, `sync/bus-lease.ts`). Where

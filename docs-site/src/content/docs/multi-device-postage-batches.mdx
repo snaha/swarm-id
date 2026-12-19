@@ -65,9 +65,11 @@ backupKey          = deriveSecret(swarmEncryptionKey,   "backup-key")         //
 
 Per-device identity:
 
-- **`deviceId`** — a per-install UUID (`crypto.randomUUID()`), stored under the
-  localStorage key `swarm-id-device-id`. Stable for the life of the install; **not**
-  derived from the account, so each device has a distinct one.
+- **`deviceId`** — a random UUID (`crypto.randomUUID()`), stored under the
+  localStorage key `swarm-id-device-id`. One per store, and stable for as long as the store
+  lasts; **not** derived from the account. A device is whatever shares that store: a browser,
+  or one app's tabs where the browser keeps embedded storage apart
+  ([Storage](../architecture/#one-device)).
 
 ## Batch slot layout & partitions
 
@@ -157,9 +159,9 @@ Every context answers claims, but a browser holds **one lane of a batch or none*
 contexts leads and claims for all of them; the others ask it for slots, then sign and upload
 themselves. How they choose the leader and ask is internal to the browser (the reference uses a
 Web Lock and a `BroadcastChannel`). What others see is the `device` a claim carries, which is
-the `deviceId` of the claimant's install: a context that holds or claims any lane of that batch
+the `deviceId` of the claimant's store ([one device](../architecture/#one-device)): a context that holds or claims any lane of that batch
 under the same `device` gives way, as the lower name does among claimants, and a holder stops
-writing before it answers. A platform with one process per install has nothing to choose.
+writing before it answers. A platform with one process per device has nothing to choose.
 
 ### What the bus must provide
 
