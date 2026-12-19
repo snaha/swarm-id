@@ -157,16 +157,9 @@ Another app, even on a subdomain next to yours, is a device of its own.</li>
 </ul>
 <p>Tabs of one device coordinate through the store they share. Devices coordinate over the
 <a href="../account-bus/">account bus</a> and through what they publish on Swarm.</p>
-<aside aria-label="Checked on real Safari" class="starlight-aside starlight-aside--note"><p class="starlight-aside__title" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" class="starlight-aside__icon"><path d="M12 11a1 1 0 0 0-1 1v4a1 1 0 0 0 2 0v-4a1 1 0 0 0-1-1Zm.38-3.92a1 1 0 0 0-.76 0 1 1 0 0 0-.33.21 1.15 1.15 0 0 0-.21.33 1 1 0 0 0 .21 1.09c.097.088.209.16.33.21A1 1 0 0 0 13 8a1.05 1.05 0 0 0-.29-.71 1 1 0 0 0-.33-.21ZM12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16.001A8 8 0 0 1 12 20Z"/></svg>Checked on real Safari</p><div class="starlight-aside__content"><p>The whole path is checked on a device (iOS 18.7 / Safari 26.6): ITP partitions the iframe, the
-popup’s <code dir="auto">postMessage</code> through <code dir="auto">window.opener</code> reaches it, the session builds a working stamper
-from the handed-over view, and a chunk uploads and reads back byte for byte. A handover that
-carries no account view is refused rather than starting a session that could neither upload nor be
-told it had been revoked, and <code dir="auto">ConnectionInfo.uploadUnavailableReason</code> says which of the remaining
-causes a connected session hit.</p><p>A private window passes the same checks; its sessions are still discarded when the window closes,
-by design. Not yet checked on a device: whether a dormant account’s partitioned storage survives
-ITP’s roughly 30-day eviction window (<a href="https://github.com/snaha/swarm-id/issues/659">#659</a>).</p><p>Chrome, Firefox and Safari have also been run through the connect flow by hand, on desktop and
-mobile; that is the basis for the browser claim on the Introduction, and this Safari entry is the
-one with a written record.</p></div></aside>
+<p>A handover that carries no account view is refused rather than starting a session that could neither
+upload nor be told it had been revoked, and <code dir="auto">ConnectionInfo.uploadUnavailableReason</code> says which of
+the remaining causes a connected session hit.</p>
 <p>The Storage Access API is not used: it governs cookies, not <code dir="auto">localStorage</code>, so it can neither
 unpartition the iframe’s store nor say whether it is partitioned
 (<a href="https://github.com/snaha/swarm-id/issues/613">#613</a>). The iframe finds out by reading a marker
