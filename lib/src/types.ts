@@ -340,8 +340,6 @@ export interface ActUploadOptions extends UploadOptions {
 /** What `client.feed.createManifest` takes besides the topic. */
 export interface FeedManifestOptions {
   owner?: string
-  /** Feed type: "Sequence" for sequential feeds, "Epoch" for epoch feeds. Default: "Sequence" */
-  feedType?: "Sequence" | "Epoch"
   uploadOptions?: ChunkUploadOptions & Pick<UploadOptions, "encrypt">
 }
 
@@ -1575,7 +1573,6 @@ export const CreateFeedManifestMessageSchema = z.object({
   requestId: z.string(),
   topic: IdentifierSchema,
   owner: AddressSchema.optional(),
-  feedType: z.enum(["Sequence", "Epoch"]).optional(),
   uploadOptions: UploadOptionsSchema,
   requestOptions: RequestOptionsSchema,
 })

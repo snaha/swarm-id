@@ -18,10 +18,9 @@
     topic: string
     isEpoch: boolean
     feedOwner: string
-    feedAt: string
   }
 
-  let { topic, isEpoch, feedOwner, feedAt }: Props = $props()
+  let { topic, isEpoch, feedOwner }: Props = $props()
 
   let encryptManifest = $state(false)
   let result = $state<ResultData | undefined>(undefined)
@@ -30,10 +29,8 @@
   let lastManifestReference: string | undefined
   let lastManifestTopic: string | undefined
   let lastManifestOwner: string | undefined
-  let lastManifestType: string | undefined
   let showTestButtons = $state(false)
 
-  const EPOCH_TIMEOUT = 10000
   const DEFAULT_TIMEOUT = 30000
   const PRINTABLE_RATIO_THRESHOLD = 0.9
   const HEX_PREVIEW_BYTES = 32
@@ -51,14 +48,12 @@
     }
 
     const owner = feedOwner.trim() || undefined
-    const feedType = isEpoch ? 'Epoch' : 'Sequence'
 
     try {
       const client = clientStore.requireClient()
-      logStore.log(`Creating feed manifest (feedType: ${feedType}, encrypt: ${encryptManifest})...`)
+      logStore.log(`Creating feed manifest (encrypt: ${encryptManifest})...`)
       const reference = await client.feed.createManifest(topic, {
         owner,
-        feedType,
         uploadOptions: {
           ...clientStore.uploadTarget,
           encrypt: encryptManifest,
@@ -70,14 +65,12 @@
       lastManifestReference = reference
       lastManifestTopic = topic
       lastManifestOwner = owner
-      lastManifestType = feedType
       showTestButtons = true
 
       result = {
         title: 'Feed Manifest Created:',
         entries: [
           { label: 'Reference', value: reference },
-          { label: 'Feed Type', value: feedType },
           {
             label: 'Length',
             value: `${reference.length} chars (${reference.length / 2} bytes)`,
@@ -101,22 +94,12 @@
       return
     }
 
-    const usingEpochFeed = isEpoch
-    const timeoutMs = usingEpochFeed ? EPOCH_TIMEOUT : DEFAULT_TIMEOUT
-
-    if (usingEpochFeed) {
-      logStore.log("Note: Bee's /bzz/ endpoint with Epoch feeds has a known timeout issue.", 'warn')
-      logStore.log(
-        "The feed data IS stored correctly - see 'Verify Feed Data' for direct verification.",
-      )
-    }
-
     try {
       const bzzUrl = `http://localhost:1633/bzz/${lastManifestReference}/`
       logStore.log(`Testing feed manifest: GET ${bzzUrl}`)
 
       const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+      const timeoutId = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT)
 
       const response = await fetch(bzzUrl, { signal: controller.signal }).finally(() =>
         clearTimeout(timeoutId),
@@ -190,34 +173,8 @@
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        if (usingEpochFeed) {
-          logStore.log(
-            `Test timed out after ${timeoutMs / 1000}s - this is a known issue with Bee's epoch finder`,
-            'error',
-          )
-          result = {
-            title: 'Epoch Feed /bzz/ Timeout (Known Issue)',
-            titleVariant: 'warning',
-            entries: [
-              {
-                value:
-                  "Bee's internal epoch finder has a timeout issue when resolving epoch-based feed manifests via /bzz/.",
-              },
-              { value: 'Your feed data IS correctly stored!' },
-              { value: 'Workarounds:' },
-              {
-                value: '- Use the "Verify Feed Data" button below to confirm your SOC exists',
-              },
-              { value: '- Use Sequence feeds instead for /bzz/ compatibility' },
-              {
-                value: '- Use direct feed access via our AsyncEpochFinder (works correctly)',
-              },
-            ],
-          }
-        } else {
-          logStore.log(`Test timed out after ${timeoutMs / 1000}s`, 'error')
-          error = 'Request timed out'
-        }
+        logStore.log(`Test timed out after ${DEFAULT_TIMEOUT / 1000}s`, 'error')
+        error = 'Request timed out'
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         logStore.log(`Test feed manifest error: ${msg}`, 'error')
@@ -234,77 +191,36 @@
       const client = clientStore.requireClient()
       const currentTopic = lastManifestTopic || topic
       const owner = lastManifestOwner || feedOwner.trim()
-      const feedType = lastManifestType || (isEpoch ? 'Epoch' : 'Sequence')
 
-      logStore.log(`Verifying feed data directly (type: ${feedType})...`)
+      logStore.log('Verifying feed data directly...')
 
-      if (feedType === 'Epoch') {
-        let atRaw = feedAt || Math.floor(Date.now() / 1000).toString()
-        const at = parseInt(atRaw)
-        logStore.log(`Using timestamp: ${at} (root epoch)`)
+      const reader = client.feed.makeSequentialReader({
+        topic: currentTopic,
+        owner,
+      })
+      const feedResult = await reader.downloadRawPayload()
 
-        const reader = client.feed.makeEpochReader({
-          topic: currentTopic,
-          owner,
-        })
-        const feedResult = await reader.downloadPayload({ at: BigInt(at) })
-
-        if (feedResult.payload) {
-          const text = new TextDecoder().decode(feedResult.payload)
-          logStore.log(
-            `Epoch feed data verified! Content length: ${feedResult.payload.length} bytes`,
-          )
-          result = {
-            title: 'Epoch Feed Data Verified!',
-            titleVariant: 'success',
-            entries: [
-              { value: 'The SOC at root epoch exists and contains valid data.' },
-              { label: 'Content length', value: `${feedResult.payload.length} bytes` },
-            ],
-            code: text,
-            footnote:
-              "This confirms your feed is correctly stored, even though Bee's /bzz/ endpoint times out.",
-          }
-        } else {
-          result = {
-            title: 'No Feed Data Found',
-            titleVariant: 'warning',
-            entries: [
-              {
-                value: `No update found at timestamp ${at}. Make sure you've uploaded feed data first.`,
-              },
-            ],
-          }
+      if (feedResult?.payload) {
+        const text = new TextDecoder().decode(feedResult.payload)
+        logStore.log(`Sequence feed data verified! Index: ${feedResult.feedIndex}`)
+        result = {
+          title: 'Sequence Feed Data Verified!',
+          titleVariant: 'success',
+          entries: [
+            { label: 'Feed Index', value: String(feedResult.feedIndex) },
+            { label: 'Content length', value: `${feedResult.payload.length} bytes` },
+          ],
+          code: text,
         }
       } else {
-        const reader = client.feed.makeSequentialReader({
-          topic: currentTopic,
-          owner,
-        })
-        const feedResult = await reader.downloadRawPayload()
-
-        if (feedResult?.payload) {
-          const text = new TextDecoder().decode(feedResult.payload)
-          logStore.log(`Sequence feed data verified! Index: ${feedResult.feedIndex}`)
-          result = {
-            title: 'Sequence Feed Data Verified!',
-            titleVariant: 'success',
-            entries: [
-              { label: 'Feed Index', value: String(feedResult.feedIndex) },
-              { label: 'Content length', value: `${feedResult.payload.length} bytes` },
-            ],
-            code: text,
-          }
-        } else {
-          result = {
-            title: 'No Feed Data Found',
-            titleVariant: 'warning',
-            entries: [
-              {
-                value: "No sequence feed updates found. Make sure you've uploaded feed data first.",
-              },
-            ],
-          }
+        result = {
+          title: 'No Feed Data Found',
+          titleVariant: 'warning',
+          entries: [
+            {
+              value: "No sequence feed updates found. Make sure you've uploaded feed data first.",
+            },
+          ],
         }
       }
     } catch (err) {
