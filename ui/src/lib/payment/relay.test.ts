@@ -279,6 +279,7 @@ describe('relay quote', () => {
       xdaiWei: 60_000_000_000_000_000n,
       bzzPlur: 1_000_000_000n,
       gasXdaiWei: 1_000_000_000_000_000n,
+      xdaiNeeded: 0n,
     })
   }
 

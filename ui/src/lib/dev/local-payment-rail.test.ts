@@ -18,6 +18,7 @@ function request(xdaiWei: bigint, currency: string = NATIVE) {
     xdaiWei,
     bzzPlur: 0n,
     gasXdaiWei: 0n,
+    xdaiNeeded: 0n,
   }
 }
 

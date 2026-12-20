@@ -53,14 +53,16 @@ import {
 } from '$lib/payment/purchase'
 import type { Account } from '$lib/types'
 
-/** What the owner address is missing, and where it must end up. */
+/** What an operation needs at the owner address. */
 export interface FundingNeed {
   /** 0x-prefixed batch-owner address the funds must reach. */
   destination: string
   /** Missing BZZ in PLUR (0n when the residual balance already covers it). */
   bzz: bigint
-  /** Missing xDAI in wei for gas (0n when already funded). */
-  xdai: bigint
+  /** xDAI in wei the owner address must hold for the operation's gas: the whole
+   * of it, not what is missing. A need outlives the balance it was raised
+   * against, so whoever acts on it reads the balance again. */
+  xdaiNeeded: bigint
 }
 
 /** Supplied by the caller: make the funds in `need` appear at `destination`. */
@@ -132,7 +134,7 @@ async function ensureFunded(
     return
   }
   onStep?.('funding')
-  await requestFunding({ destination, bzz: shortfall.bzz, xdai: shortfall.xdai })
+  await requestFunding({ destination, bzz: shortfall.bzz, xdaiNeeded })
   const remainingShortfall = await fundingShortfall(destination, bzzNeeded, chain, xdaiNeeded)
   if (remainingShortfall.bzz > 0n || remainingShortfall.xdai > 0n) {
     throw new Error('The payment did not deliver enough funds. You can retry to finish it.')

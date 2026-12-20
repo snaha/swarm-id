@@ -39,7 +39,7 @@ const rail: PaymentRail = {
   execute: () => Promise.reject(new Error('the screens do the paying')),
 }
 
-const need = { destination: '0xowner', bzz: 5n, xdai: 0n }
+const need = { destination: '0xowner', bzz: 5n, xdaiNeeded: 0n }
 const account = () => ({ derivationKey: 'aa' }) as unknown as Account
 
 /** A quote asking for `xdaiWei` on top of a fixed swap input. */
