@@ -228,20 +228,23 @@ test.describe('two devices on two drives', () => {
       await confirm.getByRole('textbox', { name: /to confirm/ }).fill('change drives')
       await confirm.getByRole('button', { name: 'Change drives' }).click()
       await expect(swarmId.getByText('Permissions saved')).toBeVisible()
+
+      // One drive left on each device — device A's store by the storage
+      // event, device B's over the bus: the sidebar's per-drive lanes go with
+      // its select, and the primary's partition line says what each still
+      // holds. Swarm ID stays open meanwhile: where the browser keeps the
+      // app's storage apart, the bus is device A's only channel too, and the
+      // page publishes on it a moment after the save.
+      for (const device of all()) {
+        await expect
+          .poll(async () => (await device.lanes()).size, {
+            message: `${device.label} still lists two drives`,
+            timeout: GRANT_PROPAGATION_MS,
+          })
+          .toBe(0)
+      }
     } finally {
       await swarmId.close()
-    }
-
-    // One drive left on each device — device A's store by the storage event,
-    // device B's over the bus: the sidebar's per-drive lanes go with its
-    // select, and the primary's partition line says what each still holds.
-    for (const device of all()) {
-      await expect
-        .poll(async () => (await device.lanes()).size, {
-          message: `${device.label} still lists two drives`,
-          timeout: GRANT_PROPAGATION_MS,
-        })
-        .toBe(0)
     }
     expect(await A.partition(), 'A lost its lane on the drive that stayed').toBe(aOnD1)
     expect(await B.partition(), 'B lost its lane on the drive that stayed').toBe(bOnD1)
