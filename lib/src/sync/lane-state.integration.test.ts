@@ -116,8 +116,11 @@ function makeRememberingStamper(
     getAllChunks: async () => [],
     putChunk: async () => undefined,
     getMetadata: async (id: string) => rows.get(id),
-    putMetadata: async (meta: { batchId: string }) => {
-      rows.set(meta.batchId, meta)
+    updateMetadata: async (
+      id: string,
+      change: (existing: unknown) => unknown,
+    ) => {
+      rows.set(id, change(rows.get(id)))
     },
   } as unknown as UtilizationStoreDB)
 }
@@ -866,6 +869,60 @@ describe("LaneState — a holder's resume and publish", () => {
       )
       expect(await state.resume()).toEqual(counter)
     })
+  })
+
+  // Contexts of one browser share what the stamper remembers. One that has
+  // read the lane itself still takes the other's later entry as published.
+  describe("an entry another context of this browser published since", () => {
+    /** A context that read entry 1, and another that published entry 2 since. */
+    async function overtaken() {
+      const rows = new Map<string, unknown>()
+      const state = makeLaneStateOf(await makeRememberingStamper(rows))
+      const counter = (await state.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      counter[100] = 1
+      await state.publish(counter)
+
+      const other = makeLaneStateOf(await makeRememberingStamper(rows))
+      const later = (await other.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      later[100] = 2
+      await other.publish(later)
+      return { state, later }
+    }
+
+    it("is resumed from", async () => {
+      const { state, later } = await overtaken()
+      expect(await state.resume()).toEqual(later)
+    })
+
+    it("is not resumed below when it is reported absent", async () => {
+      const { state } = await overtaken()
+
+      const read = downloadData.downloadEncryptedSOC
+      vi.spyOn(downloadData, "downloadEncryptedSOC").mockImplementation(
+        async (...args) => {
+          const soc = await read(...args)
+          const { seq } = JSON.parse(new TextDecoder().decode(soc.payload))
+          if (seq === 2) throw notFound()
+          return soc
+        },
+      )
+      expect(await state.resume()).toBeUndefined()
+    })
+  })
+
+  // Each lane's entry is one field of a record the contexts share.
+  it("keeps what two contexts of this browser remember at the same moment", async () => {
+    const rows = new Map<string, unknown>()
+    const one = await makeRememberingStamper(rows)
+    const other = await makeRememberingStamper(rows)
+
+    await Promise.all([
+      one.setSyncedPointer(0, { seq: 4, referenceHex: "aa".repeat(64) }),
+      other.setSyncedPointer(1, { seq: 9, referenceHex: "bb".repeat(64) }),
+    ])
+
+    expect((await one.getSyncedPointer(0))?.seq).toBe(4)
+    expect((await one.getSyncedPointer(1))?.seq).toBe(9)
   })
 
   describe("a read and a publish that overlap", () => {
