@@ -64,6 +64,12 @@ export class LaneState {
    */
   private publishUnsettled = false
   /**
+   * Whether `published` is the newest entry there is: this context wrote it,
+   * or resumed it from a holder that said so. Not one it searched for: a
+   * search ends below an entry a node reports absent.
+   */
+  private newest = false
+  /**
    * The newest published state as this context read or wrote it: its leaf
    * refs, its frame and EXACTLY the counter they encode, so the next publish
    * re-uploads only the leaves that changed. Exactly, because a retained leaf
@@ -105,11 +111,12 @@ export class LaneState {
 
   /**
    * That entry with the state it points at, for the same telling. `exact`
-   * when no publish of this context may have written an entry after it.
+   * when it is the newest there is, and no publish of this context may have
+   * written an entry after it.
    */
   get publishedPointer(): (StatePointer & { exact: boolean }) | undefined {
     const known = this.known
-    return known && { ...known, exact: !this.publishUnsettled }
+    return known && { ...known, exact: this.newest && !this.publishUnsettled }
   }
 
   /**
@@ -192,6 +199,11 @@ export class LaneState {
       )
       return undefined
     }
+    // The read takes a while, and another context of this browser may have
+    // published in it. A node can report that entry absent: not below it.
+    const since = cached ? await stamper.getSyncedPointer(partition) : undefined
+    if (run !== this.run) return undefined
+    if ((since?.seq ?? 0) > (lookup.pointer?.seq ?? 0)) return undefined
 
     if (state.unchanged) {
       // Nothing was published since this context last read or wrote the
@@ -200,6 +212,7 @@ export class LaneState {
       // the one bound last. Stamps of an upload that was never acknowledged
       // are not in the baseline, and their slots are used again.
       this.publishUnsettled = publishUnsettled
+      this.newest = settled
       if (this.publishedCounter === undefined) {
         throw new Error(
           `[LaneState] partition ${partition}: no counter kept for the state it is in sync with.`,
@@ -222,6 +235,7 @@ export class LaneState {
     // bound counter as it stamps, which would empty the diff.
     this.published = { seq: state.seq ?? 0, referenceHex: state.referenceHex }
     this.publishUnsettled = publishUnsettled
+    this.newest = settled
     this.publishedReferences = state.references
     this.publishedFrame = state.frame
     this.publishedCounter = localCounter.slice()
@@ -303,6 +317,7 @@ export class LaneState {
     }
     if (run !== this.run) throw superseded()
     this.publishUnsettled = false
+    this.newest = true
     this.publishedReferences = published.references
     this.publishedCounter = published.publishedCounter
     this.publishedFrame = published.frame

@@ -1181,6 +1181,7 @@ export class BatchWriteCoordinator {
             break
           }
           await sleep(LANE_RESUME_RETRY_MS)
+          if (this.disposed || !lane.holds()) break
         }
         reports = await reporting
       } catch (error) {
