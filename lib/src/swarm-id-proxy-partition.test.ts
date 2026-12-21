@@ -3374,6 +3374,23 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(remaining).toBeLessThanOrEqual(30 * 24 * 60 * 60 * 1000)
     })
 
+    // The record is written before the write path is built, and its deadline
+    // comes from the account view the handover sets.
+    it("lasts as long as the account's settings give an app session", async () => {
+      const SESSION_MS = 60 * 60 * 1000
+      const challenge = await startPartitionedConnect()
+      await sendSetSecret(challenge, {
+        account: serializeSyncedAccount({
+          ...makeSyncedAccount(),
+          settings: { appSessionDuration: SESSION_MS },
+        }),
+      })
+
+      const remaining = (storedSession()!.connectedUntil as number) - Date.now()
+      expect(remaining).toBeGreaterThan(SESSION_MS / 2)
+      expect(remaining).toBeLessThanOrEqual(SESSION_MS)
+    })
+
     it("refuses a session stored for another parent origin", async () => {
       await connectPartitioned()
       const record = storedSession()!

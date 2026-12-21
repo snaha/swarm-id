@@ -25,7 +25,8 @@ import { PARTITIONED_ENV } from './tests/webkit-partitioned'
  *   DEVICE_BROWSERS=webkit-partitioned pnpm test:devices   # as Safari partitions
  *
  * `webkit-partitioned` is run by hand: CI does not run it (a full run takes
- * about 20 minutes).
+ * about 20 minutes). `tests/webkit-partitioned.test.ts` checks that the project
+ * is partitioned at all, and is skipped in every other one.
  *
  * One worker: every test in a file shares the same devices.
  */
@@ -41,6 +42,7 @@ export default defineConfig({
     '**/two-drives.test.ts',
     '**/delete-account.test.ts',
     '**/drive-dilute-upload.test.ts',
+    '**/webkit-partitioned.test.ts',
   ],
   fullyParallel: false,
   workers: 1,
