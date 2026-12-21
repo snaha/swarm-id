@@ -125,7 +125,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     sent.length = 0
     lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(sent).toEqual([
+    expect(answers({ sent })).toEqual([
       {
         kind: "free",
         from: "a",
@@ -748,6 +748,29 @@ describe("BusLanes", () => {
     expect(lane.claim()).toBe(true)
 
     expect(lane.holds()).toBe(true)
+  })
+
+  // It answers through that lane, and the answer counts as any other: the
+  // claim may take the lane, so the hold it knew of may not be the last.
+  it("a context with a lane of its own does not go on with a hold after it answered a claim as free", () => {
+    vi.useFakeTimers()
+    try {
+      const { join } = makeRoom()
+      const key = { ...LANE, partition: 0 }
+      const b = new BusLanes(join("b"))
+      b.open(key, idle())
+      vi.advanceTimersByTime(LEASE_WAIT_MS)
+      const question = b.askWhoHolds(key, "hold-1")
+      expect(question).toBeDefined()
+      b.learnHold(key, question!, { peer: "a", hold: "hold-1" })
+      expect(b.canContinue(key)).toBe(true)
+
+      new BusLanes(join("c")).open(key, idle()).claim()
+
+      expect(b.canContinue(key)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("a context that hears of an entry says so, and names it to whoever claims the lane", async () => {

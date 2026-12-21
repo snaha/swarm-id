@@ -88,7 +88,7 @@ import {
 import type { UploadTarget } from "../proxy/upload"
 import { PartitionLeaseLostError } from "../utils/batch-utilization"
 import { UPLOAD_SILENT_MS } from "./slot-grants"
-import type { SlotChannel } from "./slot-messages"
+import type { SlotChannel, SlotMessage } from "./slot-messages"
 import type { BrowserLocks } from "./batch-leadership"
 import { createTestSigner } from "../proxy/feeds/epochs/test-utils"
 
@@ -1687,6 +1687,55 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     expect(await own).toBe("y")
     second.finish()
     await failure
+  })
+
+  /**
+   * B next to a leader on the home lane, whose replies B does not hear: it
+   * asks again on every announcement, so several questions are open.
+   * `reply` hands it one.
+   */
+  async function askingUnheard() {
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const hear = b.channel().onmessage
+    b.channel().onmessage = (event) => {
+      if (event.data.type !== "holding") hear?.(event)
+    }
+    await tick(LEASE_WAIT_MS + 2 * TICK_MS, a, b)
+    const replies = browser.sent.filter(({ type }) => type === "holding")
+    expect(replies.length).toBeGreaterThan(1)
+    return {
+      replies,
+      reply: (data: SlotMessage) =>
+        hear?.(new MessageEvent("message", { data })),
+      continues: () =>
+        b.lanes.canContinue({
+          accountId: ACCOUNT_ID,
+          batchId: BATCH_ID,
+          partition: HOME,
+        }),
+    }
+  }
+
+  // A reply is read against what held when its question was asked. Against a
+  // later question's, it would forget a claim that took the lane in between.
+  it("takes the reply to its last question only, not one to a question before it", async () => {
+    const { replies, reply, continues } = await askingUnheard()
+
+    reply(replies[0])
+    expect(continues()).toBe(false)
+
+    reply(replies[replies.length - 1])
+    expect(continues()).toBe(true)
+  })
+
+  it("takes no reply about another lane as the hold of the one it asked about", async () => {
+    const { replies, reply, continues } = await askingUnheard()
+
+    reply({ ...replies[replies.length - 1], partition: OTHER } as SlotMessage)
+
+    expect(continues()).toBe(false)
   })
 
   it("is told nothing of the lane by a leader that may not write on it", async () => {
