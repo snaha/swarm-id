@@ -45,6 +45,10 @@ export class FakeLiveness implements LaneLiveness {
     return this.absentFor
   }
 
+  absentForMs(deviceId: string): number {
+    return this.present.has(deviceId) ? 0 : this.absentFor
+  }
+
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void {
     this.handlers.add(handler)
     return () => this.handlers.delete(handler)
@@ -101,6 +105,7 @@ export function makeRoom() {
       selfId: () => liveness.selfId(),
       confirmedAgoMs: () => liveness.confirmedAgoMs(),
       absentExceptMs: (ids) => liveness.absentExceptMs(ids),
+      absentForMs: (id) => liveness.absentForMs(id),
       onConfirmed: (handler) => liveness.onConfirmed(handler),
       requestConfirmation: () => liveness.requestConfirmation(),
       publish: (message, options) => {
@@ -121,7 +126,8 @@ export function makeRoom() {
 
 /** A browser: its locks, and the channel between its contexts. */
 export function makeBrowser() {
-  const locks = new FakeLockManager() as unknown as BrowserLocks
+  const manager = new FakeLockManager()
+  const locks = manager as unknown as BrowserLocks
   const channels = new Map<SlotChannel, string>()
   /** Every message its contexts sent, in order. */
   const sent: SlotMessage[] = []
@@ -145,7 +151,7 @@ export function makeBrowser() {
     channels.set(channel, batchId)
     return channel
   }
-  return { locks, openChannel, sent }
+  return { locks, openChannel, sent, dropLocks: () => manager.dropHolders() }
 }
 
 /** The lanes of a context that is alone in its room: every claim succeeds at

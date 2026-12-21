@@ -63,7 +63,19 @@ lock nor channel with them, has a device id of its own, and is a browser of its 
 - **A grant has a deadline**, counted from when the slots were asked for: the time the leader may
   itself still write. A slot that arrives later is left unused and another one is asked for.
 - **An upload is acknowledged** once the leader has published a counter under the hold the upload
-  began in. If the leader closes or loses the lane, the upload fails and can be retried.
+  is in. If the lane goes to another device, the upload fails and can be retried.
+- **An upload outlives its leader** where nobody else can have held the lane in between
+  (`known-holds.ts`). It waits while there is no leader. The next one, once it has the lane, asks
+  the uploads of that hold which slots they used, waits a second for the reports
+  (`REPORT_WAIT_MS`), starts above all of them and goes on with those uploads in its own hold. One
+  that has not reported by then fails, and so does one that no leader has gone on with for a
+  minute. Nothing is stored for this.
+- **What a context must know for that.** Taking a lane needs an answer from everyone in the room,
+  so a context that has been there throughout knows whether someone else took it. It must have
+  asked the last leader, on the connection it still has, and heard that it holds the lane; and no
+  claim it has answered "free" may still be open or have taken the lane since. Every context of the
+  browser asks, when it hears of a new hold. One that has joined the room less than
+  `LEASE_WAIT_MS` ago cannot know yet. A new leader asks for the lane it can go on with first.
 - **The lane stays while a grant can be used.** An open upload of any context counts as a write in
   flight. A leader giving its lane up stops granting at once, and answers "free" once every slot it
   granted is given up or past its deadline (6 s at most). A follower that has been silent for
@@ -72,7 +84,7 @@ lock nor channel with them, has a device id of its own, and is a browser of its 
   the same browser that still holds or claims a lane of the batch, whichever, gives it up.
 - **Taking the lead.** A context queues for the lock, and gets it when the leader closes. The
   leader tells its browser that it is alive with every confirmation of its connection. A follower
-  that waits to begin an upload, whose own connection is confirmed, and that has heard nothing for
+  that has an upload, whose own connection is confirmed, and that has heard nothing for
   `LEASE_WAIT_MS` takes the lock over (a frozen tab keeps its locks). A leader that only waits for a
   lane says so and is left alone.
 
@@ -270,6 +282,7 @@ the same partition of the same batch ([`Account-Bus.md`](./Account-Bus.md)).
 | `lib/src/sync/device-state.ts`                                         | `publishDeviceState` — the per-device write the coordinator brackets (see `Account-State.md`) |
 | `lib/src/sync/bus-lease.ts`, `lane-state.ts`                           | The layers below (who holds a lane; its published counter)                                    |
 | `lib/src/sync/batch-leadership.ts`                                     | Which context of the browser leads (Web Lock; every context leads without `navigator.locks`)  |
+| `lib/src/sync/known-holds.ts`                                          | Whether nobody has held a lane since a hold this context heard of                             |
 | `lib/src/sync/batch-follower.ts`, `slot-grants.ts`, `slot-messages.ts` | The follower's side, the leader's side, and what they say to each other                       |
 | `lib/src/swarm-id-proxy.ts`                                            | Persistent consumer + publish triggers                                                        |
 | `lib/src/sync/sync-account.ts`                                         | Oneshot consumer                                                                              |

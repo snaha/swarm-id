@@ -360,6 +360,7 @@ interface FakeLiveness {
   selfId?: string
   confirmedAgoMs: number
   absentExceptMs: number
+  absentForMs?: number
 }
 
 /** A remote transport whose liveness answers are set by the test. */
@@ -376,6 +377,7 @@ function fakeRemote(liveness: FakeLiveness) {
     },
     confirmedAgoMs: () => liveness.confirmedAgoMs,
     absentExceptMs: () => liveness.absentExceptMs,
+    absentForMs: () => liveness.absentForMs ?? 0,
     onConfirmed: (handler) => {
       confirm = handler
       return () => {}
@@ -398,6 +400,7 @@ describe("AccountBus — liveness", () => {
     try {
       expect(bus.confirmedAgoMs()).toBe(Infinity)
       expect(bus.absentExceptMs(new Set())).toBe(0)
+      expect(bus.absentForMs("p")).toBe(0)
     } finally {
       bus.close()
     }
@@ -420,12 +423,21 @@ describe("AccountBus — liveness", () => {
   // Each remote transport is its own authority, so the bus believes the more
   // cautious of them on both questions.
   it("takes the more cautious answer of several remote transports", () => {
-    const first = fakeRemote({ confirmedAgoMs: 40, absentExceptMs: 900 })
-    const second = fakeRemote({ confirmedAgoMs: 700, absentExceptMs: 100 })
+    const first = fakeRemote({
+      confirmedAgoMs: 40,
+      absentExceptMs: 900,
+      absentForMs: 300,
+    })
+    const second = fakeRemote({
+      confirmedAgoMs: 700,
+      absentExceptMs: 100,
+      absentForMs: 800,
+    })
     const bus = new AccountBus([first.transport, second.transport])
     try {
       expect(bus.confirmedAgoMs()).toBe(700)
       expect(bus.absentExceptMs(new Set())).toBe(100)
+      expect(bus.absentForMs("p")).toBe(300)
     } finally {
       bus.close()
     }

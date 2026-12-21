@@ -35,8 +35,12 @@
  * so the upload stops by itself; and the hold is checked again before the
  * upload is acknowledged. A handover never lands mid-upload: a holder with a
  * write in flight, its own or another context's, answers a claim `lane-held`
- * and keeps the lane. An upload on a leader's slots fails when that leader is
- * gone: only it knew which slots it had assigned.
+ * and keeps the lane.
+ *
+ * An upload on a leader's slots can outlive that leader. The next one goes on
+ * with it if nobody else can have held the lane in between
+ * (`known-holds.ts`): it asks which slots were used and starts above them.
+ * Otherwise the upload fails.
  */
 
 import { Bee, BatchId, PrivateKey } from "@ethersphere/bee-js"
@@ -64,8 +68,10 @@ import {
   type FailureReason,
   type SlotChannel,
   type SlotMessage,
+  type SlotReport,
 } from "./slot-messages"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
+import type { HoldQuestion } from "./known-holds"
 import type { UploadTarget } from "../proxy/upload"
 import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
 
@@ -110,6 +116,9 @@ const ONESHOT_WAIT_TIMEOUT_MS = LEASE_WAIT_MS + 2000
  * step the holder of the next lane as well.
  */
 export const NEXT_LANE_AFTER_MS = 1500
+/** How long a new leader waits for the uploads of the one before it to say
+ *  which slots they used. One that is later than that fails. */
+export const REPORT_WAIT_MS = 1000
 /** How often a pending claim is looked at when nothing else wakes it. */
 const CLAIM_POLL_MS = 250
 /** A write that finds its lane gone before it starts asks again this often. */
@@ -328,6 +337,15 @@ export class BatchWriteCoordinator {
         finish: () => void
       }
     | undefined
+  /** The hold before the one just begun, if its uploads may go on. */
+  private continues: string | undefined
+  /** The uploads of that hold that have reported, by id. */
+  private reports: Map<string, SlotReport> | undefined
+  /** The last time it asked the leader whether it holds the lane. */
+  private asked:
+    | { request: number; partition: number; question: HoldQuestion }
+    | undefined
+  private questions = 0
   /** The channel is closed: nothing more is said or heard. */
   private closed = false
   /** The publish under way, and the one that starts when it ends. */
@@ -339,9 +357,6 @@ export class BatchWriteCoordinator {
     const browser = deps.browser ?? THIS_BROWSER
     this.channel = browser.openChannel(deps.batchId)
     this.channel.onmessage = (event) => this.receive(event.data)
-    const send = (message: SlotMessage) => {
-      if (!this.closed) this.channel.postMessage(message)
-    }
     this.leadership = new BatchLeadership({
       batchId: deps.batchId,
       locks: browser.locks,
@@ -349,16 +364,30 @@ export class BatchWriteCoordinator {
       onStolen: () => this.stepDown(),
     })
     this.follower = new BatchFollower({
-      send,
+      // An upload that began under another leader can go on under this one.
+      send: (message) => {
+        if (!this.leadership.leading) this.send(message)
+        else if (message.type !== "open") {
+          queueMicrotask(() => this.grants.receive(message))
+        }
+      },
       errorOf: (reason, message) => this.errorOf(reason, message),
       onLeaderChange: () => this.emitLeaseChange(),
       // Only a context that could claim a lane itself gains by leading.
       onLeaderSilent: () => {
-        if (this.connected()) this.leadership.steal()
+        if (this.leadership.leading) return true
+        if (!this.connected()) return false
+        this.leadership.steal()
+        return true
       },
     })
-    this.grants = new SlotGrants(this.id, {
-      send,
+    this.grants = new SlotGrants({
+      send: (message) => {
+        this.send(message)
+        this.follower.receive(message)
+      },
+      nameOf: (hold) => this.holdName(hold),
+      isOwn: (name) => name.startsWith(this.holdName("")),
       begin: (wait) => this.holdFor(wait),
       assign: (hold, buckets) => this.assignSlots(hold, buckets),
       commit: (hold) => this.commitAndFlush(hold),
@@ -482,7 +511,7 @@ export class BatchWriteCoordinator {
     }
     await this.leaving?.done
     if (this.leadership.leading) return undefined
-    const upload = this.follower.begin(wait)
+    const upload = this.follower.begin(wait, onWait)
     let led = () => {}
     const leads = new Promise<"leads">((resolve) => {
       led = () => resolve("leads")
@@ -514,17 +543,35 @@ export class BatchWriteCoordinator {
 
   // ---- leading ------------------------------------------------------------
 
+  private send(message: SlotMessage): void {
+    if (!this.closed) this.channel.postMessage(message)
+  }
+
+  private holdName(hold: number | ""): string {
+    return `${this.id}#${hold}`
+  }
+
   private receive(data: unknown): void {
     const { success, data: message } = SlotMessageSchema.safeParse(data)
     if (!success || this.closed) return
     if (this.leaving) {
-      // Only who has stopped stamping matters now. An upload that wants to
-      // begin asks again, and the next leader hears it.
-      if (message.type !== "open") this.grants.receive(message)
+      // Only who has stopped stamping matters now. The next leader hears what
+      // the uploads ask for: they ask again.
+      if (message.type === "close") this.grants.receive(message)
       if (this.leadership.leading) return
     }
     if (!this.leadership.leading) {
-      this.follower.receive(message)
+      this.follow(message)
+      return
+    }
+    if (message.type === "who-holds") {
+      this.answerWhoHolds(message.from, message.request)
+      return
+    }
+    if (message.type === "report") {
+      if (message.hold === this.continues) {
+        this.reports?.set(message.upload, message)
+      }
       return
     }
     // A one-off context is gone again in a moment, and its uploads with it:
@@ -536,7 +583,75 @@ export class BatchWriteCoordinator {
     this.grants.receive(message)
   }
 
+  /** What a leader says, to a context that does not lead. */
+  private follow(message: SlotMessage): void {
+    switch (message.type) {
+      case "leading":
+        this.follower.receive(message)
+        if (message.partition !== undefined && message.hold !== undefined) {
+          this.askWhoHolds(message.partition, message.hold)
+        }
+        return
+      case "holding": {
+        const { asked } = this
+        if (message.to !== this.id || message.request !== asked?.request) return
+        this.asked = undefined
+        if (message.partition !== asked.partition) return
+        this.deps.lanes?.learnHold(
+          this.laneKey(asked.partition),
+          asked.question,
+          message,
+        )
+        return
+      }
+      case "take-over":
+        for (const report of this.follower.report(message.hold)) {
+          this.send(report)
+        }
+        return
+      default:
+        this.follower.receive(message)
+    }
+  }
+
+  /** Every context that may lead next must hear from the leader itself that
+   *  it holds the lane, or it cannot go on with its uploads. */
+  private askWhoHolds(partition: number, hold: string): void {
+    // A one-off context is gone again in a moment: it takes nothing over.
+    if (this.deps.mode !== "persistent") return
+    const question = this.deps.lanes?.askWhoHolds(this.laneKey(partition), hold)
+    if (!question) return
+    const request = ++this.questions
+    this.asked = { request, partition, question }
+    this.send({ type: "who-holds", from: this.id, request })
+  }
+
+  private answerWhoHolds(to: string, request: number): void {
+    const peer = this.deps.lanes?.selfId()
+    const { held: partition } = this
+    if (partition === undefined || peer === undefined || !this.mayWrite()) {
+      return
+    }
+    const hold = this.holdName(this.hold)
+    this.send({ type: "holding", to, request, hold, partition, peer })
+  }
+
+  /** The slots used by the uploads this leader may go on with. */
+  private async collectReports(): Promise<SlotReport[]> {
+    const { continues: hold } = this
+    if (hold === undefined) return []
+    const reports = new Map(
+      this.follower.report(hold).map((report) => [report.upload, report]),
+    )
+    this.reports = reports
+    this.send({ type: "take-over", hold })
+    await sleep(REPORT_WAIT_MS)
+    if (this.reports === reports) this.reports = undefined
+    return [...reports.values()]
+  }
+
   private onLead(): void {
+    this.readOnly = false
     this.follower.ledHere()
     this.announce()
     for (const wake of [...this.leadWaiters]) wake()
@@ -547,12 +662,15 @@ export class BatchWriteCoordinator {
   /** Tell the browser's other contexts that this one leads, and is alive. */
   private announce(): void {
     if (!this.mayClaim || !this.connected()) return
-    this.channel.postMessage({
+    const { readOnly } = this
+    const hold = this.held === undefined ? undefined : this.holdName(this.hold)
+    this.send({
       type: "leading",
       leader: this.id,
-      ...(this.held === undefined ? {} : { partition: this.held }),
-      readOnly: this.readOnly,
+      ...(hold === undefined ? {} : { partition: this.held, hold }),
+      readOnly,
     })
+    this.follower.leads({ hold, readOnly })
   }
 
   private connected(): boolean {
@@ -568,7 +686,7 @@ export class BatchWriteCoordinator {
     let finish = () => {}
     const done = new Promise<void>((resolve) => (finish = resolve))
     this.leaving = { timer: undefined, done, finish }
-    this.grants.failAll(new PartitionLeaseLostError())
+    this.grants.abandon()
     const held = this.held !== undefined
     this.dropHeld()
     this.wakeConfirmWaiters()
@@ -591,6 +709,7 @@ export class BatchWriteCoordinator {
       lane.release()
       if (this.disposed) this.deps.lanes?.close(this.laneKey(partition))
     }
+    this.grants.clear()
     this.leadership.resign()
     this.leaving = undefined
     if (this.disposed) {
@@ -622,15 +741,18 @@ export class BatchWriteCoordinator {
   private async assignSlots(
     hold: number,
     buckets: number[],
-  ): Promise<{ slots: number[]; validForMs: number }> {
+  ): Promise<{ slots: number[]; counters: number[]; validForMs: number }> {
     await this.confirmed()
     if (this.hold !== hold || !this.mayWrite()) {
       throw new PartitionLeaseLostError()
     }
     const { stamper, lanes } = this.deps
     this.lastActivityAt = Date.now()
+    const slots = buckets.map((bucket) => stamper.assignDataSlot(bucket))
+    const counter = stamper.getLocalCounter()
     return {
-      slots: buckets.map((bucket) => stamper.assignDataSlot(bucket)),
+      slots,
+      counters: buckets.map((bucket) => counter?.[bucket] ?? 0),
       validForMs: LEASE_STOP_MS - (lanes?.confirmedAgoMs() ?? Infinity),
     }
   }
@@ -744,6 +866,8 @@ export class BatchWriteCoordinator {
   private warmUp(): void {
     void this.ensureLane("block").catch((err) => {
       if (this.disposed || !this.leadership.leading) return
+      // No lane: what waited for this context to go on with it fails.
+      this.follower.leads({ readOnly: true })
       console.warn(
         "[BatchWriteCoordinator] Background lane warm-up failed:",
         err,
@@ -793,7 +917,8 @@ export class BatchWriteCoordinator {
               this.grants.active > 0 ||
               Date.now() - this.lastActivityAt < PEER_YIELD_MIN_IDLE_MS)),
         published: () => this.states.get(partition)?.publishedPointer,
-        onAcquired: () => {
+        onAcquired: (continued) => {
+          this.continues = continued
           // One lane at a time: the claims of the others end in this step.
           for (const [other, claimed] of this.lanes) {
             if (other !== partition) claimed.release()
@@ -1027,8 +1152,10 @@ export class BatchWriteCoordinator {
       }
       const lane = this.lane(partition, lanes)
       let localCounter: Uint32Array | undefined
+      let reports: SlotReport[] = []
       this.resuming = partition
       try {
+        const reporting = this.collectReports()
         // A read that did not settle usually does a few seconds later: a
         // node that was slow to say an address is empty says so at once the
         // next time.
@@ -1055,6 +1182,7 @@ export class BatchWriteCoordinator {
           }
           await sleep(LANE_RESUME_RETRY_MS)
         }
+        reports = await reporting
       } catch (error) {
         lane.release()
         throw error
@@ -1084,10 +1212,17 @@ export class BatchWriteCoordinator {
       // Timed out meanwhile, and a later acquisition is at work on these
       // lanes: the lane is its to bind.
       if (run !== this.acquireRun) return
+      // Above every slot that an upload of the hold before has used.
+      for (const { buckets, counters } of reports) {
+        buckets.forEach((bucket, i) => {
+          localCounter[bucket] = Math.max(localCounter[bucket], counters[i])
+        })
+      }
       stamper.bindPartition({ partition, partitionCount, localCounter })
       this.held = partition
       this.hold++
       this.readOnly = false
+      for (const { upload } of reports) this.grants.takeOver(upload, this.hold)
       this.syncStampDeadline()
       this.lastActivityAt = Date.now()
       this.deps.onLeaseAcquired?.(partition)
@@ -1097,9 +1232,11 @@ export class BatchWriteCoordinator {
 
   /**
    * Ask for the lanes in `order` until one is held; the claims of the others
-   * are then dropped. Gently for all at first; once every lane is known to
-   * be held, insisting on one more every `NEXT_LANE_AFTER_MS`. Undefined when
-   * none was held by the acquisition's deadline.
+   * are then dropped. For a while only for the lane whose last hold this
+   * context can continue, if there is one. Gently for all at first; once
+   * every lane is known to be held, insisting on one more every
+   * `NEXT_LANE_AFTER_MS`. Undefined when none was held by the acquisition's
+   * deadline.
    */
   private async claimAny(
     order: number[],
@@ -1113,14 +1250,24 @@ export class BatchWriteCoordinator {
     }
     /** Since when every lane is known to be held by someone. */
     let allHeldSince: number | undefined
+    const preferUntil = Date.now() + ONESHOT_WAIT_TIMEOUT_MS
     for (;;) {
       if (!this.mayClaim) return undefined
+      const preferred =
+        Date.now() < preferUntil
+          ? order.find(
+              (partition) =>
+                lanes.canContinue(this.laneKey(partition)) &&
+                !this.lanes.get(partition)?.knownHeld,
+            )
+          : undefined
       const held = () =>
         order.find((partition) => this.lanes.get(partition)?.holds())
       // A claim cannot start while the connection is unconfirmed; the next
       // round asks again.
       for (const partition of order) {
         if (held() !== undefined) break
+        if (preferred !== undefined && partition !== preferred) continue
         const lane = this.lane(partition, lanes)
         if (!lane.holds() && !lane.claiming) lane.claim({ gentle: true })
       }

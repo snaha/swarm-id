@@ -56,23 +56,10 @@
 
 import type { BusMessage, BusMessageInput } from "../bus/messages"
 import { uint8ArrayToHex } from "../utils/hex"
+import { KnownHolds, type HoldQuestion } from "./known-holds"
+import { LEASE_STOP_MS, LEASE_WAIT_MS } from "./timing-constants"
 
-/** How long a holder may go without a confirmed connection (`TStop`). */
-export const LEASE_STOP_MS = 6000
-
-/**
- * How long everyone else must have been absent before a lane is taken without
- * their answer (`Wait`). The model needs `Wait >= TStop` when clocks keep
- * time, and `3 * Wait >= 4 * TStop` when one may run up to a third faster than
- * another: 8000 / 6000 meets that exactly, with no slack.
- *
- * It is also the least time an acknowledged pointer entry has had to become
- * readable when a context that joined the room after it was acknowledged
- * takes the lane unanswered, and nothing enforces that it is enough. A
- * context that was in the room, or is answered, knows the entry by number
- * (`settle()`; `docs/decisions.md`, 2026-12-10).
- */
-export const LEASE_WAIT_MS = 8000
+export { LEASE_STOP_MS, LEASE_WAIT_MS }
 
 const ROUND_BYTES = 8
 
@@ -95,6 +82,8 @@ export interface LaneLiveness {
   selfId(): string | undefined
   confirmedAgoMs(): number
   absentExceptMs(ids: ReadonlySet<string>): number
+  /** For how long one context has been gone; 0 while it is there. */
+  absentForMs(id: string): number
   onConfirmed(handler: (unconfirmedForMs: number) => void): () => void
   /** Start a round trip with the server now, without waiting for its beat.
    *  The check it returns holds once that round trip has completed. */
@@ -113,6 +102,8 @@ export type LaneMessage =
       exact?: boolean
     }
   | { kind: "held"; from: string; to: string; round: string }
+  /** The claim `round` is over, having `held` the lane or not; to everyone. */
+  | { kind: "over"; from: string; round: string; held: boolean }
   /** `from` knows of entry `seq`, pointing at `referenceHex`: the holder that
    *  just published it, or a context that joined; to everyone. */
   | { kind: "entry"; from: string; seq: number; referenceHex: string }
@@ -368,6 +359,7 @@ export class BusLane {
 
   /** Stop holding, or give up a claim (`StandDown`). */
   release(): void {
+    this.sendOver()
     this.mode = "idle"
     this.acks.clear()
     this.refusals.clear()
@@ -404,6 +396,8 @@ export class BusLane {
       if (this.mode === "holding" && message.seq > knows) this.lapse()
       return
     }
+    // Kept by whoever answered that claim (`BusLanes`).
+    if (message.kind === "over") return
     if (message.kind === "known") {
       if (message.to !== this.self) return
       for (const entry of this.settling) {
@@ -450,6 +444,20 @@ export class BusLane {
       from: this.self,
       round: this.round,
       ...(this.gentle ? { gentle: true } : {}),
+    })
+  }
+
+  /** Before the mode changes: say that the claim, or the hold it led to, is
+   *  over. Nobody is told on another connection: there it never counted. */
+  private sendOver(): void {
+    if (this.mode === "idle" || this.self !== this.opts.liveness.selfId()) {
+      return
+    }
+    this.opts.send({
+      kind: "over",
+      from: this.self,
+      round: this.round,
+      held: this.mode === "holding",
     })
   }
 
@@ -546,6 +554,7 @@ export class BusLane {
   }
 
   private handOver(claimant: string, round: string): void {
+    this.sendOver()
     this.mode = "idle"
     this.acks.clear()
     this.opts.onLost?.()
@@ -557,6 +566,7 @@ export class BusLane {
 
   private lapse(): void {
     const wasWriting = this.mode === "holding"
+    this.sendOver()
     this.mode = "idle"
     this.acks.clear()
     this.refusals.clear()
@@ -593,6 +603,8 @@ export class BusLanes {
       published?: () => LanePointer | undefined
     }
   >()
+  /** Which holds of a lane this context may continue. */
+  private readonly holds: KnownHolds
   /** The connection the room was last told on. */
   private toldAs: string | undefined
   private stopListening: () => void
@@ -602,7 +614,9 @@ export class BusLanes {
     // ponytail: told once per connection, and only what this context holds
     // in memory. Sent again on a later confirmation if a holder can miss it;
     // read from the stamper's store if a reloaded page should tell too.
+    this.holds = new KnownHolds(bus)
     this.stopTelling = bus.onConfirmed(() => {
+      this.holds.settled()
       const self = bus.selfId()
       if (self === undefined || self === this.toldAs) return
       this.toldAs = self
@@ -620,6 +634,7 @@ export class BusLanes {
         message.type !== "lane-claim" &&
         message.type !== "lane-free" &&
         message.type !== "lane-held" &&
+        message.type !== "lane-over" &&
         message.type !== "lane-seq" &&
         message.type !== "lane-seq-known"
       )
@@ -629,6 +644,10 @@ export class BusLanes {
       if (message.type === "lane-claim" && !this.yieldsTo(message)) return
       const name = laneName(message)
       const lane = this.lanes.get(name)
+      if (message.type === "lane-over") {
+        this.holds.over(name, message.from, message.round, message.held)
+        return
+      }
       if (message.type === "lane-seq") {
         const self = bus.selfId()
         if (self === undefined || self === message.from) return
@@ -710,6 +729,7 @@ export class BusLanes {
       const self = bus.selfId()
       if (self === undefined || self === message.from) return
       const { seq, referenceHex } = this.heard.get(name) ?? { seq: 0 }
+      this.holds.answered(name, message.from, message.round)
       bus.publish(
         {
           type: "lane-free",
@@ -747,6 +767,34 @@ export class BusLanes {
       .every((idle) => idle)
   }
 
+  /**
+   * Whether asking the context that says it holds the lane, in `hold`, can
+   * tell this one anything; and the question, to keep until the reply.
+   */
+  askWhoHolds(key: LaneKey, hold: string): HoldQuestion | undefined {
+    const name = laneName(key)
+    return this.holds.shouldAsk(name, hold) ? this.holds.ask(name) : undefined
+  }
+
+  /** The reply to the last question: `peer` holds the lane, in `hold`. */
+  learnHold(
+    key: LaneKey,
+    question: HoldQuestion,
+    holder: { peer: string; hold: string },
+  ): void {
+    this.holds.learn(laneName(key), question, holder)
+  }
+
+  /** Whether this context could go on with the last hold of the lane. */
+  canContinue(key: LaneKey): boolean {
+    return this.holds.continues(laneName(key)) !== undefined
+  }
+
+  /** This context's name on its current connection. */
+  selfId(): string | undefined {
+    return this.bus.selfId()
+  }
+
   /** How long ago this context's connection was confirmed. */
   confirmedAgoMs(): number {
     return this.bus.confirmedAgoMs()
@@ -761,11 +809,15 @@ export class BusLanes {
     key: LaneKey,
     {
       deviceId,
+      onAcquired,
       ...hooks
     }: Pick<
       BusLaneOptions,
-      "isBusy" | "published" | "onAcquired" | "onLost" | "onSuperseded"
+      "isBusy" | "published" | "onLost" | "onSuperseded"
     > & {
+      /** `continued` is the hold nobody has followed: this one may go on with
+       *  its uploads. */
+      onAcquired?(continued: string | undefined): void
       /** This context's browser, named on its claims. */
       deviceId: string
     },
@@ -776,7 +828,21 @@ export class BusLanes {
       ...hooks,
       liveness: this.bus,
       heard: () => this.heard.get(name),
+      onAcquired: () => onAcquired?.(this.holds.take(name)),
       send: (message) => {
+        if (message.kind === "over") {
+          this.bus.publish({
+            type: "lane-over",
+            ...key,
+            from: message.from,
+            round: message.round,
+            held: message.held,
+          })
+          return
+        }
+        if (message.kind === "free") {
+          this.holds.answered(name, message.to, message.round)
+        }
         if (message.kind === "entry") {
           this.bus.publish({
             type: "lane-seq",

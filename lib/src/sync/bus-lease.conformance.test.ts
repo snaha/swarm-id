@@ -13,6 +13,9 @@
  * contexts are tabs of one browser and also share a `BroadcastChannel`, which
  * still delivers while their server stream is stalled.
  *
+ * A context that takes the lane may say which hold it continues
+ * (`known-holds.ts`): nobody may have held the lane since that one.
+ *
  * After every 100 ms of simulated time, and whenever a context acquires the
  * lane, at most one context may get `true` from `holds()`, which is what a
  * writer asks before each write. Asking is not free: `holds()` lapses a lane
@@ -72,8 +75,9 @@ const MIN_TIMEOUT_MS = 60_000
 
 /** How often each kind of step comes up in a random schedule. */
 const STEP_ODDS = {
-  advance: 0.3,
-  claim: 0.2,
+  advance: 0.25,
+  claim: 0.15,
+  ask: 0.1,
   insist: 0.05,
   release: 0.07,
   toggleBusy: 0.08,
@@ -91,6 +95,8 @@ const GENTLE_ODDS = 0.2
 const RELAY_DROP_ODDS = 0.1
 const RELAY_HOLD_ODDS = 0.1
 const RELAY_REPEAT_ODDS = 0.1
+/** How long a question to the holder, and its reply, may take each. */
+const MAX_REPLY_MS = 500
 /** A message on the BroadcastChannel that a frozen tab misses. */
 const LOCAL_LOSS = 0.05
 /** WebSocket close codes: the connection was lost, or closed on purpose. */
@@ -449,6 +455,8 @@ interface Context {
   lanes: BusLanes
   lane: BusLane
   busy: boolean
+  /** Its last question to a holder. */
+  asked: number
 }
 
 interface WorldOptions {
@@ -464,6 +472,10 @@ class World {
   /** A slot is empty between a context closing and its successor opening. */
   readonly contexts: (Context | undefined)[] = []
   acquisitions = 0
+  /** How many of them continued the hold before. */
+  continued = 0
+  /** Reported at the next poll: the bus swallows what its handlers throw. */
+  private wrong: string | undefined
   readonly everHeld = new Set<number>()
   private local: SimLocalTransport[] = []
   private reopening: ReturnType<typeof setTimeout>[] = []
@@ -510,14 +522,24 @@ class World {
       bus,
       lanes,
       busy: false,
+      asked: 0,
       lane: lanes.open(LANE, {
         // Each context stands for a browser of its own.
         deviceId: `device-${index}`,
         isBusy: () => context.busy,
-        onAcquired: () => {
+        onAcquired: (continued) => {
+          const last = `hold-${this.acquisitions}`
           this.acquisitions += 1
           this.everHeld.add(index)
-          this.log(`ctx${index}: acquired as ${transport.selfId()}`)
+          this.log(
+            `ctx${index}: acquired as ${transport.selfId()}, continues ${continued}`,
+          )
+          if (continued !== undefined) {
+            this.continued += 1
+            if (continued !== last) {
+              this.wrong ??= `ctx${index} continues ${continued}, not ${last}`
+            }
+          }
           // A take can fall between two polls; check at the moment it happens.
           this.checkExclusion()
         },
@@ -534,6 +556,26 @@ class World {
     })
     this.contexts[index] = context
     return context
+  }
+
+  /** `index` asks `holder` whether it holds the lane, and hears late. */
+  ask(index: number, holder: number): void {
+    const asker = this.ctx(index)
+    const question = asker.lanes.askWhoHolds(LANE, "any")
+    if (!question) return
+    const asked = ++asker.asked
+    setTimeout(() => {
+      const context = this.contexts[holder]
+      const peer = context?.transport.selfId()
+      if (!context?.lane.holds() || peer === undefined) return
+      const hold = `hold-${this.acquisitions}`
+      this.log(`ctx${holder}: tells ctx${index} it holds, in ${hold}`)
+      setTimeout(() => {
+        if (asked !== asker.asked) return
+        this.log(`ctx${index}: learns of ${hold}`)
+        asker.lanes.learnHold(LANE, question, { peer, hold })
+      }, this.random() * MAX_REPLY_MS)
+    }, this.random() * MAX_REPLY_MS)
   }
 
   close(index: number): void {
@@ -570,6 +612,7 @@ class World {
   }
 
   checkExclusion(): void {
+    if (this.wrong !== undefined) this.fail(this.wrong)
     const writers = this.live()
       .filter((c) => c.lane.holds())
       .map((c) => c.index)
@@ -585,9 +628,11 @@ class World {
     }
   }
 
-  end(): void {
+  async end(): Promise<void> {
     for (const timer of this.reopening) clearTimeout(timer)
     for (const context of this.live()) this.close(context.index)
+    // A bus sends what it was given before it closes its sockets.
+    await vi.advanceTimersByTimeAsync(0)
     sim().stop()
     current = undefined
     vi.mocked(Math.random).mockRestore()
@@ -627,6 +672,13 @@ async function runSchedule(world: World): Promise<void> {
         if (lane.claim({ gentle })) {
           world.log(`${name}: claims${gentle ? " gently" : ""}`)
         }
+        break
+      }
+      case "ask": {
+        const others = present.filter((other) => other.index !== index)
+        if (others.length === 0) break
+        const holder = others.find((other) => other.lane.holds())
+        if (holder) world.ask(index, holder.index)
         break
       }
       case "insist":
@@ -720,19 +772,24 @@ describe("bus lease conformance", () => {
           : Array.from({ length: RUNS }, (_, index) => index + 1)
       let acquisitions = 0
       let handedOn = 0
+      let continued = 0
       for (const seed of seeds) {
         const world = new World({ seed, lossy: true })
         try {
           await runSchedule(world)
         } finally {
-          world.end()
+          await world.end()
         }
         acquisitions += world.acquisitions
+        continued += world.continued
         if (world.everHeld.size > 1) handedOn += 1
       }
       // Not vacuous: lanes are taken, and pass between contexts.
       expect(acquisitions).toBeGreaterThan(seeds.length)
-      if (only === undefined) expect(handedOn).toBeGreaterThan(seeds.length / 2)
+      if (only === undefined) {
+        expect(handedOn).toBeGreaterThan(seeds.length / 2)
+        expect(continued).toBeGreaterThan(0)
+      }
     },
     Math.max(MIN_TIMEOUT_MS, RUNS * MS_PER_RUN),
   )
@@ -770,7 +827,7 @@ describe("bus lease conformance", () => {
       await world.advance(LEASE_WAIT_MS + LEASE_STOP_MS)
       expect(world.everHeld.size).toBeGreaterThan(0)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -818,7 +875,7 @@ describe("bus lease conformance", () => {
       await world.advance(LEASE_WAIT_MS + LEASE_STOP_MS)
       expect(world.everHeld.size).toBeGreaterThan(0)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -847,7 +904,7 @@ describe("bus lease conformance", () => {
       await world.advance(LEASE_WAIT_MS)
       expect(holder.lane.holds()).toBe(true)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -870,7 +927,7 @@ describe("bus lease conformance", () => {
       expect(other.lane.holds()).toBe(true)
       expect(holder.lane.holds()).toBe(false)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -904,7 +961,7 @@ describe("bus lease conformance", () => {
       expect(other.lane.holds()).toBe(true)
       expect(holder.lane.holds()).toBe(false)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -926,7 +983,7 @@ describe("bus lease conformance", () => {
       expect(newcomer.lane.holds()).toBe(true)
       expect(holder.lane.holds()).toBe(false)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 
@@ -949,7 +1006,7 @@ describe("bus lease conformance", () => {
       await world.advance(SERVER_TICK_MS * 2)
       expect(holder.lane.holds()).toBe(true)
     } finally {
-      world.end()
+      await world.end()
     }
   })
 })

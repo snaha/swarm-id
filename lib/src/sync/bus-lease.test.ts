@@ -39,6 +39,11 @@ function roundOf(message: LaneMessage): string {
   return message.round
 }
 
+/** The "free" answers `device` gave. */
+function answers(device: Pick<Device, "sent">): LaneMessage[] {
+  return device.sent.filter(({ kind }) => kind === "free")
+}
+
 /** Deliver everything `from` has sent so far to `to`, in order, once. */
 function deliver(from: Device, to: Device): void {
   for (const message of from.sent.splice(0)) to.lane.receive(message)
@@ -78,7 +83,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const a = makeHolderAt(7, "ab", true)
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(a.sent).toEqual([
+    expect(answers(a)).toEqual([
       {
         kind: "free",
         from: "a",
@@ -95,7 +100,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const a = makeHolderAt(7, "ab", true)
     a.lane.release()
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
-    expect(a.sent).toEqual([
+    expect(answers(a)).toEqual([
       {
         kind: "free",
         from: "a",
@@ -120,7 +125,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     sent.length = 0
     lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(sent).toEqual([
+    expect(answers({ sent })).toEqual([
       {
         kind: "free",
         from: "a",
@@ -170,7 +175,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const a = makeHolderAt(7)
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(a.sent).toEqual([
+    expect(answers(a)).toEqual([
       { kind: "free", from: "a", to: "b", round: "r", seq: 7 },
     ])
   })
@@ -179,7 +184,7 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const a = makeHolderAt(7, "ab")
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(a.sent).toEqual([
+    expect(answers(a)).toEqual([
       {
         kind: "free",
         from: "a",
@@ -195,7 +200,9 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     const a = makeHolderAt(undefined)
     a.lane.receive({ kind: "claim", from: "b", round: "r" })
     await flush()
-    expect(a.sent).toEqual([{ kind: "free", from: "a", to: "b", round: "r" }])
+    expect(answers(a)).toEqual([
+      { kind: "free", from: "a", to: "b", round: "r" },
+    ])
   })
 
   it("a claimant keeps the highest entry named for its current claim", () => {
@@ -549,6 +556,48 @@ describe("BusLane — two devices", () => {
 
 // Each of these removes a rule the model shows to be necessary
 // (ShortWait / NoRoundMatch / NoContactReset in `models/bus-lease`).
+describe("BusLane — saying that a claim is over", () => {
+  const overs = (device: Device) =>
+    device.sent.flatMap((message) =>
+      message.kind === "over" ? [message.held] : [],
+    )
+
+  it("says so once when it gives a claim up, and when it stops holding", () => {
+    const a = makeDevice("a")
+    a.liveness.absentFor = 0
+    a.lane.claim()
+    a.lane.release()
+    a.lane.release()
+    expect(overs(a)).toEqual([false])
+
+    a.liveness.absentFor = LEASE_WAIT_MS
+    holdAlone(a)
+    a.lane.release()
+    expect(overs(a)).toEqual([true])
+  })
+
+  it("says so when it stands down, and when it hands over", () => {
+    const b = makeDevice("b")
+    b.liveness.absentFor = 0
+    b.lane.claim()
+    b.lane.receive({ kind: "claim", from: "a", round: "r" })
+    expect(overs(b)).toEqual([false])
+
+    const a = makeDevice("a")
+    holdAlone(a)
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    expect(overs(a)).toEqual([true])
+  })
+
+  it("says nothing under a name it no longer has", () => {
+    const a = makeDevice("a")
+    holdAlone(a)
+    a.liveness.id = "a-again"
+    expect(a.lane.holds()).toBe(false)
+    expect(overs(a)).toEqual([])
+  })
+})
+
 describe("BusLane — rules the model depends on", () => {
   it("waits at least as long as a holder may stay unconfirmed", () => {
     expect(LEASE_WAIT_MS).toBeGreaterThanOrEqual(LEASE_STOP_MS)
@@ -699,6 +748,29 @@ describe("BusLanes", () => {
     expect(lane.claim()).toBe(true)
 
     expect(lane.holds()).toBe(true)
+  })
+
+  // It answers through that lane, and the answer counts as any other: the
+  // claim may take the lane, so the hold it knew of may not be the last.
+  it("a context with a lane of its own does not go on with a hold after it answered a claim as free", () => {
+    vi.useFakeTimers()
+    try {
+      const { join } = makeRoom()
+      const key = { ...LANE, partition: 0 }
+      const b = new BusLanes(join("b"))
+      b.open(key, idle())
+      vi.advanceTimersByTime(LEASE_WAIT_MS)
+      const question = b.askWhoHolds(key, "hold-1")
+      expect(question).toBeDefined()
+      b.learnHold(key, question!, { peer: "a", hold: "hold-1" })
+      expect(b.canContinue(key)).toBe(true)
+
+      new BusLanes(join("c")).open(key, idle()).claim()
+
+      expect(b.canContinue(key)).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("a context that hears of an entry says so, and names it to whoever claims the lane", async () => {

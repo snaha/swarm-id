@@ -337,6 +337,11 @@ Each landed as its own PR chain, in this order:
    lane says so (`lane-held`), and a claimant asks one to hand over only once every lane has
    answered that way: a peer that has merely not answered yet is not mistaken for a holder.
 
+   **A claim that is over says so.** `lane-over` goes to everyone when a claim is given up, or when
+   the lane it took is let go (`held`). Whoever answered that claim "free" learns that the answer
+   can no longer be used, which is what lets a browser's next leader go on with the uploads of the
+   one before (`docs/BatchWriteCoordinator.md`). A lost one costs such an upload, no more.
+
 5. **The SwarmID tab as a bus peer** (#608, #610, #631): it publishes a delta on every account
    mutation, and folds a peer's into **shared storage**
    (`ui/src/lib/stores/account-delta.ts`). The second half is what reaches a device's
@@ -385,6 +390,7 @@ Each landed as its own PR chain, in this order:
   | `lane-claim`          | yes                | an idle holder hands its lane to a claimant that is no longer asking, and takes one again on its next upload: one claim and one pointer read. No Swarm write. |
   | `lane-free`           | yes                | nothing: an answer counts only for the claim round it names, and rounds are random                                                                            |
   | `lane-held`           | yes                | nothing that matters: a claimant asks a holder to move a little earlier or later                                                                              |
+  | `lane-over`           | yes                | nothing: a claim that is over stays over                                                                                                                      |
   | `lane-seq`            | yes                | nothing: a receiver keeps the highest entry it heard, and a replayed one is no higher                                                                         |
   | `lane-seq-known`      | yes                | nothing: its sender did hear of that entry, and goes on knowing it                                                                                            |
   | `presence`            | yes                | the receiver stamps its own clock, so a replay keeps a departed device "Online" in the dev list for the 3-minute window                                       |

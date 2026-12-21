@@ -47,6 +47,11 @@ export class FakeLockManager {
     })
   }
 
+  /** Every holder is gone without a word, as a tab that crashed is. */
+  dropHolders(): void {
+    for (const name of [...this.held.keys()]) this.release(name)
+  }
+
   private release(name: string): void {
     this.held.delete(name)
     this.queues.get(name)?.shift()?.()
