@@ -523,7 +523,8 @@ To interoperate with the reference implementation, an external client must:
 1. **Reconstruct the same `derivationKey`** after auth, then derive `swarmEncryptionKey`
    and `backupKey` via `deriveSecret` exactly as above (HMAC-SHA256, key-as-hex-bytes,
    context-as-UTF-8). The `backupSigner` address is the owner of everything.
-2. **Generate a stable per-install `deviceId`** (UUID).
+2. **Generate one stable `deviceId`** (UUID) for each store the client keeps its state in: every
+   context that shares that store is the same device, and nothing else is.
 3. **Implement the lane protocol** on the account bus: the confirmed connection, the
    messages, and all five rules. A port that writes without holding a lane, or that does not
    answer claims, breaks every other client of the account.

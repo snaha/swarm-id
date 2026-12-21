@@ -319,9 +319,10 @@ import type {
 } from "./schemas"
 
 const PARENT_ORIGIN = "https://dapp.example.com"
-/** A second dApp on the SAME SITE as `PARENT_ORIGIN`. The browser partitions
- *  the iframe's storage by (iframe origin, top-level SITE), so these two share
- *  one store — which is what makes them able to overwrite each other. */
+/** A second dApp on the SAME SITE as `PARENT_ORIGIN`. A browser that
+ *  partitions the iframe's storage by top-level SITE gives these two one
+ *  store — which is what makes them able to overwrite each other. Safari
+ *  partitions by the app's origin, and gives each its own. */
 const SIBLING_ORIGIN = "https://other.example.com"
 const ID_ORIGIN = "https://id.example.com"
 const BATCH_ID_HEX = "cc".repeat(32)
@@ -3402,8 +3403,8 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(infos[infos.length - 1]?.canUpload).toBe(false)
     })
 
-    // Storage is partitioned by (iframe origin, top-level SITE), and a site
-    // ignores the subdomain — so two dApps under example.com share one store.
+    // Where storage is partitioned by top-level SITE, a site ignores the
+    // subdomain — so two dApps under example.com share one store.
     // The saved session is therefore keyed per dApp origin: under one fixed key the
     // second dApp to connect would overwrite the first one's (#671).
     it("keeps its session when a same-site dApp connects too", async () => {
@@ -5121,8 +5122,8 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     expect(savedPeer?.lastSignedInAt).toBe(refreshedSignIn)
   })
 
-  // A partition is one (top-level site, iframe origin) pair, so this iframe is
-  // a device per dApp — and three connected dApps on one Safari announced three
+  // Safari gives the iframe a store for each app origin that embeds it, so it
+  // is a device per dApp — and three connected dApps on one Safari announced three
   // identical "Safari on Mac" rows (#570). The dApp host is what tells them
   // apart. Asserted on the row ALREADY in the registry, because correcting only
   // newly-created rows would leave the existing ones ambiguous until they
@@ -5790,7 +5791,7 @@ describe("SwarmIdProxy partitioned write enablement", () => {
     // The local transport is account-scoped too, so it must attach whether or
     // not a bus server is configured — a build without one (GitHub Pages,
     // plain `pnpm dev`) still has same-device tabs to serve, and losing that
-    // would silently stop cross-tab utilization from propagating.
+    // would silently stop account deltas from reaching them.
     it("still joins the local bus without a configured signaling url", async () => {
       seedConnectedAccount()
       vi.mocked(SignalingTransport).mockClear()

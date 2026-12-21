@@ -1,7 +1,7 @@
 # Account state — the nested account document and how it converges across devices
 
 Status: **implemented.** This describes the current account-state model and its multi-device sync. The
-_write coordination_ it rides on (the cross-tab lock + partition lease) is documented separately in
+_write coordination_ it rides on (the context that leads its browser + the lane it holds) is documented separately in
 [`BatchWriteCoordinator.md`](./BatchWriteCoordinator.md); the postage partitioning scheme it shares a
 batch with is in [`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md); the live channel
 that carries the same snapshot between the account's open contexts ahead of the feeds is in
@@ -114,7 +114,7 @@ local mutation — never on a read/fold — so write amplification is bounded an
 
 ## Write path
 
-Both writers go through `BatchWriteCoordinator.withWrite` (cross-tab lock + partition lease) →
+Both writers go through `BatchWriteCoordinator.withWrite` (the leading context + its lane) →
 `publishDeviceState` (`writeDeviceState` = upload the encrypted snapshot blob + advance this device's epoch
 feed; then `onChunksUploaded` utilisation hook; then `ensureInRoster`):
 

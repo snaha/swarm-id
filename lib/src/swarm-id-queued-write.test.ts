@@ -118,8 +118,8 @@ describe("a write across the bridge", () => {
     beforeEach(() => {
       setupStall = undefined
       const queue = new FakeWriteQueue()
-      // A drive whose writes queue on its cross-tab lock, as a coordinator's
-      // do, and land on the stand-in node.
+      // A drive whose writes wait for each other, as a coordinator's do for
+      // a lane, and land on the stand-in node.
       const drive = new DriveWritePath(
         BATCH_ID,
         SIGNER_KEY,
