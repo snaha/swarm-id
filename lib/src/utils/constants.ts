@@ -69,12 +69,12 @@ export const STREAM_SOURCE_IDLE_MAX_MS = 10 * MINUTE
 export const STREAM_SOURCE_DEADLINE_SLACK_MS = 10 * SECOND
 
 /**
- * How long a folder upload (`client.collection.upload`) holds its drive's write lock before
- * it gives the lock up at the next file boundary, so the device's other writes
- * to the drive get in between its files. A folder that goes through faster
- * takes the lock once. A single file holds it for its whole length.
+ * How long a folder upload (`client.collection.upload`) runs as one write
+ * before it ends that write at the next file boundary and begins another, so
+ * a device that waits for a lane of the drive can get one between its files.
+ * A single file is one write for its whole length.
  */
-export const LOCK_YIELD_AFTER_MS = 30 * SECOND
+export const LANE_YIELD_AFTER_MS = 30 * SECOND
 
 /**
  * The proxy posts an upload's progress at most this often: a report per chunk

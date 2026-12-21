@@ -47,7 +47,7 @@ type ProxyInternals = {
     uploadUnavailableReason?: string
   }
   ensureCanUpload: () => void
-  withModeAwareWriteLock: <T>(
+  withModeAwareWrite: <T>(
     targetOptions: undefined,
     operation: (target: unknown) => Promise<T>,
   ) => Promise<T>
@@ -887,7 +887,7 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
    */
   const uploadTarget = async () => {
     internals(proxy).ensureCanUpload()
-    return internals(proxy).withModeAwareWriteLock(
+    return internals(proxy).withModeAwareWrite(
       undefined,
       async (target) => target,
     )
@@ -1404,7 +1404,7 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
         expect(fetchSpy).not.toHaveBeenCalled()
       })
 
-      it("does not queue for the write lock", async () => {
+      it("does not wait for the drive", async () => {
         await identify()
         setAccountState({
           postageBatchId: BATCH_ID,
@@ -1512,7 +1512,7 @@ describe("SwarmIdProxy subsidised-mode selection", () => {
       { title: "deferred", options: { deferred: true } },
       { title: "pin", options: { pin: true } },
     ])(
-      "refuses $title before taking the write lock or a tag",
+      "refuses $title before the write begins or takes a tag",
       async ({ options }) => {
         for (const type of ["uploadData", "uploadFile", "actUploadData"]) {
           parentWindow.postMessage.mockClear()

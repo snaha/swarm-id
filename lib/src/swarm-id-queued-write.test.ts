@@ -29,8 +29,7 @@ import type {
   WithWriteOptions,
 } from "./sync/batch-write-coordinator"
 import type { UtilizationAwareStamper } from "./utils/batch-utilization"
-import { withBatchWriteLock } from "./utils/batch-write-lock"
-import { FakeLockManager } from "./utils/fake-web-locks"
+import { FakeWriteQueue } from "./utils/fake-write-queue"
 
 const SETTLE_MS = 20
 
@@ -118,7 +117,7 @@ describe("a write across the bridge", () => {
 
     beforeEach(() => {
       setupStall = undefined
-      vi.stubGlobal("navigator", { locks: new FakeLockManager() })
+      const queue = new FakeWriteQueue()
       // A drive whose writes queue on its cross-tab lock, as a coordinator's
       // do, and land on the stand-in node.
       const drive = new DriveWritePath(
@@ -132,15 +131,10 @@ describe("a write across the bridge", () => {
           op: (target: UploadTarget) => Promise<T>,
           opts?: WithWriteOptions,
         ) =>
-          withBatchWriteLock(
-            BATCH_ID,
-            async () => {
-              await setupStall
-              return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
-            },
-            opts?.signal,
-            opts?.onWait,
-          ),
+          queue.run(async () => {
+            await setupStall
+            return op({ mode: "subsidised", gatewayUrl: BRIDGE_GATEWAY_URL })
+          }, opts),
       }
       drive.attach(
         {} as UtilizationAwareStamper,

@@ -346,7 +346,7 @@ interface WriteRequest {
 /**
  * The next value the dApp hands `inbox`, within `deadline` ms: a streaming
  * transfer it leaves silent for longer ends with `timeout`, rather than
- * holding the request, and the drive's write lock for an upload, for good.
+ * holding the request, and the drive's lane for an upload, for good.
  */
 function nextWithin<T>(
   inbox: Inbox<T>,
@@ -383,7 +383,7 @@ export class SwarmIdProxy {
    * primary's is built when the session resolves it; any other's on its first
    * write (`writePathFor`), since each costs a lane. An entry goes as a unit
    * when its stamp changes or leaves the grant (`reconcileDrives`). The proxy
-   * delegates all writes to these coordinators via `withModeAwareWriteLock`.
+   * delegates all writes to these coordinators via `withModeAwareWrite`.
    */
   private drives = new Map<string, DriveWritePath>()
   /** The parent's requests being handled, for `abortRequest` to stop. */
@@ -497,15 +497,6 @@ export class SwarmIdProxy {
    *  transport encrypts with its construction-time key, so this — not whichever
    *  connection resolves now — is who a publish actually reaches. */
   private busBoundAccountId: string | undefined
-  /**
-   * Utilization deltas that arrived while the stamper had no lane, held until
-   * a bind names one (`applyPendingLaneUpdate`). Keyed by lane so a delta for
-   * a lane we do not end up binding cannot displace the one we do — the point
-   * of buffering is that nothing is silently lost. Buckets merge per index
-   * with `max`, matching `applyUtilizationUpdate`'s own monotonic rule.
-   * Bounded by the account's partition count.
-   */
-  private pendingLaneUpdates = new Map<string, Map<number, number>>()
   private utilizationStore: UtilizationStoreDB | undefined
   private beeApiUrl: string
   private gnosisRpcUrl: string
@@ -964,8 +955,6 @@ export class SwarmIdProxy {
 
   /** Tear one drive's write path down and forget it. */
   private teardownDrive(drive: DriveWritePath): void {
-    // Buffered lane deltas describe a lane we will not bind.
-    this.dropBufferedLanes(drive.batchId)
     drive.teardown()
     this.drives.delete(drive.batchId)
     this.publishedCounters.delete(drive.batchId)
@@ -1811,108 +1800,14 @@ export class SwarmIdProxy {
     this.bus.close()
   }
 
-  private static laneKey(
-    batchId: string,
-    partition: number,
-    partitionCount: number,
-  ): string {
-    return `${batchId}:${partition}/${partitionCount}`
-  }
-
   /**
-   * Hold a lane-scoped delta that arrived with no lane bound to compare it
-   * against, merged into whatever that lane already has.
-   */
-  private bufferLaneUpdate(message: {
-    batchId: string
-    partition: number
-    partitionCount: number
-    buckets: Array<{ index: number; value: number }>
-  }): void {
-    const key = SwarmIdProxy.laneKey(
-      message.batchId,
-      message.partition,
-      message.partitionCount,
-    )
-    const buckets =
-      this.pendingLaneUpdates.get(key) ?? new Map<number, number>()
-    for (const { index, value } of message.buckets) {
-      const current = buckets.get(index)
-      if (current === undefined || value > current) buckets.set(index, value)
-    }
-    this.pendingLaneUpdates.set(key, buckets)
-  }
-
-  /**
-   * Fold the buffered delta for the lane `drive` just bound in, then drop
-   * that batch's other buffered lanes — they are another device's business.
-   * Other batches' stay: their drives have not bound yet.
-   * Called on every lease acquire. The fold only ever raises a counter, so
-   * it changes nothing where the published state the lane was bound from
-   * already covers the delta.
-   */
-  private applyPendingLaneUpdate(drive: DriveWritePath): void {
-    const stamper = drive.stamper
-    const lane = stamper?.currentPartition
-    const count = stamper?.partitionCount
-    const key =
-      lane !== undefined && count !== undefined
-        ? SwarmIdProxy.laneKey(drive.batchId, lane, count)
-        : undefined
-    const buckets =
-      key === undefined ? undefined : this.pendingLaneUpdates.get(key)
-    this.dropBufferedLanes(drive.batchId)
-    if (!stamper || !buckets) return
-    stamper.applyUtilizationUpdate(
-      [...buckets].map(([index, value]) => ({ index, value })),
-    )
-  }
-
-  /** Forget every lane buffered for `batchId`. */
-  private dropBufferedLanes(batchId: string): void {
-    for (const lane of [...this.pendingLaneUpdates.keys()]) {
-      if (lane.startsWith(`${batchId}:`)) this.pendingLaneUpdates.delete(lane)
-    }
-  }
-
-  /**
-   * Account-bus subscription: utilization deltas, account deltas and
-   * presence. Who holds a lane is settled by `BusLanes` on the same bus.
+   * Account-bus subscription: account deltas. Who holds a lane is settled by
+   * `BusLanes` on the same bus, and presence is the tracker's.
    */
   private setupBusListeners(): void {
     this.bus.subscribe((message) => {
-      switch (message.type) {
-        case "utilization-updated": {
-          const stamper = this.drives.get(message.batchId)?.stamper
-          if (!stamper) return
-          const lane = stamper.currentPartition
-          if (lane === undefined) {
-            // Unbound: the lane this delta belongs to may well be the one we
-            // are about to bind: a bind takes the lane's published counter,
-            // and stamps a sibling tab has made past it are only in these
-            // deltas. Hold it until the bind names our lane.
-            this.bufferLaneUpdate(message)
-            return
-          }
-          // Bound: same batch AND same slot lane. The counters are
-          // per-partition (`slot = partitionCount + partition + partitionCount·j`),
-          // so a delta from a peer holding a DIFFERENT partition of this batch
-          // is not comparable: folding it in would skip this lane past its own
-          // unused slots and then publish that as the partition's durable
-          // resume counter.
-          if (
-            message.partition === lane &&
-            message.partitionCount === stamper.partitionCount
-          ) {
-            // Apply delta update directly - no IndexedDB read needed
-            stamper.applyUtilizationUpdate(message.buckets)
-          }
-          return
-        }
-        case "account-delta": {
-          this.applyAccountDelta(message.snapshot)
-          return
-        }
+      if (message.type === "account-delta") {
+        this.applyAccountDelta(message.snapshot)
       }
     })
   }
@@ -2164,17 +2059,10 @@ export class SwarmIdProxy {
     }
     if (superseded()) return
 
-    // Build the write-path coordinator for this account+batch. It owns the
-    // cross-tab write lock, taking and holding a lane, and the stamp flush.
-    // For multi-device accounts the
-    // coordinator eagerly pre-acquires a partition in the background
-    // (`startLease`) so the first upload doesn't pay the acquire latency; a
-    // concurrent first upload queues on the same write lock and then finds the
-    // lease already held.
-    // No await from here to `startLease`: the stamper is attached the moment
-    // `create` returns, because a utilization delta that arrives while there
-    // is no stamper is dropped, so one a peer broadcast after `create` read
-    // the stored counters would end up in neither.
+    // Build the write-path coordinator for this account+batch. It decides
+    // which of the browser's contexts leads, takes and holds a lane, and
+    // flushes the stamper. `startLease` takes a lane in the background, so the
+    // first upload doesn't wait for it.
     // The callbacks below outlive this narrowing, and the batch they name has
     // to be the one the coordinator serves: a lane is (batch, partition), so a
     // lane message naming a batch we have since moved off answers nobody.
@@ -2198,20 +2086,14 @@ export class SwarmIdProxy {
       // Bound to this drive, not read at call time: a coordinator torn down
       // mid-write still runs these, and must not flush, or sign with, the
       // drive the session holds by then (#862).
-      flushStamperState: () => this.saveStamperStateIfNeeded(drive),
+      flushStamperState: () => this.saveStamperState(drive),
       getWorkerPool: (count) => drive.getOrCreateWorkerPool(count),
       onLeaseChange: () => this.emitConnectionInfoIfChanged(),
       // On first acquiring a partition, announce this device by publishing the
       // account snapshot (which includes ourselves in metadata.devices) to the
       // shared feed. Debounced + deferred: the publish is itself a write
       // through the coordinator, which is still taking the lane here.
-      //
-      // Fold in any delta buffered while we had no lane FIRST, and
-      // synchronously: the bind that just happened seeded the counters from
-      // the lane's published state, which a buffered delta can be ahead of,
-      // and the publish below reads those counters.
       onLeaseAcquired: () => {
-        this.applyPendingLaneUpdate(drive)
         this.schedulePublish("acquired")
         // The poll that keeps the stored device list in step with the roster
         // on Swarm. Throttled and best-effort inside.
@@ -2251,61 +2133,12 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Save stamper bucket state to IndexedDB
-   * Utilization-aware stamper persists bucket state automatically
-   */
-  private async saveStamperState(drive: DriveWritePath): Promise<void> {
-    const stamper = drive.stamper
-    if (!stamper) {
-      return
-    }
-
-    try {
-      // Capture bucket updates BEFORE flush clears dirtyBuckets — and the lane
-      // they belong to in the same breath. Reading the lane after the await
-      // instead would lose it to a teardown landing mid-flush.
-      const buckets = stamper.getBucketUpdatesForBroadcast()
-      const partition = stamper.currentPartition
-      const partitionCount = stamper.partitionCount
-
-      await stamper.flush()
-
-      // Broadcast the utilization update to peers with pre-captured buckets.
-      // Local transports only: the counters are per-partition, and every peer
-      // a remote transport reaches is a different device holding a different
-      // lane, so a remote copy is dropped at the receive guard after paying for
-      // encryption and a frame the signaling server's payload cap may refuse
-      // outright (one entry per dirty bucket, up to NUM_BUCKETS of them).
-      // With the lane already gone there is nobody to tell: its next holder
-      // reads the published state.
-      if (
-        buckets.length > 0 &&
-        partition !== undefined &&
-        partitionCount !== undefined
-      ) {
-        this.bus.publish(
-          {
-            type: "utilization-updated",
-            batchId: drive.batchId,
-            partition,
-            partitionCount,
-            buckets,
-          },
-          { localOnly: true },
-        )
-      }
-    } catch (error) {
-      console.error("[Proxy] Failed to save stamper state:", error)
-    }
-  }
-
-  /**
    * Execute an upload operation against the right target for the current mode.
    * In subsidised mode (no usable user stamp) the gateway handles stamping, so
-   * there is no local stamp state to protect and we run unlocked. In user-stamp
-   * mode the write goes through the {@link BatchWriteCoordinator}, which takes
-   * the cross-tab write lock, ensures a held partition, and flushes stamper
-   * state; the proxy owns none of that.
+   * there is no local stamp state to protect. In user-stamp mode the write
+   * goes through the {@link BatchWriteCoordinator}, which ensures that this
+   * browser holds a partition and flushes stamper state; the proxy owns none
+   * of that.
    *
    * `targetOptions.counter`, when given, counts the chunks the write sends
    * (#932): the chunks of the partition state published after the write go
@@ -2316,12 +2149,11 @@ export class SwarmIdProxy {
    * for that drive (#862).
    *
    * `request`, when given, hears `requestQueued` while the write waits for
-   * its drive, which another write may hold for as long as a streaming upload
-   * runs, or for a partition slot, and `requestStarted` once the wait is over:
+   * a partition of its drive, and `requestStarted` once the wait is over:
    * its caller's timeout counts none of that wait, and all of the rest, setup
    * included. A write that gets its drive at once hears neither.
    */
-  private async withModeAwareWriteLock<T>(
+  private async withModeAwareWrite<T>(
     targetOptions:
       | {
           useWorkers?: boolean
@@ -2463,7 +2295,7 @@ export class SwarmIdProxy {
   }
 
   /**
-   * {@link withModeAwareWriteLock} for a write that reports its cost (#932).
+   * {@link withModeAwareWrite} for a write that reports its cost (#932).
    * The counter is made here and returned with the result, so a handler has
    * no counter it could forget to wire and then report as zero. The request
    * is required for the same reason: a write must not outlive its abort, and
@@ -2502,7 +2334,7 @@ export class SwarmIdProxy {
     const { event, message, ...pool } = request
     const counter: ChunkCounter = { chunks: 0 }
     const session: WriteSession = (work) =>
-      this.withModeAwareWriteLock(
+      this.withModeAwareWrite(
         { ...pool, counter, signal: message.requestOptions.signal },
         work,
         batchId,
@@ -2513,13 +2345,16 @@ export class SwarmIdProxy {
   }
 
   /**
-   * Save the drive's stamper state unless its writes go to the gateway: a
-   * refused drive with a gateway configured has no local stamp state to
-   * persist.
+   * Save the drive's counters in this browser, unless its writes go to the
+   * gateway: a refused drive with a gateway configured has none to save.
    */
-  private async saveStamperStateIfNeeded(drive: DriveWritePath): Promise<void> {
+  private async saveStamperState(drive: DriveWritePath): Promise<void> {
     if (this.subsidisedGatewayUrl && this.refusalOf(drive)) return
-    await this.saveStamperState(drive)
+    try {
+      await drive.stamper?.flush()
+    } catch (error) {
+      console.error("[Proxy] Failed to save stamper state:", error)
+    }
   }
 
   /**
@@ -3342,7 +3177,7 @@ export class SwarmIdProxy {
   /**
    * Schedule a debounced account-state publish. Safe to call from inside the
    * coordinator's lease callbacks: it only arms a timer, so the actual publish
-   * runs later, outside any held write lock.
+   * runs later, outside any write.
    *
    * A coordinator is NOT a precondition — only the feed half of the publish
    * needs one, and `runAccountStatePublish` checks for it there, after the bus
@@ -3376,8 +3211,7 @@ export class SwarmIdProxy {
 
   /**
    * Publish the account snapshot: to the account's live peers over the bus,
-   * and to the shared feed via the coordinator (same write lock + held
-   * partition). The feed write needs a partition; the bus message does not, so
+   * and to the shared feed via the coordinator. The feed write needs a partition; the bus message does not, so
    * it goes out first and a read-only session still relays to peers that
    * cannot see storage at all. Re-arms if a publish is already in flight so the
    * latest state still lands.
@@ -3741,7 +3575,6 @@ export class SwarmIdProxy {
     this.deviceId = undefined
     this.cancelScheduledPublish()
     this.clearRosterRetry()
-    this.pendingLaneUpdates.clear()
     this.storagePartitioned = false
     this.partitionAccount = undefined
     this.detachBusTransports()
@@ -3781,7 +3614,7 @@ export class SwarmIdProxy {
 
   /**
    * A write naming a drive (`batchId`) is refused on that drive alone, in
-   * `withModeAwareWriteLock` once its write path is built; only an unnamed
+   * `withModeAwareWrite` once its write path is built; only an unnamed
    * write answers for the primary here.
    */
   private ensureCanUpload(batchId?: string): void {
@@ -4703,7 +4536,7 @@ export class SwarmIdProxy {
 
       // One tag for the content and the manifest, by the content's rule: none
       // over a direct stream, which would otherwise track the manifest alone.
-      // The stream's refusals come with it, before the write lock is taken.
+      // The stream's refusals come with it, before the write begins.
       const uploadTag = await stamperUploadTag(this.bee, {
         ...options,
         webSocket:
@@ -5526,7 +5359,6 @@ export class SwarmIdProxy {
         signer: signerKeyObj,
       })
 
-      // Use mode-aware write lock for the upload operation
       const { result: updateResult, stampedChunks } =
         await this.withCountedWrite(
           { event, message },

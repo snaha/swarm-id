@@ -317,12 +317,6 @@ is uploaded again elsewhere first.
 
 - **Reporting**: utilisation % is the fill of the fullest bucket, computed by aggregating
   the partitions' per-bucket usage.
-- **Counter updates between contexts**: `utilization-updated` messages on the account bus
-  ([`Account-Bus.md`](./Account-Bus.md)) — carried by its `BroadcastChannel` transport, and
-  deliberately not by the signaling one, since every remote peer is another device on another
-  lane. Receivers merge them **monotonically (max)** so concurrent tabs converge. Updates are
-  keyed per partition and folded only by a receiver bound to that partition of that batch, so
-  one partition's progress never clobbers another's.
 
 The **presence heartbeat** of the account bus (a 20 s message naming the device) feeds
 the device list's "Online" badge only. It plays no part in who holds a lane: that is

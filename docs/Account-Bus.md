@@ -201,22 +201,15 @@ transient and backs off with jitter.
   unpartitioned proxy answers every storage event with a delta and a stamped feed write, so it
   loops without settling, even on one device. Stale devices are therefore _ignored_ at read,
   never tombstoned; the roster grows per device, not per time, and needs no prune.
-- **Coordination (P2).** Who writes which partition (`lane-claim`, `lane-free`, `lane-held`) and
-  utilization deltas. A lane is one partition of one batch; a context asks the room for it,
+- **Coordination (P2).** Who writes which partition (`lane-claim`, `lane-free`, `lane-held`,
+  `lane-over`). A lane is one partition of one batch; a context asks the room for it,
   everyone not writing on it answers "free", and a holder that is not writing hands it over.
   Of one browser's contexts only the one that leads the batch asks; the slots the others get from
   it travel on a channel of their own, inside the browser
   ([`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md) §7, the protocol of
   `models/bus-lease`). There is no fallback on Swarm: a context whose connection is not
   confirmed cannot write a partitioned batch. Every context on the bus must answer claims,
-  whether it writes or not, so every `AccountBus` gets a `BusLanes`. Utilization deltas are **lane-scoped**: the buckets
-  carry the writer's per-partition counter `j`, not an absolute slot
-  (`slot = partitionCount + partition + partitionCount·j`), so the message names its lane and
-  a receiver folds it in only when the lane matches. Since a lane has one holder, this means a
-  delta is shared between contexts of the same holder and dropped everywhere else — the bus
-  widens its reach, not the set of contexts a counter is comparable across. They are published
-  `localOnly`: every remote peer is a different device on a different lane, so a remote copy
-  would be dropped at the receive guard after paying for encryption and a frame.
+  whether it writes or not, so every `AccountBus` gets a `BusLanes`.
 
 ### Safari write enablement
 
@@ -385,17 +378,16 @@ Each landed as its own PR chain, in this order:
   sense, fresh per encryption, which is not what stops a replay), and nothing durable tracks what
   has been seen. Checked per kind, worst first:
 
-  | kind                  | reaches the relay? | what a replay does                                                                                                                                            |
-  | --------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `lane-claim`          | yes                | an idle holder hands its lane to a claimant that is no longer asking, and takes one again on its next upload: one claim and one pointer read. No Swarm write. |
-  | `lane-free`           | yes                | nothing: an answer counts only for the claim round it names, and rounds are random                                                                            |
-  | `lane-held`           | yes                | nothing that matters: a claimant asks a holder to move a little earlier or later                                                                              |
-  | `lane-over`           | yes                | nothing: a claim that is over stays over                                                                                                                      |
-  | `lane-seq`            | yes                | nothing: a receiver keeps the highest entry it heard, and a replayed one is no higher                                                                         |
-  | `lane-seq-known`      | yes                | nothing: its sender did hear of that entry, and goes on knowing it                                                                                            |
-  | `presence`            | yes                | the receiver stamps its own clock, so a replay keeps a departed device "Online" in the dev list for the 3-minute window                                       |
-  | `account-delta`       | yes                | inert up to the one bounded echo described above\*                                                                                                            |
-  | `utilization-updated` | **no**             | published `localOnly`, so it never leaves the device and a relay never sees it                                                                                |
+  | kind             | reaches the relay? | what a replay does                                                                                                                                            |
+  | ---------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `lane-claim`     | yes                | an idle holder hands its lane to a claimant that is no longer asking, and takes one again on its next upload: one claim and one pointer read. No Swarm write. |
+  | `lane-free`      | yes                | nothing: an answer counts only for the claim round it names, and rounds are random                                                                            |
+  | `lane-held`      | yes                | nothing that matters: a claimant asks a holder to move a little earlier or later                                                                              |
+  | `lane-over`      | yes                | nothing: a claim that is over stays over                                                                                                                      |
+  | `lane-seq`       | yes                | nothing: a receiver keeps the highest entry it heard, and a replayed one is no higher                                                                         |
+  | `lane-seq-known` | yes                | nothing: its sender did hear of that entry, and goes on knowing it                                                                                            |
+  | `presence`       | yes                | the receiver stamps its own clock, so a replay keeps a departed device "Online" in the dev list for the 3-minute window                                       |
+  | `account-delta`  | yes                | inert up to the one bounded echo described above\*                                                                                                            |
 
   \* The `account-delta` echo: LWW converges and a replayed tombstone re-applies itself, but the
   SwarmID tab's fold always commits, so the _first_ replay of a stale snapshot can change serialized
