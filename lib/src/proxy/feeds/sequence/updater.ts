@@ -7,9 +7,9 @@
  * Handles writing updates to sequential feeds by incrementing the index.
  */
 
-import type { Bee, Stamper } from "@ethersphere/bee-js"
+import type { Bee } from "@ethersphere/bee-js"
 import { EthAddress, Topic, PrivateKey } from "@ethersphere/bee-js"
-import { uploadSOC, type UploadTarget } from "../../upload"
+import { uploadSOC, type ChunkStamper, type UploadTarget } from "../../upload"
 import { sequentialFeedIdentifier } from "./identifier"
 import type { SequentialUpdater } from "./types"
 
@@ -24,7 +24,7 @@ export class BasicSequentialUpdater implements SequentialUpdater {
 
   async update(
     payload: Uint8Array,
-    stamper: Stamper,
+    stamper: ChunkStamper,
     encryptionKey?: Uint8Array,
   ): Promise<Uint8Array> {
     const identifier = sequentialFeedIdentifier(this.topic, this.nextIndex)

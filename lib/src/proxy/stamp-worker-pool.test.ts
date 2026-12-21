@@ -290,6 +290,27 @@ describe("StampWorkerPool", () => {
     expect(stamper.buckets[0x0004]).toBe(0)
   })
 
+  it("stamps at a slot that arrives later, unless terminated meanwhile", async () => {
+    const slots: ((slot: number) => void)[] = []
+    const remote = await StampWorkerPool.create(
+      SIGNER_KEY_HEX,
+      {
+        batchId: new BatchId(BATCH_ID_HEX),
+        assignSlot: () => new Promise((resolve) => slots.push(resolve)),
+      },
+      WORKER_COUNT,
+    )
+    const first = remote.stampChunkData(addressInBucket(0x0005, 0x05))
+    const second = remote.stampChunkData(addressInBucket(0x0005, 0x06))
+    slots[0](1)
+
+    expect(slotOf(await first)).toBe(1)
+
+    remote.terminate()
+    slots[1](0)
+    await expect(second).rejects.toThrow("terminated")
+  })
+
   it("spreads signing round-robin over the workers it created", async () => {
     expect(FakeWorker.instances).toHaveLength(WORKER_COUNT)
     const postMessage = FakeWorker.instances.map((worker) =>
