@@ -107,6 +107,31 @@ describe('BusLane — the entry a "free" answer names (#1169)', () => {
     ])
   })
 
+  it("a holder that heard of an entry newer than its own names that one, and not as the newest there is", async () => {
+    const sent: LaneMessage[] = []
+    const lane = new BusLane({
+      liveness: new FakeLiveness("a"),
+      send: (message) => sent.push(message),
+      isBusy: () => false,
+      published: () => ({ seq: 7, referenceHex: "ab", exact: true }),
+      heard: () => ({ seq: 9, referenceHex: "cd" }),
+    })
+    lane.claim()
+    sent.length = 0
+    lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(sent).toEqual([
+      {
+        kind: "free",
+        from: "a",
+        to: "b",
+        round: "r",
+        seq: 9,
+        referenceHex: "cd",
+      },
+    ])
+  })
+
   it("a claimant keeps that the entry it was named is the newest", () => {
     const { lane, liveness, sent } = makeDevice("b")
     liveness.present.add("a")
