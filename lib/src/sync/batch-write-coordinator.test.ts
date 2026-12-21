@@ -799,6 +799,38 @@ describe("BatchWriteCoordinator — losing the connection", () => {
     expect(await outcome).toMatch(/reclaimed/)
   })
 
+  // Uploads that end while a counter is published share the next publish,
+  // which is made under whatever hold stands by then.
+  it("does not acknowledge an upload by a publish made after its lane was lost and taken again", async () => {
+    const a = makeContext("a")
+    await a.coordinator.withWrite(async () => "x")
+    let finishPublish = () => {}
+    laneState.duringPublish = () => {
+      laneState.duringPublish = undefined
+      return new Promise<void>((resolve) => (finishPublish = resolve))
+    }
+    const outcomeOf = (write: Promise<string>) =>
+      write.then(
+        () => "acknowledged",
+        (error: Error) => error.message,
+      )
+    const first = outcomeOf(a.coordinator.withWrite(async () => "first"))
+    await advance(0)
+    // Ends while the first one's counter is published, so it waits for the next.
+    const waiting = outcomeOf(a.coordinator.withWrite(async () => "waiting"))
+    await advance(0)
+
+    a.liveness.confirmedAgo = 0
+    a.liveness.id = "a2"
+    const later = outcomeOf(a.coordinator.withWrite(async () => "later"))
+    await advance(0)
+    finishPublish()
+
+    expect(await first).toMatch(/reclaimed/)
+    expect(await later).toBe("acknowledged")
+    expect(await waiting).toMatch(/reclaimed/)
+  })
+
   it("moves the stamper's deadline forward with every confirmation", async () => {
     const a = makeContext("a")
     await a.coordinator.withWrite(async () => "x")
@@ -1334,6 +1366,27 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     expect(await second.done).toBe("uploaded")
     first.finish()
     expect(await first.done).toBe("uploaded")
+  })
+
+  // Past `LEASE_STOP_MS` without a confirmation the leader stops writing, and
+  // another device may take the lane soon after.
+  it("grants a slot for no longer than the leader's own confirmation lasts", async () => {
+    const CONFIRMED_AGO_MS = 4000
+    const a = makeTab("a")
+    const b = makeTab("b")
+    await a.coordinator.withWrite(async () => "x")
+    const second = upload(b)
+    await advance(0)
+    a.liveness.confirmedAgo = CONFIRMED_AGO_MS
+
+    await second.stamp()
+
+    expect(browser.sent.filter(({ type }) => type === "granted")).toMatchObject(
+      [{ validForMs: LEASE_STOP_MS - CONFIRMED_AGO_MS }],
+    )
+    a.liveness.confirm()
+    second.finish()
+    await second.done
   })
 
   it("asks for the slots of one task in one message", async () => {
