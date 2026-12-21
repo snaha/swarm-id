@@ -46,10 +46,13 @@ a batch or none, through the context that leads.
 
 ## One context per browser leads
 
-The contexts of one browser (tabs, iframes, the SwarmID site) that share storage share one lane of
-a batch ([#1178](https://github.com/snaha/swarm-id/issues/1178); modelled in
-`models/bus-lease/LeaderTabs.tla`). An iframe whose storage the browser partitions shares neither
-lock nor channel with them, has a device id of its own, and is a browser of its own here.
+The contexts of one device share one lane of a batch
+([#1178](https://github.com/snaha/swarm-id/issues/1178); modelled in
+`models/bus-lease/LeaderTabs.tla`). A device is one storage partition of the identity origin
+([`Account-Bus.md`](./Account-Bus.md), "What one device is"): the tabs, iframes and SwarmID pages
+that share it share the lock and the channel below. An iframe whose storage the browser keeps apart
+shares neither, has a device id of its own, and is a device of its own. "Browser" below means such
+a device.
 
 - **The leader** is the context holding the Web Lock `swarm-write-<batchId>`, for as long as it
   leads (`batch-leadership.ts`). It alone claims a lane, assigns slots and publishes the counter.
@@ -266,7 +269,7 @@ do not write the feed at once is the device-state lock's (`device-state.ts`).
 Two coordinator instances of one browser can write the same batch (the proxy iframe and the
 SwarmID UI tab). Only the one that leads has a counter; the other's slots come from it. Whoever
 takes a lane resumes from the counter **published on Swarm**, not from the stamper cache the two share in
-IndexedDB: the cache says what some tab of this browser last wrote, not what this tab's stamper
+IndexedDB (where they share a store at all: a partitioned iframe's cache is its own, #1215): the cache says what some tab of this browser last wrote, not what this tab's stamper
 has in memory. A context reuses its own in-memory counter only when the newest published state
 is one it read or wrote itself.
 

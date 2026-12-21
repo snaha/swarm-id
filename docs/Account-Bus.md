@@ -14,8 +14,8 @@ the design record and the place for the reasoning.
 
 ## Problem (as designed, 2026-08)
 
-This is the state the bus replaced. Safari's Intelligent Tracking Prevention partitions all
-client-side storage of a third-party iframe by top-level site. The SwarmID proxy iframe embedded
+This is the state the bus replaced. Safari's Intelligent Tracking Prevention gives a third-party
+iframe a store of its own for each page that embeds it. The SwarmID proxy iframe embedded
 in a dApp therefore cannot see the trusted domain's first-party localStorage. Before the bus,
 the connect popup handed over only the `appSecret` via postMessage, and every state-mutating
 operation was disabled in a partitioned iframe (`ensureCanUpload`) because a change made there
@@ -93,7 +93,7 @@ One interface (`BusTransport`, `lib/src/bus/account-bus.ts`), three transports:
 
 | Transport                                       | Scope                                                                                                                                     | Status                                                                                 |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `BroadcastChannel`                              | same origin + same partition — its **reach** (SwarmID tab↔tab, same-dApp Safari tabs), not who attaches it: see "Who attaches what" below | shipped; generalizes the old `BroadcastChannel("swarm-id-utilization")` channel        |
+| `BroadcastChannel`                              | same origin + same partition — its **reach** (SwarmID tab↔tab, same-dApp Safari tabs), not who attaches it: see "Who attaches what" below | shipped                                                                                |
 | WebRTC DataChannel mesh, self-hosted signaling  | across partitions, dApps, and devices                                                                                                     | shipped and deployed: `signaling/`, reached at `wss://swarm-id.snaha.net/bus` (`.do/`) |
 | SWIP-60 (`pubsubConnect`, `FEED_TOPIC` binding) | synced accounts, once bee/bee-js release it                                                                                               | future adapter behind the same interface                                               |
 
@@ -108,6 +108,60 @@ The **SwarmID tab** attaches the signaling transport alone (`ui/src/lib/stores/a
 everything a `BroadcastChannel` would reach from there already converges through storage
 events, and the partitioned iframe — the one context that cannot — is only reachable through a
 server round trip.
+
+### What one device is, and how its contexts talk
+
+A **device** is one storage partition of the identity origin: the store that holds one
+`swarm-id-device-id` (`lib/src/utils/device-id.ts`). Every context that reads that store is the
+same device, and nothing else is. It is what the roster lists, what a lane claim names
+(`device`), and what holds one lane of a batch or none.
+
+```text
+Chrome, Firefox (the app is same-site)       Safari (every embedded store is apart)
+
+┌─ browser ─────────────────────────┐        ┌─ browser ─────────────────────────┐
+│ ┌─ device ──────────────────────┐ │        │ ┌─ device ──────────────────────┐ │
+│ │ Swarm ID tab                  │ │        │ │ Swarm ID tab                  │ │
+│ │ app A, tab 1   (iframe)       │ │        │ └───────────────────────────────┘ │
+│ │ app A, tab 2   (iframe)       │ │        │ ┌─ device ──────────────────────┐ │
+│ │ app B          (iframe)       │ │        │ │ app A, tab 1   (iframe)       │ │
+│ └───────────────────────────────┘ │        │ │ app A, tab 2   (iframe)       │ │
+└───────────────────────────────────┘        │ └───────────────────────────────┘ │
+                                             │ ┌─ device ──────────────────────┐ │
+                                             │ │ app B          (iframe)       │ │
+                                             │ └───────────────────────────────┘ │
+                                             └───────────────────────────────────┘
+```
+
+| Browser                                                | What shares the store                                                 | Devices                           |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------- |
+| Chrome, Firefox, app same-site with Swarm ID           | the Swarm ID tabs and the iframe of every such app                    | one for the profile               |
+| Safari                                                 | the Swarm ID tabs; apart from them, the tabs of one app **origin**    | one, plus one per app origin      |
+| Chromium with third-party partitioning, cross-site app | the tabs of the apps of one **site** (the storage key names the site) | one, plus one per cross-site site |
+
+The last row is what the storage-partitioning specification says and is not measured here. The
+Safari row is measured: in Playwright's WebKit 26.0 with partitioning on, and on an iPhone
+(Safari 27.2, 2026-12-18), two tabs of one app origin shared `localStorage`, its storage events,
+IndexedDB and `BroadcastChannel`, while another origin of the same host, another host, and the
+identity site's own page each had a store alone. Web Locks follow the same partition (the phone again, over `https`): of two tabs of one
+app origin the first got a lock and the second found it busy, a tab of another origin got its own,
+and the second tab could take the lock over (`steal`) from the first while iOS had that one
+suspended in the background, which is how a follower takes the lead from a leader that stopped. The
+phone was measured on an IP address with ports for origins, not on registrable domains. A private window is a browser of its own.
+
+Contexts of one device talk through the store they share; devices talk through the signaling
+server and Swarm:
+
+| What                    | Inside a device                                                                                            | Between devices                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Account data            | the shared `localStorage` and its storage events; a partitioned iframe's own session record                | `account-delta` on the bus; the Swarm feeds (`Account-State.md`) |
+| Who writes a batch      | a Web Lock picks the context that leads; the others get slots from it on a `BroadcastChannel` of the batch | the lane messages, through the signaling server                  |
+| A lane's counter        | in the leader's memory; the rows saved in IndexedDB are a cache and decide no slot                         | the partition state published on Swarm                           |
+| That a context is alive | the leader's word on the batch's channel                                                                   | the server's room and its ticks; `presence` for the list         |
+
+The leader, the slots and the takeover are in
+[`BatchWriteCoordinator.md`](./BatchWriteCoordinator.md); the lanes in
+[`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md) §7.
 
 ### How a message travels
 
@@ -247,9 +301,9 @@ With the bus in place the partitioned iframe is a first-class writer:
 
 - `handlePopupMessage` hydrates the projection into an in-memory account view
   (`partitionAccount`) **and keeps the handover itself** under
-  `partitionSessionStorageKey(parentOrigin)` — one per dApp origin, since every same-site dApp
-  shares the store (#671) — so a reload restores the session instead of re-running the
-  popup (#635). Its own record, not the accounts document: `LocalAccountSchemaV1`
+  `partitionSessionStorageKey(parentOrigin)` — one per dApp origin, since a browser that keys
+  the partition by site has same-site dApps share the store (#671) — so a reload restores the
+  session instead of re-running the popup (#635). Its own record, not the accounts document: `LocalAccountSchemaV1`
   quarantines vault-less records and the hydrated view carries inert vault placeholders, so
   it could not be stored as an account. The deadline is the same `connectedUntil` the
   unpartitioned path enforces out of shared storage — 30 days by default — and a restored
@@ -287,9 +341,9 @@ With the bus in place the partitioned iframe is a first-class writer:
 - On Safari, during normal dApp use the iframe is often the **only** live context — so
   correctness must never depend on the bus, only latency does. That is exactly the split
   between durable stores (unchanged) and bus (fast path).
-- One code path everywhere: Chrome/Firefox cross-tab propagation moves onto the same bus
-  (BroadcastChannel transport) instead of bespoke storage-event plumbing, and cross-device
-  propagation gets faster on every browser. Safari stops being a special case.
+- One code path everywhere: the same bus reaches another device and a partitioned iframe in
+  the next tab, on every browser, so Safari stops being a special case. Contexts that share a
+  store still converge through its storage events, which the bus does not replace.
 - The bus interface is the SWIP-60 seam. Its brokered per-topic model maps 1:1; adopting it
   is a transport adapter, not a redesign.
 
@@ -420,8 +474,7 @@ Each landed as its own PR chain, in this order:
 Done:
 
 - Unit (Vitest, TDD): envelope encryption/schema, "delta merged over bus ≡ delta merged from
-  feed payload", the lane protocol and the coordinator on it, lane-scoped utilization
-  deltas, partitioned hydration and the persisted session, presence (the tracker; the proxy
+  feed payload", the lane protocol and the coordinator on it, partitioned hydration and the persisted session, presence (the tracker; the proxy
   beats on join and per interval and stops on destroy; the SwarmID tab beats and lists a peer). The relay tests run the real signaling
   server; WebRTC is faked.
 - Playwright e2e over the real signaling server (`ui/tests/bus-propagation.test.ts`, #569): a
@@ -445,6 +498,12 @@ Done:
   builds a working stamper, a chunk uploads and reads back byte-identical, and the device id
   holds across a reload. A private window passes the same five checks, with its own device id,
   discarded when the window closes.
+- Chrome, Firefox and Safari run through the connect flow by hand, on desktop and mobile: the
+  basis for the browser claim on the docs site's Introduction. The Safari entry above is the one
+  with a written record.
+- What a device is in Safari (2026-12-18): the measurement under "What one device is" above.
+  The device scenarios also run in WebKit with its storage partitioned as Safari's is
+  (`DEVICE_BROWSERS=webkit-partitioned`, `ui/tests/webkit-partitioned.ts`), by hand and not in CI.
 
 Not yet written:
 

@@ -7,6 +7,22 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-19 A device is one storage partition of the identity origin
+
+**Context.** "Device", "browser" and "install" were used for the same thing, and the documents said a
+partitioned iframe's store is shared by the apps of one site (the #671 entry below). Measured on
+2026-12-18, in WebKit 26.0 with partitioning on and in Safari 27.2 on an iPhone: the store follows
+the embedding page's origin. Tabs of one app share it; another origin of the same host does not.
+
+**Decision.** A device is whatever shares one `swarm-id-device-id`: one storage partition of the
+identity origin. That is a browser profile where apps are same-site, and in Safari the identity
+site's pages plus one device per app origin. `docs/Account-Bus.md` ("What one device is, and how
+its contexts talk") defines it and records what was measured, Web Locks included; the other
+documents point there, and the docs site states the model without the measurements. Keys that must be per app stay per origin, which is right under either keying.
+
+**Why.** One lane per device (#1178) is only as clear as "device" is. The definition is the one the
+code already had: the lock, the slot channel and the device id all live in the partition.
+
 ## 2026-12-18 Where apps keep their storage apart, a drive's used share is read from Swarm
 
 **Context.** The identity site works out a drive's used share from the counters saved in its
