@@ -97,7 +97,8 @@ expect fail LiveWeak tlc LiveWeak BusLeaseLive
 
 # One tab per browser leads (LeaderTabs.tla): the design, and each variant that
 # drops one of its rules.
-if [ "${FULL:-}" = 1 ]; then expect pass Tabs tlc Tabs LeaderTabs; fi
+expect pass Tabs tlc Tabs LeaderTabs
+expect pass TabsThree tlc TabsThree LeaderTabs
 if [ "${FULL:-}" = 1 ]; then expect pass TabsTwoLanes tlc TabsTwoLanes LeaderTabs; fi
 expect pass TabsTwoDevices tlc TabsTwoDevices LeaderTabs
 expect fail TabsReachable tlc TabsReachable LeaderTabs
@@ -106,6 +107,32 @@ expect fail TabsTwoWins tlc TabsTwoWins LeaderTabs
 expect fail TabsNoWaitForGrants tlc TabsNoWaitForGrants LeaderTabs
 expect fail TabsAgeFromReceipt tlc TabsAgeFromReceipt LeaderTabs
 expect fail TabsAnyHold tlc TabsAnyHold LeaderTabs
+
+# A new leader takes over the uploads of the one before it (TabsTakeover.tla).
+if [ "${FULL:-}" = 1 ]; then expect pass TabsTakeover tlc TabsTakeover TabsTakeover; fi
+for c in Reachable NoReport NoOpenAnswers NoSameLink NoSettled NoUntaken NoForgetOld; do
+  expect fail "TabsTakeover$c" tlc "TabsTakeover$c" TabsTakeover
+done
+
+# The same by induction (ApaTabs.tla), for runs of any length.
+tabs() { "$APALACHE" check --out-dir="$out/apa" --no-deadlock --cinit="$1" \
+  --init="$2" --next=Next --inv="$3" --length="$4" ApaTabs.tla; }
+for c in TabsTwo TabsThree; do
+  expect pass "tabs-base-case-$c" tabs $c Init Inv 0
+  expect pass "tabs-strong-enough-$c" tabs $c IndInit Goals 0
+  expect pass "tabs-induction-$c" tabs $c IndInit Inv 1
+  expect fail "tabs-non-vacuous-$c" tabs $c IndInit NothingToLose 0
+done
+if [ "${FULL:-}" = 1 ]; then
+  for c in TabsFour TabsThreeRound3; do
+    expect pass "tabs-base-case-$c" tabs $c Init Inv 0
+    expect pass "tabs-strong-enough-$c" tabs $c IndInit Goals 0
+    expect pass "tabs-induction-$c" tabs $c IndInit Inv 1
+  done
+fi
+for rule in Wait OwnRule OneWin WaitForGrants SameHold OpenAnswers SameLink Settled Untaken ForgetOld Reports; do
+  expect fail "tabs-induction-No$rule" tabs "No$rule" IndInit Inv 1
+done
 
 # Does Inv imply the goals (Exclusion, AckedExclusive) under `$1`?
 goals() { "$APALACHE" check --out-dir="$out/apa" --cinit="$1" --init=IndInit \

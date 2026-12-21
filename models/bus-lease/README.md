@@ -361,21 +361,22 @@ Three goals are checked: two tabs never write on one lane (`Exclusion`), the
 tabs of one browser never write on two lanes (`OneLanePerBrowser`), and no
 stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 
-| Config                    | What it changes                                         | Result                                                       |
-| ------------------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
-| `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 111,789,988 states (85 minutes; `FULL=1`)          |
-| `TabsTwoDevices.cfg`      | two browsers, two lanes, one claim each, one slot       | all hold: 2,435,473 states (2½ minutes)                      |
-| `TabsTwoLanes.cfg`        | two tabs, two lanes, two claims each, no uploads        | all hold: 32,923,712 states (14 minutes; `FULL=1`)           |
-| `TabsThree.cfg`           | two tabs and a second browser, one claim each, one slot | not finished: 228 million states in 90 minutes, no violation |
-| `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload)   |
-| `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states             |
-| `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states              |
-| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 19 states                   |
-| `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 20 states                   |
-| `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 16 states                   |
+| Config                    | What it changes                                         | Result                                                     |
+| ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 151,384 states (23 seconds)                      |
+| `TabsThree.cfg`           | two tabs and a second browser, one claim each, one slot | all hold: 176,540 states (29 seconds)                      |
+| `TabsTwoDevices.cfg`      | two browsers, two lanes, one claim each, one slot       | all hold: 2,435,473 states (3 minutes)                     |
+| `TabsTwoLanes.cfg`        | two tabs, two lanes, two claims each, no uploads        | all hold: 32,923,712 states (14 minutes; `FULL=1`)         |
+| `TabsReachable.cfg`       | checks `NoSecondHold` instead                           | fails, as intended (a lane changes leader after an upload) |
+| `TabsNoOwnRule.cfg`       | no `OwnRule`                                            | `OneLanePerBrowser` violated, trace of 12 states           |
+| `TabsTwoWins.cfg`         | no `OneWin`                                             | `OneLanePerBrowser` violated, trace of 5 states            |
+| `TabsNoWaitForGrants.cfg` | no `WaitForGrants`                                      | `AckedIntact` violated, trace of 14 states                 |
+| `TabsAgeFromReceipt.cfg`  | no `AgeFromAsk`                                         | `AckedIntact` violated, trace of 18 states                 |
+| `TabsAnyHold.cfg`         | no `SameHold`                                           | `AckedIntact` violated, trace of 13 states                 |
 
-All at `TStop = Wait = 1` and clocks that keep time, on 2026-12-16. They are
-searches of those sizes and no more; nothing here is proved by induction.
+All at `TStop = Wait = 1` and clocks that keep time, on 2026-12-17
+(`TabsTwoLanes.cfg` on 2026-12-16). They are
+searches of those sizes and no more; the proof below covers longer runs.
 
 A tab that is frozen, suspended, closed or crashed needs no step of its own:
 every step is optional, so a run in which a tab does nothing while time passes
@@ -383,7 +384,81 @@ is one of those searched.
 
 Not modelled: clocks at different rates, how an entry is published and found
 (`LanePointer.tla`; here a counter is on Swarm at once), and whether an upload
-ends. An upload whose leader is gone fails in this model.
+ends.
+
+**Smaller searches (`Lean`).** The configs with one lane leave out what cannot
+change a verdict; the comment at `Lean` in the spec gives the argument for each
+cut. Without it `Tabs.cfg` visited 111,789,988 states in 85 minutes with the
+same verdict, and `TabsThree.cfg` did not finish. The variants that drop a rule
+fail with it as they do without. The argument is by hand, not checked by a tool.
+A cut that is wrong can hide a violation, so a new one needs the same care as a
+new rule.
+
+### A new leader takes over the uploads of the one before it
+
+With `Continue`, an upload does not have to fail when its leader goes. Each tab
+with an upload tells the new leader which slots it used, and the new leader
+starts above them. Nothing is stored in the browser. An upload that does not
+report before the new leader grants its first slot fails.
+
+The new leader may do so only if nobody else has held the lane in between. It
+knows that because taking a lane needs an answer from everyone in the room, and
+it was there throughout:
+
+- **It heard the old leader say that it holds the lane**, in answer to a
+  question of its own, on the connection it still has (`SameLink`) and not
+  while others may not yet know that it is in the room (`Settled`).
+- **No claim it ever answered "free" for the lane can still be open
+  (`OpenAnswers`)**, also one answered before the old leader had the lane: the
+  claimant may use that answer once the old leader is gone.
+- **An answer is forgotten only when it cannot have been used (`Untaken`).** The
+  claimant says when its claim is over. If that claim never took the lane, the
+  answer no longer matters. If it did, or if the claimant has been gone for
+  `Wait`, it stops mattering when the tab next hears its own leader say that it
+  holds the lane.
+- **It has not held the lane since (`ForgetOld`).** Taking a lane replaces the
+  hold it remembers.
+- **It starts above every reported slot (`Reports`).**
+
+`TabsTakeover.tla` starts where a tab has stamped on its leader's slot, with and
+without a claim of another device open, and with and without that tab's
+connection just dropped. Two tabs of one browser and a second browser, one lane,
+two slots, one claim each unless noted. Longer runs, and runs from the initial
+state, are covered by the proof below.
+
+| Config                          | What it changes                    | Result                                                    |
+| ------------------------------- | ---------------------------------- | --------------------------------------------------------- |
+| `TabsTakeover.cfg`              | none                               | all hold: 6,947,174 states (9 minutes; `FULL=1`)          |
+| `TabsTakeoverReachable.cfg`     | checks `NoUploadCarriedOn` instead | fails, as intended (an upload goes on under a new leader) |
+| `TabsTakeoverNoOpenAnswers.cfg` | no `OpenAnswers`                   | `AckedIntact` violated, trace of 11 states                |
+| `TabsTakeoverNoSameLink.cfg`    | no `SameLink`                      | `AckedIntact` violated, trace of 12 states                |
+| `TabsTakeoverNoSettled.cfg`     | no `Settled`                       | `AckedIntact` violated, trace of 13 states                |
+| `TabsTakeoverNoUntaken.cfg`     | no `Untaken`, two claims each      | `AckedIntact` violated, trace of 12 states                |
+| `TabsTakeoverNoForgetOld.cfg`   | no `ForgetOld`, two claims each    | `AckedIntact` violated, trace of 11 states                |
+| `TabsTakeoverNoReport.cfg`      | no `Reports`                       | `AckedIntact` violated, trace of 8 states                 |
+
+**Proved by induction (`ApaTabs.tla`, Apalache).** The invariant `Inv` holds at
+the start, implies the three goals, and is kept by every step from any state that
+satisfies it. So the goals hold in every run, however long. It covers takeovers
+and all the rules of this section, with two lanes, every `TStop >= 1` with
+`Wait >= TStop`, and every way to spread the tabs over two browsers. It does not
+use `Lean`. The bounds:
+
+| Tabs | Claims each | Slots per lane | Result                        |
+| ---- | ----------- | -------------- | ----------------------------- |
+| 2    | 2           | 2              | proved (2 minutes)            |
+| 3    | 2           | 2              | proved (6 minutes)            |
+| 3    | 3           | 3              | proved (8 minutes; `FULL=1`)  |
+| 4    | 2           | 2              | proved (16 minutes; `FULL=1`) |
+
+What `Inv` says about a takeover: while a tab may still continue the hold it
+knows of, nobody else has held the lane since, nobody can take it without asking
+this tab, and no stamp of that hold has been overwritten or acknowledged. Without
+any one of the rules in either list (`AgeFromAsk` was not tried), or with `Wait < TStop`, `Inv` is not inductive.
+
+In the model the tabs that report do so in the step that takes the lane, and the
+answer to the question comes at once. The code must ignore an answer to any but
+its last question.
 
 ## Three devices
 
