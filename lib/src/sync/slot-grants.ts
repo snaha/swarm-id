@@ -18,6 +18,8 @@ export const UPLOAD_SILENT_MS = LEASE_STOP_MS + 4000
 
 export interface SlotGrantsOptions {
   send(message: SlotMessage): void
+  /** This leader's name to the others. */
+  leader: string
   /** What this leader calls `hold` to the others. */
   nameOf(hold: number): string
   /** Whether a hold so called is or was this leader's. */
@@ -185,6 +187,7 @@ export class SlotGrants {
       this.opts.send({
         type: "failed",
         upload: id,
+        leader: this.opts.leader,
         reason: "lane-lost",
         message: "",
       })
@@ -204,6 +207,7 @@ export class SlotGrants {
     this.opts.send({
       type: "failed",
       upload: id,
+      leader: this.opts.leader,
       ...this.opts.reasonOf(error),
     })
   }

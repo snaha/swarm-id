@@ -61,6 +61,27 @@ describe("BatchFollower — an upload that waits to be acknowledged", () => {
   })
 })
 
+describe("BatchFollower — an upload that is failed", () => {
+  const LANE = { partition: 0, hold: "old", readOnly: false }
+
+  // A leader that was frozen can answer for an upload after another leads.
+  it("takes it from the leader it has, and from no other", async () => {
+    const { follower, upload } = await uploading()
+    follower.receive({ type: "leading", leader: "next", ...LANE })
+    const failed = vi.fn()
+    upload.assignSlot(3).catch(failed)
+    const failure = { upload: upload.id, reason: "lane-lost", message: "" }
+
+    follower.receive({ type: "failed", leader: "gone", ...failure })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).not.toHaveBeenCalled()
+
+    follower.receive({ type: "failed", leader: "next", ...failure })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).toHaveBeenCalled()
+  })
+})
+
 describe("BatchFollower — an upload whose leader is gone", () => {
   it("takes no slot of a hold it has reported on, and asks the next one for it", async () => {
     const { follower, upload, asks, grant } = await uploading()

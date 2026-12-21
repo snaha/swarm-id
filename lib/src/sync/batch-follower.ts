@@ -294,10 +294,11 @@ export class BatchFollower {
     for (const upload of this.uploads.values()) upload.ask()
   }
 
-  /** This context leads now: the leader before it is gone. */
-  ledHere(): void {
+  /** This context, `self` to the others, leads now: the leader before it is
+   *  gone. */
+  ledHere(self: string): void {
     for (const upload of this.openUploads()) upload.pause()
-    this.leader = undefined
+    this.leader = self
     this.setLane(undefined, false)
   }
 
@@ -342,6 +343,9 @@ export class BatchFollower {
         this.uploads.get(message.upload)?.receive(message)
         return
       case "failed":
+        // A leader that was frozen can answer for an upload after another
+        // leads, before it hears that it no longer does.
+        if (this.leader !== undefined && message.leader !== this.leader) return
         this.uploads
           .get(message.upload)
           ?.fail(this.opts.errorOf(message.reason, message.message))
