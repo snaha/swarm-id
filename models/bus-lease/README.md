@@ -361,6 +361,12 @@ Three goals are checked: two tabs never write on one lane (`Exclusion`), the
 tabs of one browser never write on two lanes (`OneLanePerBrowser`), and no
 stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 
+The first two count a tab as writing only while it holds, and a tab that does
+not hold stamps on a slot it was granted. `GrantedUnderItsHold` says that
+directly: while a slot may still be stamped on, nobody has its lane but the hold
+that granted it. It is checked with the goals in the configurations that pass,
+and is violated without `WaitForGrants` and without `AgeFromAsk`.
+
 | Config                    | What it changes                                         | Result                                                     |
 | ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |
 | `Tabs.cfg`                | none: two tabs, one lane, two claims each, two slots    | all hold: 151,384 states (23 seconds)                      |
@@ -458,7 +464,11 @@ any one of the rules in either list (`AgeFromAsk` was not tried), or with `Wait 
 
 In the model the tabs that report do so in the step that takes the lane, and the
 answer to the question comes at once. The code must ignore an answer to any but
-its last question.
+its last question. The instant answer hides a second duty: the tab may forget
+only the claims it knew to be over when it asked (`HoldQuestion.over`). A claim
+it hears is over while the answer is on its way may have taken the lane after
+the leader answered, acknowledged an upload and let go; forgetting it, the tab
+would continue a hold that is no longer the last.
 
 ## Three devices
 

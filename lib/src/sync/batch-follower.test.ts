@@ -70,7 +70,11 @@ describe("BatchFollower — an upload that is failed", () => {
     follower.receive({ type: "leading", leader: "next", ...LANE })
     const failed = vi.fn()
     upload.assignSlot(3).catch(failed)
-    const failure = { upload: upload.id, reason: "lane-lost", message: "" }
+    const failure = {
+      upload: upload.id,
+      reason: "lane-lost" as const,
+      message: "",
+    }
 
     follower.receive({ type: "failed", leader: "gone", ...failure })
     await vi.advanceTimersByTimeAsync(0)

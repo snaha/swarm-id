@@ -531,6 +531,14 @@ OneLanePerBrowser ==
 (* No stamp lands on the slot of an acknowledged upload. *)
 AckedIntact == ~damaged
 
+(* A tab that does not hold stamps too, on a slot it was granted. While it may,
+   nobody has the slot's lane but the hold that granted it. *)
+GrantedUnderItsHold ==
+  \A f, t \in Tabs :
+    /\ up[f] = "granted" /\ age[f] < grant[f].ttl
+    /\ Holds(t) /\ grant[f].l \in lane[t]
+    => t = grant[f].by /\ round[t] = grant[f].r
+
 (* Not a goal: checking it must fail, which shows that a lane changes
    leader with an acknowledged upload on it. *)
 NoSecondHold == ~\E t \in Tabs : /\ Holds(t) /\ t \in lead /\ acked # {}

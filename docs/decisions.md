@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-21 An entry is named the newest only by who wrote it or was told so
+
+**Context.** A holder that hands its lane over names its entry as `exact`, and the next holder
+then reads no pointer entry (the 2026-12-11 entry below). A holder that found its entry by a search
+and published nothing said `exact` too. A search can end below an entry a node reports absent, and
+the next holder inherited that low entry without a search of its own.
+
+**Decision.** `LaneState` says `exact` only for an entry it wrote, or resumed from a holder that
+said `exact`. A resume also looks at the browser's store again before it returns, and refuses when
+another context published while it read; the store keeps the newer of two entries.
+
+**Why.** "Nothing follows this entry" is known by the context that wrote it, and a search does not
+establish it. The cost is one search by whoever takes the lane after a hold that published nothing.
+
 ## 2026-12-19 A feed manifest is always a Sequence one
 
 **Context.** `client.feed.createManifest` took `feedType: "Epoch"` and wrote it into the manifest.
