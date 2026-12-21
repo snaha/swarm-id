@@ -683,7 +683,11 @@ describe("BusLane — a connection that is replaced", () => {
 })
 
 const LANE = { accountId: "aa".repeat(20), batchId: "bb".repeat(32) }
-const idle = { isBusy: () => false }
+/** Hooks of a lane in a browser of its own. */
+const idle = () => ({
+  deviceId: crypto.randomUUID(),
+  isBusy: () => false,
+})
 
 describe("BusLanes", () => {
   it("answers a claim of a lane it never opened, so the claimant is not kept waiting", () => {
@@ -691,7 +695,7 @@ describe("BusLanes", () => {
     const lanes = new BusLanes(join("a"))
     new BusLanes(join("b"))
 
-    const lane = lanes.open({ ...LANE, partition: 0 }, idle)
+    const lane = lanes.open({ ...LANE, partition: 0 }, idle())
     expect(lane.claim()).toBe(true)
 
     expect(lane.holds()).toBe(true)
@@ -703,7 +707,10 @@ describe("BusLanes", () => {
     const a = new BusLanes(holder)
     const b = new BusLanes(join("b"))
     const key = { ...LANE, partition: 0 }
-    const held = a.open(key, { isBusy: () => true })
+    const held = a.open(key, {
+      deviceId: crypto.randomUUID(),
+      isBusy: () => true,
+    })
     expect(held.claim()).toBe(true)
 
     const settled = held.settle(5, "e5")
@@ -712,12 +719,12 @@ describe("BusLanes", () => {
 
     // B never opened the lane; a lane it opens now starts from what it heard.
     const c = new BusLanes(join("c"))
-    const late = c.open(key, idle)
+    const late = c.open(key, idle())
     a.close(key)
     expect(late.claim()).toBe(true)
     expect(late.holds()).toBe(true)
     expect(late.floor).toEqual({ seq: 5, referenceHex: "e5" })
-    expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+    expect(b.open(key, idle()).floor).toEqual({ seq: 5, referenceHex: "e5" })
   })
 
   // Two entries can carry one number; Bee serves one of them. Whoever is
@@ -727,17 +734,17 @@ describe("BusLanes", () => {
     const key = { ...LANE, partition: 0 }
     const first = join("a")
     new BusLanes(first).open(key, {
-      ...idle,
+      ...idle(),
       published: () => ({ seq: 5, referenceHex: "e5" }),
     })
-    const lane = new BusLanes(join("b")).open(key, idle)
+    const lane = new BusLanes(join("b")).open(key, idle())
     first.liveness.confirm()
     expect(lane.floor).toEqual({ seq: 5, referenceHex: "e5" })
 
     // Joins after the first told the room, with another state at the number.
     const second = join("c")
     new BusLanes(second).open(key, {
-      ...idle,
+      ...idle(),
       published: () => ({ seq: 5, referenceHex: "f5" }),
     })
     second.liveness.confirm()
@@ -754,7 +761,10 @@ describe("BusLanes", () => {
     const key = { ...LANE, partition: 0 }
     const known = join("a")
     const a = new BusLanes(known)
-    a.open(key, { ...idle, published: () => ({ seq: 5, referenceHex: "e5" }) })
+    a.open(key, {
+      ...idle(),
+      published: () => ({ seq: 5, referenceHex: "e5" }),
+    })
     const heard: BusMessage[] = []
     const listener = join("b")
     listener.subscribe((message) => heard.push(message))
@@ -766,7 +776,7 @@ describe("BusLanes", () => {
     expect(heard.filter((message) => message.type === "lane-seq")).toEqual([
       expect.objectContaining({ from: "a", seq: 5, referenceHex: "e5" }),
     ])
-    expect(b.open(key, idle).floor).toEqual({ seq: 5, referenceHex: "e5" })
+    expect(b.open(key, idle()).floor).toEqual({ seq: 5, referenceHex: "e5" })
 
     known.liveness.id = "a2"
     known.liveness.confirm()
@@ -780,6 +790,7 @@ describe("BusLanes", () => {
     const key = { ...LANE, partition: 0 }
     const onLost = vi.fn()
     const holder = new BusLanes(join("x")).open(key, {
+      deviceId: crypto.randomUUID(),
       isBusy: () => true,
       onLost,
     })
@@ -788,7 +799,7 @@ describe("BusLanes", () => {
 
     const late = join("y")
     new BusLanes(late).open(key, {
-      ...idle,
+      ...idle(),
       published: () => ({ seq: 5, referenceHex: "e5" }),
     })
     late.liveness.confirm()
@@ -805,13 +816,14 @@ describe("BusLanes", () => {
     const key = { ...LANE, partition: 0 }
     const pointer = { seq: 5, referenceHex: "e5" }
     const holder = new BusLanes(join("x")).open(key, {
+      deviceId: crypto.randomUUID(),
       isBusy: () => true,
       published: () => pointer,
     })
     expect(holder.claim()).toBe(true)
 
     const late = join("y")
-    new BusLanes(late).open(key, { ...idle, published: () => pointer })
+    new BusLanes(late).open(key, { ...idle(), published: () => pointer })
     late.liveness.confirm()
 
     expect(holder.holds()).toBe(true)
@@ -826,7 +838,7 @@ describe("BusLanes", () => {
     bystander.subscribe((message) => seen.push(message.type))
     new BusLanes(bystander)
 
-    expect(a.open({ ...LANE, partition: 0 }, idle).claim()).toBe(true)
+    expect(a.open({ ...LANE, partition: 0 }, idle()).claim()).toBe(true)
     expect(seen).toEqual(["lane-claim"])
   })
 
@@ -834,14 +846,17 @@ describe("BusLanes", () => {
     const { join } = makeRoom()
     const a = new BusLanes(join("a"))
     const b = new BusLanes(join("b"))
-    const held = b.open({ ...LANE, partition: 0 }, { isBusy: () => true })
-    b.open({ ...LANE, partition: 1 }, idle)
+    const held = b.open(
+      { ...LANE, partition: 0 },
+      { deviceId: crypto.randomUUID(), isBusy: () => true },
+    )
+    b.open({ ...LANE, partition: 1 }, idle())
     expect(held.claim()).toBe(true)
     expect(held.holds()).toBe(true)
 
     // Lane 0 is held by a busy context; lane 1 is not held.
-    const zero = a.open({ ...LANE, partition: 0 }, idle)
-    const one = a.open({ ...LANE, partition: 1 }, idle)
+    const zero = a.open({ ...LANE, partition: 0 }, idle())
+    const one = a.open({ ...LANE, partition: 1 }, idle())
     expect(zero.claim()).toBe(true)
     expect(one.claim()).toBe(true)
 
@@ -854,7 +869,7 @@ describe("BusLanes", () => {
     const { join, deliverTo } = makeRoom()
     const a = new BusLanes(join("a"))
     new BusLanes(join("b"))
-    const held = a.open({ ...LANE, partition: 0 }, idle)
+    const held = a.open({ ...LANE, partition: 0 }, idle())
     expect(held.claim()).toBe(true)
     expect(held.holds()).toBe(true)
 
@@ -863,6 +878,7 @@ describe("BusLanes", () => {
       ...LANE,
       partition: 0,
       from: "c",
+      device: "device-c",
       round: "0".repeat(16),
     }
     // Delivered by B but naming C: A must not hand over for it.
@@ -879,13 +895,103 @@ describe("BusLanes", () => {
     const a = new BusLanes(join("a"))
     const b = new BusLanes(join("b"))
     const key = { ...LANE, partition: 0 }
-    const held = a.open(key, { isBusy: () => true })
+    const held = a.open(key, {
+      deviceId: crypto.randomUUID(),
+      isBusy: () => true,
+    })
     expect(held.claim()).toBe(true)
 
     a.close(key)
-    const next = b.open(key, idle)
+    const next = b.open(key, idle())
     expect(next.claim()).toBe(true)
 
     expect(next.holds()).toBe(true)
+  })
+
+  // A browser has one lane of a batch at a time (#1178).
+  describe("two contexts of one browser", () => {
+    const key = (partition: number) => ({ ...LANE, partition })
+    const open = (
+      lanes: BusLanes,
+      partition: number,
+      hooks: { onSuperseded?: () => void } = {},
+    ) =>
+      lanes.open(key(partition), {
+        deviceId: "one-browser",
+        isBusy: () => true,
+        ...hooks,
+      })
+
+    it("a writing holder gives its lane up for a claim of the batch's other lane, then answers", () => {
+      const { join } = makeRoom()
+      const a = new BusLanes(join("a"))
+      const b = new BusLanes(join("b"))
+      const held = open(a, 0, { onSuperseded: () => held.release() })
+      expect(held.claim()).toBe(true)
+
+      const other = open(b, 1)
+      other.claim()
+
+      expect(held.holds()).toBe(false)
+      expect(other.holds()).toBe(true)
+    })
+
+    it("a holder that cannot give its lane up yet leaves the claim unanswered", () => {
+      const { join } = makeRoom()
+      const a = new BusLanes(join("a"))
+      const onSuperseded = vi.fn()
+      const held = open(a, 0, { onSuperseded })
+      held.claim()
+
+      const busB = join("b")
+      const other = open(new BusLanes(busB), 1)
+      other.claim()
+      expect(onSuperseded).toHaveBeenCalled()
+      expect(other.holds()).toBe(false)
+
+      held.release()
+      // The claimant asks again with each confirmation.
+      busB.liveness.confirm()
+      expect(other.holds()).toBe(true)
+    })
+
+    it("of two that claim different lanes at once, only the lower id gets one", () => {
+      const { join } = makeRoom()
+      const busA = join("a")
+      const busB = join("b")
+      // Both still see somebody who has not answered.
+      busA.liveness.present.add("silent")
+      busB.liveness.present.add("silent")
+      const first = open(new BusLanes(busA), 0)
+      const second = open(new BusLanes(busB), 1)
+      second.claim()
+      first.claim()
+      expect(second.claiming).toBe(false)
+
+      busA.liveness.present.delete("silent")
+      busB.liveness.present.delete("silent")
+      busA.liveness.confirm()
+      expect(first.holds()).toBe(true)
+      busB.liveness.confirm()
+      second.claim()
+      expect(second.holds()).toBe(false)
+    })
+
+    it("leaves the lanes of other batches alone", () => {
+      const { join } = makeRoom()
+      const a = new BusLanes(join("a"))
+      const held = open(a, 0)
+      held.claim()
+
+      const b = new BusLanes(join("b"))
+      const other = b.open(
+        { ...key(1), batchId: "cc".repeat(32) },
+        { deviceId: "one-browser", isBusy: () => false },
+      )
+      other.claim()
+
+      expect(other.holds()).toBe(true)
+      expect(held.holds()).toBe(true)
+    })
   })
 })

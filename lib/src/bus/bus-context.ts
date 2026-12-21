@@ -21,7 +21,7 @@ import { deriveAesGcmKey, deriveSecret } from "../utils/key-derivation"
  * signer keys are public: both labels keep it in a room of its own, unable to
  * read this one's messages.
  */
-const BUS_TOPIC_CONTEXT = "swarm-id/account-bus/topic/v3"
+const BUS_TOPIC_CONTEXT = "swarm-id/account-bus/topic/v4"
 const BUS_ENCRYPTION_CONTEXT = "swarm-id/account-bus/encryption/v2"
 
 export interface BusContext {

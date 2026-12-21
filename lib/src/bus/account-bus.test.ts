@@ -41,6 +41,7 @@ const UTILIZATION_MESSAGE: BusMessageInput = {
 
 const LANE_CLAIM_MESSAGE: BusMessageInput = {
   type: "lane-claim",
+  device: "device-9",
   accountId: "aa".repeat(20),
   batchId: "ab".repeat(32),
   partition: 1,
@@ -466,6 +467,7 @@ describe("AccountBus — liveness", () => {
     try {
       local.deliver({
         type: "lane-claim",
+        device: "device-9",
         accountId: "a".repeat(40),
         batchId: "b".repeat(64),
         partition: 0,

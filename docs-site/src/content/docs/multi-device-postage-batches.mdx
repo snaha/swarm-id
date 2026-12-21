@@ -150,8 +150,16 @@ model-checked before it was built
 ### What a participant is
 
 One context, for as long as its connection to the signaling server lasts. Its name is the
-peer id the server gave that connection. Two tabs of one browser are two participants. A
-context that reconnects is a new participant and holds nothing.
+peer id the server gave that connection. A context that reconnects is a new participant and
+holds nothing.
+
+Every context answers claims, but a browser holds **one lane of a batch or none**. One of its
+contexts leads and claims for all of them; the others ask it for slots, then sign and upload
+themselves. How they choose the leader and ask is internal to the browser (the reference uses a
+Web Lock and a `BroadcastChannel`). What others see is the `device` a claim carries, which is
+the `deviceId` of the claimant's install: a context that holds or claims any lane of that batch
+under the same `device` gives way, as the lower name does among claimants, and a holder stops
+writing before it answers. A platform with one process per install has nothing to choose.
 
 ### What the bus must provide
 
@@ -214,7 +222,7 @@ context that reconnects is a new participant and holds nothing.
 
 ```json
 { "type": "lane-claim", "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
-  "from": "<peer id>", "round": "<16 hex>", "gentle": true }
+  "from": "<peer id>", "device": "<deviceId>", "round": "<16 hex>", "gentle": true }
 { "type": "lane-free",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
   "from": "<peer id>", "to": "<peer id>", "round": "<16 hex>", "seq": 12, "referenceHex": "<hex>", "exact": true }
 { "type": "lane-held",  "accountId": "<40 hex>", "batchId": "<64 hex>", "partition": 0,
@@ -464,7 +472,7 @@ device's full current view (`DeviceStateSnapshotSchemaV1`):
 
 A device writes its feed on a local change, never after a read, so write amplification is
 bounded and folding is repeatable. Both writers go through the batch write coordinator (the
-cross-tab lock plus a held partition): the identity site publishes once per change, and the
+browser's one lane on the batch): the identity site publishes once per change, and the
 proxy iframe publishes with a short debounce when it takes a partition or sees a local change.
 
 ### Read: the fold
@@ -544,6 +552,4 @@ Tracked under the multi-device umbrella
 - **SWIP-60 transport for the account bus**, so synced accounts get broker push through the
   Bee node instead of a separate signaling server. Waits on bee and bee-js releasing it;
   tracked in [#571](https://github.com/snaha/swarm-id/issues/571).
-- **Tabs of one browser sharing a lane.** Each tab holds a lane for itself today; sharing
-  needs the model extended first.
 - **Verifiable room membership.** The signaling server is trusted to say who is present.
