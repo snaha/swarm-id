@@ -1372,7 +1372,7 @@ export class SwarmIdProxy {
       // present: a payload without one never parses. The identity the dApp is
       // shown comes off the same account, which is why nothing separate is
       // carried for it.
-      await this.hydratePartitionAccount(
+      const hydrated = this.hydratePartitionAccount(
         message.data.account,
         message.data.secret,
         message.data.networkSettings,
@@ -1381,17 +1381,21 @@ export class SwarmIdProxy {
         Date.now(),
       )
 
+      // Keep it, so a reload does not log the user out of the dApp (#635).
+      // On Safari the partitioned path is the ordinary one, and re-running the
+      // popup per page load is not a session — the deadline below is.
+      // Before the write path is built, which reads the network: a page that
+      // reloads or moves on meanwhile comes back connected. The account view
+      // the record's deadline is read from is set before hydration first waits.
+      this.savePartitionSession(message.data)
+      await hydrated
+
       // A handover IS the genuine sign-in for a partition device: the user
       // clicked connect and unlocked the account in the popup. That, and not a
       // background poll, is what lifts a tombstone (#337 via #611).
       // Deliberately not on `restorePartitionSession` — a reload is not a
       // sign-in, and treating it as one is how the removal stopped sticking.
       this.reactivateThisDevice()
-
-      // Keep it, so a reload does not log the user out of the dApp (#635).
-      // On Safari the partitioned path is the ordinary one, and re-running the
-      // popup per page load is not a session — the deadline below is.
-      this.savePartitionSession(message.data)
 
       this.showAuthButton()
       this.sendToParent({
