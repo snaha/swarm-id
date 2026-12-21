@@ -178,8 +178,8 @@ beside the vault. Brave gives its wallet to no cross-origin frame, so a frame al
 wallet away. A popup everywhere would change what every user sees. On GitHub Pages both apps share
 an origin, so nothing is isolated there. The app is hosted on fly.io rather than as a static site on
 DigitalOcean: it will need a server for the Relay quote endpoint, which is cheaper there, and one now
-lets it send `frame-ancestors`. The plan and the measurements are in
-`docs/Wallet-Origin-Isolation.md`.
+lets it send `frame-ancestors`. How it works is in `docs/Wallet-Origin-Isolation.md`, and the
+options weighed are on #1139.
 
 ## 2026-12-14 Relay quotes go through our server, which holds the API key
 
