@@ -125,6 +125,17 @@ describe("device-state serialization", () => {
     })
   })
 
+  // A batch is always split into lanes (#1199).
+  it("refuses a published state whose batches are not split into lanes", () => {
+    const published = serializeDeviceState(
+      ACCOUNT_ID,
+      "dev-1",
+      makeView({ partitionCount: 1 }),
+    )
+    const bytes = new TextEncoder().encode(JSON.stringify(published))
+    expect(() => deserializeDeviceState(bytes)).toThrow()
+  })
+
   it("reads a feed without the deletion marker as never deleted", () => {
     const published = serializeDeviceState(ACCOUNT_ID, "dev-1", makeView())
     delete published.deleted

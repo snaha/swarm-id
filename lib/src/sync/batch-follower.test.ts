@@ -43,6 +43,24 @@ async function uploading() {
   return { follower, upload, asks, grant }
 }
 
+describe("BatchFollower — an upload that waits to be acknowledged", () => {
+  // A leader says "opened" again for an upload it knows that asks to be
+  // opened, and that says nothing of its counter.
+  it("is not acknowledged by hearing again that it is open", async () => {
+    const { follower, upload } = await uploading()
+    const acknowledged = vi.fn()
+    void upload.commit().then(acknowledged)
+
+    follower.receive({ type: "opened", upload: upload.id, hold: "old" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(acknowledged).not.toHaveBeenCalled()
+
+    follower.receive({ type: "committed", upload: upload.id })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(acknowledged).toHaveBeenCalled()
+  })
+})
+
 describe("BatchFollower — an upload whose leader is gone", () => {
   it("takes no slot of a hold it has reported on, and asks the next one for it", async () => {
     const { follower, upload, asks, grant } = await uploading()
