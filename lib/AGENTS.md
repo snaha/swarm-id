@@ -24,7 +24,7 @@ knowing by name:
 Two authentication paths, decided by the storage probe (`utils/storage-probe.ts`):
 
 - **Unpartitioned**: popup writes to localStorage → storage event fires in the iframe → the iframe authenticates from shared storage.
-- **Partitioned**: popup → `window.opener.postMessage(setSecret)` with the account's synced projection → `handlePopupMessage` hydrates an in-memory account view and keeps the handover under `partitionSessionStorageKey(parentOrigin)` — one session per dApp origin, since the store is shared by every same-site dApp (#671) — so a reload restores it. The popup's first-party write never reaches the iframe as a storage event here. Events from the partition's own store still fire, and the proxy ignores them for a partitioned session rather than letting one reset it to defaults (#580, #677).
+- **Partitioned**: popup → `window.opener.postMessage(setSecret)` with the account's synced projection → `handlePopupMessage` hydrates an in-memory account view and keeps the handover under `partitionSessionStorageKey(parentOrigin)`, so a reload restores it. The key is per dApp origin because a browser that partitions by site (Chromium, Firefox) has same-site dApps share the store (#671); Safari partitions by app origin, so each has its own. The popup's first-party write never reaches the iframe as a storage event here. Events from the partition's own store still fire, and the proxy ignores them for a partitioned session rather than letting one reset it to defaults (#580, #677).
 
 ## Account bus (`bus/`)
 
