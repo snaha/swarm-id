@@ -13,7 +13,6 @@ interface Device {
   liveness: FakeLiveness
   sent: LaneMessage[]
   busy: { value: boolean }
-  handover: ReturnType<typeof vi.fn<() => Promise<void>>>
   lost: ReturnType<typeof vi.fn<() => void>>
 }
 
@@ -23,17 +22,15 @@ function makeDevice(deviceId: string): Device {
   const liveness = new FakeLiveness(deviceId)
   const sent: LaneMessage[] = []
   const busy = { value: false }
-  const handover = vi.fn<() => Promise<void>>(() => Promise.resolve())
   const lost = vi.fn<() => void>()
   const lane = new BusLane({
     liveness,
     send: (message) => sent.push(message),
     isBusy: (gentle) => gentle || busy.value,
-    beforeHandover: handover,
     onLost: lost,
     newRound: () => `round-${++roundCounter}`,
   })
-  return { lane, liveness, sent, busy, handover, lost }
+  return { lane, liveness, sent, busy, lost }
 }
 
 /** The claim a message belongs to. */
@@ -47,7 +44,7 @@ function deliver(from: Device, to: Device): void {
   for (const message of from.sent.splice(0)) to.lane.receive(message)
 }
 
-/** Let a handover's `beforeHandover` settle. */
+/** Let the promises that are ready settle. */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /** Put `device` in possession of the lane, alone in the room. */
@@ -361,7 +358,7 @@ describe("BusLane — two devices", () => {
     expect(a.lane.holds()).toBe(false)
   })
 
-  it("hands over when idle, after leaving its state for the next holder", async () => {
+  it("hands over when idle, and says it lost the lane", () => {
     const { a, b } = pair()
     a.liveness.present.clear()
     holdAlone(a)
@@ -369,33 +366,11 @@ describe("BusLane — two devices", () => {
 
     b.lane.claim()
     deliver(b, a)
-    // Not writing any more, and not yet free: the state is being published.
     expect(a.lane.holds()).toBe(false)
-    expect(a.sent).toEqual([])
-    await flush()
-    expect(a.handover).toHaveBeenCalledTimes(1)
     expect(a.lost).toHaveBeenCalledTimes(1)
 
     deliver(a, b)
     expect(b.lane.holds()).toBe(true)
-  })
-
-  it("keeps the lane when its state could not be published", async () => {
-    const { a, b } = pair()
-    a.liveness.present.clear()
-    holdAlone(a)
-    a.liveness.present.add("b")
-    a.handover.mockRejectedValueOnce(new Error("swarm unavailable"))
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-
-    b.lane.claim()
-    deliver(b, a)
-    await flush()
-    warn.mockRestore()
-
-    expect(a.sent).toEqual([])
-    expect(a.lane.holds()).toBe(true)
-    expect(a.lost).not.toHaveBeenCalled()
   })
 
   it("keeps the lane while it is writing, and says so", async () => {

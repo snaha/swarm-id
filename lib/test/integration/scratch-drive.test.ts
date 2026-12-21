@@ -13,17 +13,13 @@
  * reads it back from a node that never held it (#884).
  */
 import { describe, it, expect, inject } from "vitest"
-import {
-  BatchId,
-  EthAddress,
-  Identifier,
-  PrivateKey,
-} from "@ethersphere/bee-js"
+import { BatchId, Identifier, PrivateKey } from "@ethersphere/bee-js"
 import { mineIdentifierInBucket } from "../soc-bucket"
 import { uploadSOC } from "../../src/proxy/upload"
 import { downloadSOC } from "../../src/proxy/download-data"
 import type { UtilizationStoreDB } from "../../src/storage/utilization-store"
 import {
+  NUM_BUCKETS,
   PARTITION_COUNT,
   UtilizationAwareStamper,
   partitionCapacity,
@@ -51,8 +47,6 @@ describe("scratch drive (live Bee)", () => {
         batchId,
         TEST_STAMP_DEPTH,
         emptyCache,
-        new EthAddress("00".repeat(20)),
-        new Uint8Array(ID_BYTES),
         undefined,
         { scratch: true },
       )
@@ -61,7 +55,7 @@ describe("scratch drive (live Bee)", () => {
       stamper.bindPartition({
         partition: 1,
         partitionCount: PARTITION_COUNT,
-        localCounter: new Uint32Array(stamper.getState().length),
+        localCounter: new Uint32Array(NUM_BUCKETS),
       })
       const target = { mode: "stamper" as const, bee, stamper }
 

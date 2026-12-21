@@ -130,6 +130,7 @@ function makeAccount(postageStamps: PostageStamp[]): Account {
       publicKey: `02${'ab'.repeat(32)}`,
       access: { type: 'password', kdfSalt: 'a'.repeat(32), kdfIterations: 1 },
       encryptedSeed: 'ab'.repeat(44),
+      partitionCount: 2,
       devices: [],
       connectedApps: [],
       postageStamps,

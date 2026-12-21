@@ -114,9 +114,6 @@ capacity = floor( 2^(D-16) / K ) − 1         // −1 for the reserved slot
 | 24        | 256          | 127                                     |
 | 28        | 4 096        | 2 047                                   |
 
-Legacy single-device accounts use `partitionCount = 1` (reserved slot 0, data from slot 1
-onward) and have no lanes.
-
 ## Utilization tracking
 
 Each device tracks, per bucket, how many data chunks **its partition** has written —
@@ -125,7 +122,7 @@ always uint32 in memory regardless of how it is serialized.
 
 ### The local cache's codec
 
-This is the layout of the device's own cache and utilization backup, not of the published
+This is the layout of the device's own cache, which is never uploaded, not of the published
 partition state (see [Wire format](#wire-format-byte-layout) for that). The counter array
 is serialized into fixed `CHUNK_SIZE = 4096`-byte chunks. The per-bucket
 counter is **uint32** at every depth, so a batch that is diluted keeps the rows it has
@@ -134,29 +131,11 @@ counter is **uint32** at every depth, so a batch that is diluted keeps the rows 
 Counters are little-endian in the serialized chunk. Chunk `i` covers buckets
 `[i·bucketsPerChunk, (i+1)·bucketsPerChunk)`.
 
-### Per-chunk encryption key
-
-The cache records, for each row, the address it has as an **encrypted content-addressed
-chunk** (`contentHash`); the rows themselves are not uploaded. The key for row `i` is
-deterministic:
-
-```text
-chunkKey = HMAC-SHA256(
-    swarmEncryptionKey,
-    utf8("swarm-id-util-chunk-v1") ‖ batchId ‖ uint32_be(chunkIndex) ‖ uint32_be(nonce)
-)
-```
-
-`nonce` starts at 0 and is incremented only when the resulting encrypted address would
-land in the same bucket as another row's, or as a chunk of the published partition state.
-The nonce that produced a row's address is cached, so an unchanged plaintext keeps the
-same key.
-
 ### Local cache
 
 The reference implementation caches counter chunks in an IndexedDB store
 (`UtilizationStoreDB`, DB name `swarm-utilization-store`), keyed by `(batchId hex, chunkIndex)`,
-storing `{ data, contentHash, nonce, lastAccess }`. A port may use any local KV store; the
+storing `{ data }`. A port may use any local KV store; the
 cache is an optimization, not part of the wire protocol. What a device resumes from across
 devices is the **published partition state** (below), not the cache.
 
@@ -388,11 +367,10 @@ falls back to **read-only without claiming the partition**, retried on the next 
 must not seed a zero counter: stamping from zero would re-issue every used slot and evict the
 partition's data chunk by chunk.
 
-Both sides also protect the published chunks from later overstamps: the publisher avoids the
-buckets of its live utilization chunks, and every device
-records the published state chunks' buckets so its own utilization saves avoid placing chunks
-there. All of these chunks share the partition's reserved slot, and a collision would evict
-the resume point a later takeover depends on.
+The published chunks are also protected from later overstamps. They all share the partition's
+reserved slot, so a publish places its chunks in buckets distinct from each other, from the
+chunks of the state it replaces, and from the pointer entries a search depends on. A collision
+would evict the resume point a later takeover needs.
 
 :::note[Historical: lock chunk and device-claim feed]
 Earlier iterations recorded the holder on Swarm: first a per-device claim feed, then a
@@ -539,9 +517,8 @@ To interoperate with the reference implementation, an external client must:
    reference chunk with its frame and exceptions, the SBU1 leaves, publish-before-acknowledge, and the
    fail-safe (read-only, never zero-seed) handling of an unreadable published counter.
    Skipping the last one re-introduces silent slot-reuse data loss.
-6. **Track per-bucket counters.** The uint32 rows and the `swarm-id-util-chunk-v1`
-   key derivation describe the reference client's own cache and backup; a port needs them
-   only to read those.
+6. **Track per-bucket counters.** The uint32 rows describe the reference client's own cache; a port may
+   store its counters any way it likes.
 7. **Implement account-state sync**: the append-only roster feed, one device-state epoch
    feed per device with the snapshot schema above, and the fold with its recency clocks
    and tombstones.

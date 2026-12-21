@@ -39,9 +39,7 @@ function serializeFromAccount(account: SignedInAccount) {
       createdAt: account.createdAt,
       lastModified: Date.now(),
       devices: account.devices,
-      // The schema defaults this to 1; an account written before
-      // partitioning has none.
-      partitionCount: account.partitionCount ?? 1,
+      partitionCount: account.partitionCount,
     },
     connectedApps: account.connectedApps,
     postageStamps: account.postageStamps,
@@ -176,6 +174,7 @@ describe("device tracking in metadata", () => {
         publicKey: TEST_PUBLIC_KEY_HEX,
         createdAt: 1700000000000,
         lastModified: Date.now(),
+        partitionCount: 2,
       },
       connectedApps: [],
       postageStamps: [],
@@ -398,6 +397,7 @@ describe("invalid data rejection", () => {
         publicKey: TEST_PUBLIC_KEY_HEX,
         createdAt: 1700000000000,
         lastModified: Date.now(),
+        partitionCount: 2,
       },
       connectedApps: [],
       postageStamps: [
@@ -431,6 +431,7 @@ describe("invalid data rejection", () => {
         publicKey: TEST_PUBLIC_KEY_HEX,
         createdAt: 1700000000000,
         lastModified: Date.now(),
+        partitionCount: 2,
       },
       connectedApps: [],
       postageStamps: [
@@ -503,6 +504,7 @@ describe("bee-js type conversions", () => {
         publicKey: TEST_PUBLIC_KEY_HEX,
         createdAt: 1700000000000,
         lastModified: Date.now(),
+        partitionCount: 2,
       },
       connectedApps: [],
       postageStamps: [

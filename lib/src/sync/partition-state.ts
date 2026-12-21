@@ -497,14 +497,6 @@ export async function readPartitionState(
    */
   readFailed?: boolean
   /**
-   * Buckets occupied by the published state of the entry that was read: its
-   * counter chunks, its reference chunk, and the pointer entries a search
-   * for it depends on. The caller hands these to the stamper so utilisation
-   * saves avoid overstamping (and evicting) the published resume point.
-   * Present only on a successful full read.
-   */
-  stateBuckets?: number[]
-  /**
    * The per-leaf refs (sentinels included) and the frame the resume state was
    * assembled from — i.e. the reference chunk's contents. The caller seeds
    * these as its publish baseline so its FIRST publish is incremental against
@@ -560,16 +552,6 @@ export async function readPartitionState(
   }
 
   const localCounter = new Uint32Array(NUM_BUCKETS)
-  // The reference chunk and every counter chunk overstamp this partition's
-  // reserved slot in their respective buckets — collect those buckets so the
-  // caller can protect them from utilisation saves (an overstamp there would
-  // evict the published resume point). The chunk address is the first 32
-  // bytes of each 64-byte encrypted reference.
-  const stateBuckets: number[] = [
-    toBucket(refBytes.slice(0, 32)),
-    ...statePointerPathBuckets(batchId, partition, owner, seq),
-  ]
-
   // The pointer names the reference chunk: the frame, the exceptions, and the
   // 64-byte encrypted references (address‖key) of this partition's leaves.
   // Each reference carries its own decryption key, so no key derivation is
@@ -600,14 +582,13 @@ export async function readPartitionState(
         bytesAllZero(ref)
           ? undefined
           : downloadDataWithChunkAPI(bee, uint8ArrayToHex(ref)).then(
-              (data) => ({ i, ref, data }),
+              (data) => ({ i, data }),
             ),
       ),
     )
     for (const read of chunkReads) {
       if (read === undefined) continue
       leaves[read.i] = read.data
-      stateBuckets.push(toBucket(read.ref.slice(0, 32)))
     }
     localCounter.set(decodeCounters({ ...referenceChunk, leaves }))
     PartitionStateSchemaV1.parse({ counters: localCounter })
@@ -631,7 +612,6 @@ export async function readPartitionState(
     referenceHex,
     seq,
     unchanged: false,
-    stateBuckets,
     references,
     frame,
   }
@@ -711,8 +691,8 @@ export async function writePartitionState(opts: {
   /**
    * Buckets occupied by the current state: the retained and re-uploaded
    * counter chunks, the reference chunk, and the pointer entries a search
-   * depends on. The caller hands these to the stamper so subsequent
-   * utilisation saves avoid overstamping (evicting) the publish.
+   * depends on. They share the partition's reserved slot, so they must all
+   * differ.
    */
   stateBuckets: number[]
   /** The full ref set after this publish, for the caller to cache. */
@@ -828,13 +808,10 @@ export async function writePartitionState(opts: {
     : allIndices.map(() => ZERO_CHUNK_REF.slice())
 
   // Every reserved chunk overstamps the partition's single reserved slot, so
-  // they must land in distinct buckets, clear of the live utilisation chunks, the pointer entries a search depends on (this
-  // publish's own included), and (incremental) the buckets of the REAL chunks
+  // they must land in distinct buckets, clear of the pointer entries a search
+  // depends on (this publish's own included), and (incremental) the buckets of the REAL chunks
   // we retain (sentinel/zero chunks occupy no bucket).
-  const claimedBuckets = new Set<number>([
-    ...pathBuckets,
-    ...(reserve?.getCleanChunkBuckets() ?? []),
-  ])
+  const claimedBuckets = new Set<number>(pathBuckets)
   if (incremental) {
     for (let i = 0; i < numLeaves; i++) {
       if (!uploadSet.has(i) && !bytesAllZero(references[i]))

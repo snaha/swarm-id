@@ -7,6 +7,36 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-16 Every batch is split into lanes, and data is stamped only on one
+
+**Context.** A batch that is not split had a path of its own: no lane, no connection to the account
+bus, no check that the write may go on, and slots starting at 1. An upload on it went on after its
+write path was torn down and issued slots again (#1187). No account is created that way.
+
+**Decision.** The path is removed (#1188). `partitionCount` is required and at least 2, on the
+local account, the published state and the bus. A stamper bound to no lane refuses to stamp data,
+which replaces the separate flag that marked a lost lane; the reserved slots still work without
+one, for a publish that outlives its lane. A build with no signaling server cannot write a drive.
+
+**Why.** "Only who holds a lane stamps" is the rule the one-device design (#1178) builds on, and
+this path was the exception to it. A stored signed-in account with no count, or with 1, no longer
+loads: nothing is converted, since the project is pre-production.
+
+## 2026-12-16 A stamper's saved counters are plain rows, not chunks to be
+
+**Context.** The stamper saves its counters in the browser so a reload starts from them. Each row
+was also given the encryption key and address it would have as a chunk on Swarm, in a bucket clear
+of the published state's, and the published state was kept clear of theirs. No row is uploaded:
+what another device resumes from is the lane's published state.
+
+**Decision.** A row is the counters and nothing else. The keys, the addresses, the remembered
+buckets of the published state and the stamper's encryption key are removed, and so is the bus
+lease's hook for publishing something before a handover, which nothing used.
+
+**Why.** The buckets were kept clear of chunks that do not exist. A publish still places its own
+chunks clear of each other, of the state it replaces and of the pointer entries a search needs.
+This clears the ground for one tab per browser assigning the slots (#1178).
+
 ## 2026-12-15 Two misses right above the newest entry settle a state-pointer search round
 
 **Context.** A round of the search read up to eleven entries and was settled only when every read

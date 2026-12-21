@@ -72,10 +72,7 @@ Bus handlers route by the `batchId` already on each message, to the matching ent
 none.
 
 A drive that leaves the grant (revoked, deleted, expired out) has its entry torn down; an
-upload in flight on it is **aborted**. That abort is new code in step 3: today a torn-down
-coordinator's in-flight upload is only stopped where it held a lease (`invalidateLease`),
-and a single-partition account never leases, so there the upload keeps stamping the old
-batch.
+upload in flight on it is **aborted**: its stamper is bound to no lane from then on, and refuses.
 
 ### Drive kind
 

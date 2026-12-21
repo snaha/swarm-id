@@ -64,19 +64,19 @@ of the same origin is picked up live. Two behaviours a host has to write against
 The schema is `LocalAccountSchemaV1`, the signed-in arm: the portable projection
 (`SyncedAccountSchemaV1`) plus the device vault. The fields a host writes for a fresh account:
 
-| Field            | Value                                                                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`             | The account address: 40 lowercase hex characters, no `0x`                                                                                                     |
-| `name`           | Display name                                                                                                                                                  |
-| `createdAt`      | Epoch milliseconds                                                                                                                                            |
-| `publicKey`      | The account's compressed secp256k1 public key, 66 hex characters, no `0x`                                                                                     |
-| `derivationKey`  | `deriveSecret(masterKey, "derivation-key")`, 64 hex characters                                                                                                |
-| `partitionCount` | `PARTITION_COUNT` (currently `2`). Omitted, the UI treats the record as the single-device layout until `devices` is non-empty, then assumes `PARTITION_COUNT` |
-| `devices`        | `[]`. The UI registers this device on first sign-in                                                                                                           |
-| `connectedApps`  | `[]`                                                                                                                                                          |
-| `postageStamps`  | `[]`, or the batches the host already owns, below                                                                                                             |
-| `access`         | The access method record, below                                                                                                                               |
-| `encryptedSeed`  | The BIP-39 entropy encrypted at rest, below                                                                                                                   |
+| Field            | Value                                                                     |
+| ---------------- | ------------------------------------------------------------------------- |
+| `id`             | The account address: 40 lowercase hex characters, no `0x`                 |
+| `name`           | Display name                                                              |
+| `createdAt`      | Epoch milliseconds                                                        |
+| `publicKey`      | The account's compressed secp256k1 public key, 66 hex characters, no `0x` |
+| `derivationKey`  | `deriveSecret(masterKey, "derivation-key")`, 64 hex characters            |
+| `partitionCount` | `PARTITION_COUNT` (currently `2`). Required                               |
+| `devices`        | `[]`. The UI registers this device on first sign-in                       |
+| `connectedApps`  | `[]`                                                                      |
+| `postageStamps`  | `[]`, or the batches the host already owns, below                         |
+| `access`         | The access method record, below                                           |
+| `encryptedSeed`  | The BIP-39 entropy encrypted at rest, below                               |
 
 `id`, `publicKey` and the master key all come from the recovery phrase on the first Ethereum
 path of BIP-44, as [Key Derivation](../key-derivation/) describes. The optional fields of the

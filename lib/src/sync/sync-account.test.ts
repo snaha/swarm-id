@@ -165,10 +165,7 @@ const MockUtilizationAwareStamper = vi.hoisted(
 )
 vi.mock("../utils/batch-utilization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/batch-utilization")>()),
-  updateAfterWrite: vi.fn().mockResolvedValue({
-    state: { chunks: new Map() },
-    tracker: { hasDirtyChunks: () => false, getDirtyChunks: () => [] },
-  }),
+  updateAfterWrite: vi.fn().mockResolvedValue({}),
   calculateUtilization: vi.fn().mockReturnValue(0.01),
   UtilizationAwareStamper: MockUtilizationAwareStamper,
 }))
@@ -287,10 +284,6 @@ describe("createSyncAccount", () => {
   // reserved slot.
   it("writes no utilisation rows to Swarm after its upload", async () => {
     const stores = createMockStores()
-    vi.mocked(updateAfterWrite).mockResolvedValueOnce({
-      state: { chunks: new Map() },
-      tracker: { hasDirtyChunks: () => true, getDirtyChunks: () => [0] },
-    } as unknown as Awaited<ReturnType<typeof updateAfterWrite>>)
 
     const syncAccount = createSyncAccount({
       bee: createMockBee(),

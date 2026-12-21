@@ -65,6 +65,7 @@ function record(overrides?: Partial<SignedInAccount>): SignedInAccount {
     publicKey: '02' + 'ab'.repeat(32),
     access: { type: 'password', kdfSalt: 'a'.repeat(32), kdfIterations: 1 },
     encryptedSeed: 'ab'.repeat(44),
+    partitionCount: 2,
     devices: [],
     connectedApps: [
       {
@@ -113,7 +114,7 @@ function peerDelta(): AccountStateSnapshot {
       createdAt: CREATED_AT,
       lastModified: CREATED_AT + 5_000,
       devices: [],
-      partitionCount: 1,
+      partitionCount: 2,
     },
     connectedApps: [{ appUrl: APP_URL, appName: 'dApp', lastConnectedAt: CREATED_AT }],
     postageStamps: [],

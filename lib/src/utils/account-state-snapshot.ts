@@ -78,7 +78,7 @@ export function accountToStateSnapshot(
       createdAt: account.createdAt,
       lastModified: timestamp,
       devices: account.devices,
-      partitionCount: account.partitionCount ?? 1,
+      partitionCount: account.partitionCount,
     },
     connectedApps: account.connectedApps,
     postageStamps: account.postageStamps,

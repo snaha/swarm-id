@@ -192,9 +192,6 @@ export class LaneState {
         seq: state.seq,
         referenceHex: state.referenceHex,
       })
-      if (state.stateBuckets) {
-        await stamper.setProtectedStateBuckets(partition, state.stateBuckets)
-      }
     }
     if (run !== this.run) return undefined
 
@@ -294,7 +291,6 @@ export class LaneState {
     if (stamper instanceof UtilizationAwareStamper) {
       const { seq, referenceHex } = published
       await stamper.setSyncedPointer(partition, { seq, referenceHex })
-      await stamper.setProtectedStateBuckets(partition, published.stateBuckets)
     }
   }
 }

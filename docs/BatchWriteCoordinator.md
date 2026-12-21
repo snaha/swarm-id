@@ -58,9 +58,9 @@ Dependencies are injected — no global storage-manager reach-in:
 | `bee`, `batchId`                     | Bee client; the batch id (hex) is also the `withBatchWriteLock` key                                                                            |
 | `stamper`                            | `UtilizationAwareStamper`, already created + account-bound by the caller; the coordinator only binds/unbinds the held partition on it          |
 | `deviceId`, `accountId`              | This device's identity, which picks the lane asked for first (`deviceHomePartition`), and the account                                          |
-| `lanes`                              | This context's `BusLanes` on the account bus. Without it a partitioned batch cannot be written                                                 |
+| `lanes`                              | This context's `BusLanes` on the account bus. Without it the batch cannot be written                                                           |
 | `backupSigner`, `swarmEncryptionKey` | Own and read the lane's published state                                                                                                        |
-| `partitionCount`                     | `<= 1` (legacy single-device accounts) means: no lanes, lock-only coordination                                                                 |
+| `partitionCount`                     | How many lanes the batch is split into                                                                                                         |
 | `mode`                               | `"persistent"` (proxy) or `"oneshot"` (sync-account) — see below                                                                               |
 | `flushStamperState`                  | Flush stamper bucket state after a write (proxy: `saveStamperStateIfNeeded`)                                                                   |
 | `getWorkerPool`                      | Build/reuse a parallel-signing worker pool for `useWorkers` uploads. The pool only signs: every slot still comes from `stamper` (`assignSlot`) |
@@ -113,7 +113,7 @@ take a lane nobody answers for until it has been there for 8 s.
   deadline forward (`setLeaseValidUntil`).
 - **Handing over.** A claim from another context is answered by `BusLane`: not while an upload
   is in flight, nor within `PEER_YIELD_MIN_IDLE_MS` of the last one, nor to a gentle claim
-  (the lane then answers "held"). Otherwise the coordinator stops stamping (`invalidateLease`, unbind) and the lane answers
+  (the lane then answers "held"). Otherwise the coordinator stops stamping (`unbindPartition`) and the lane answers
   "free". The upload count is raised with no `await` since the hold check, so a handover cannot
   land between the check and the upload.
 - **Disposed guard.** `teardown()` sets `disposed`; from then on the coordinator never takes a
@@ -134,10 +134,9 @@ confirmation. Three things keep such an upload from doing harm:
 
 1. **The stamper's deadline.** `stamp()` throws `PartitionLeaseLostError` once it passes, whether
    or not anything has noticed the lapse yet.
-2. **Invalidate before unbind.** When the coordinator stops holding the lane it calls
-   `stamper.invalidateLease()` at once. The flag outlives `unbindPartition()`, which is left to the
-   upload's own `finally` when one is in flight: an unbound stamper would otherwise stamp the rest
-   of that upload at legacy slots. Only the next `bindPartition()` clears the flag.
+2. **No lane, no stamp.** When the coordinator stops holding the lane it calls
+   `stamper.unbindPartition()` at once, also with an upload in flight. A stamper bound to no lane
+   refuses to stamp data, so the rest of that upload fails.
 3. **The hold an upload began with.** Every bind and every loss of the bound lane is a hold
    of its own. The counter is not published unless the upload's hold still stands when its
    chunks are written; the publish asks again just before it writes the pointer entry; and
@@ -155,8 +154,7 @@ A handover never lands mid-upload, because a holder with a write in flight answe
 ### Proxy (`lib/src/swarm-id-proxy.ts`) — persistent
 
 After auth resolves the stamp context, the proxy builds the stamper, then one coordinator per
-account+batch and calls `startLease()` (multi-device accounts pre-acquire in the background;
-single-partition accounts get a lock-only coordinator). Every upload handler goes through
+account+batch and calls `startLease()`, which takes a lane in the background. Every upload handler goes through
 `withModeAwareWriteLock`: subsidised mode (gateway stamping, no local stamp state) short-circuits
 to an unlocked gateway target; everything else delegates to `coordinator.withWrite`.
 `buildConnectionInfo` reads `currentPartition` / `stamperRef`; `onLeaseChange` →

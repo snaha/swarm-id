@@ -160,11 +160,6 @@ export interface BusLaneOptions {
    */
   isBusy(gentle: boolean): boolean
   /**
-   * Runs before the lane is handed to a claimant, and must leave on Swarm
-   * what the next holder reads. A rejection keeps the lane.
-   */
-  beforeHandover?(): Promise<void>
-  /**
    * The newest entry of the lane's state pointer this context has read or
    * written, sent along with every "free" answer. Undefined when it knows of
    * none.
@@ -183,7 +178,7 @@ export interface BusLaneOptions {
   newRound?: () => string
 }
 
-type Mode = "idle" | "claiming" | "holding" | "yielding"
+type Mode = "idle" | "claiming" | "holding"
 
 function randomRound(): string {
   return uint8ArrayToHex(crypto.getRandomValues(new Uint8Array(ROUND_BYTES)))
@@ -508,36 +503,23 @@ export class BusLane {
           }
           return
         }
-        void this.handOver(claimant, round)
-        return
-      case "yielding":
-        // Already handing over; this claimant asks again and is answered then.
+        this.handOver(claimant, round)
         return
     }
   }
 
-  private async handOver(claimant: string, round: string): Promise<void> {
-    this.mode = "yielding"
-    try {
-      await this.opts.beforeHandover?.()
-    } catch (error) {
-      console.warn("[BusLane] Handover not completed; keeping the lane:", error)
-      if (this.mode === "yielding") this.mode = "holding"
-      return
-    }
-    if (this.mode === "yielding") {
-      this.mode = "idle"
-      this.acks.clear()
-      this.opts.onLost?.()
-    }
+  private handOver(claimant: string, round: string): void {
+    this.mode = "idle"
+    this.acks.clear()
+    this.opts.onLost?.()
     this.trySettle()
-    // After a lapse during the handover this device may be claiming again, and
-    // "free" would then be untrue; the claimant asks again.
+    // `onLost` may have started a claim, and "free" would then be untrue; the
+    // claimant asks again.
     if (this.mode === "idle") this.sendFree(claimant, round)
   }
 
   private lapse(): void {
-    const wasWriting = this.mode === "holding" || this.mode === "yielding"
+    const wasWriting = this.mode === "holding"
     this.mode = "idle"
     this.acks.clear()
     this.refusals.clear()

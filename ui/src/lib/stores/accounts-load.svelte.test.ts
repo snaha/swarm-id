@@ -50,6 +50,7 @@ vi.hoisted(() => {
           lastModified: 1700000000500,
           access: { type: 'password', kdfSalt: '00', kdfIterations: 100000 },
           encryptedSeed: 'aabbccdd',
+          partitionCount: 2,
         },
       ],
     }),

@@ -4,9 +4,9 @@
 /**
  * IndexedDB Cache for Batch Utilization Chunks
  *
- * Provides fast local caching of 4KB utilization chunks to avoid
- * repeated Swarm downloads. Each chunk is 4096 bytes: 1024 uint32 bucket
- * counters, whatever the batch's depth.
+ * Keeps a batch's bucket counters across reloads, in rows of 4096 bytes: 1024
+ * uint32 counters each, whatever the batch's depth. The rows stay in this
+ * browser; what another device resumes from is the published partition state.
  */
 
 import type { StatePointer } from "../sync/partition-state"
@@ -27,26 +27,6 @@ export interface ChunkCacheEntry {
 
   /** Serialized chunk data (4KB) */
   data: Uint8Array
-
-  /** Content hash for change detection */
-  contentHash: string
-
-  /** SOC reference if uploaded to Swarm */
-  socReference?: string
-
-  /**
-   * Per-chunk-index encryption nonce that was used to derive this chunk's
-   * encryption key. Lets a re-save start its bucket-collision search from
-   * the previously-chosen value, so unchanged plaintexts keep the same
-   * derived key (and therefore the same `contentHash`) across saves.
-   *
-   * Required: every row is written by a bundle that sets it, and an upgrade
-   * drops the stores rather than carrying rows forward (#662).
-   */
-  nonce: number
-
-  /** Last access timestamp (for eviction) */
-  lastAccess: number
 }
 
 /**
@@ -54,8 +34,6 @@ export interface ChunkCacheEntry {
  */
 export interface BatchMetadata {
   batchId: string
-  lastSync: number
-  chunkCount: number
   /**
    * Per-partition "synced pointer": the published partition state (its
    * pointer entry number and reference) this device's local counter was last
@@ -64,16 +42,6 @@ export interface BatchMetadata {
    * way the pointer search starts from it. Keyed by partition index.
    */
   syncedPointers?: Record<number, StatePointer>
-  /**
-   * Per-partition buckets occupied by the LATEST published partition-state
-   * chunks (counter chunks + reference chunk). Those chunks overstamp the
-   * partition's reserved slot in their buckets, so utilization saves must
-   * avoid placing chunks there — a collision would evict the published
-   * state from the reserve (Bee replaces the older chunk at a colliding
-   * stamp index), and a later takeover would fail to read its resume point.
-   * Keyed by partition index; replaced wholesale on every publish/read.
-   */
-  stateChunkBuckets?: Record<number, number[]>
 }
 
 // ============================================================================
@@ -82,9 +50,9 @@ export interface BatchMetadata {
 
 const DB_NAME = "swarm-utilization-store"
 /**
- * Bumped whenever a stored row's shape changes, because an upgrade DROPS the
- * stores rather than migrating them: this is a cache of utilisation counters
- * that re-derives itself on next use, and 0.x owes no migration (#661).
+ * Bumped when stored rows stop being readable by the current code: an upgrade
+ * DROPS the stores rather than migrating them. This is a cache of utilisation
+ * counters that re-derives itself on next use, and 0.x owes no migration (#661).
  */
 const DB_VERSION = 5
 const CHUNKS_STORE = "chunks"
@@ -155,42 +123,6 @@ export class UtilizationStoreDB {
   }
 
   /**
-   * Get a chunk from cache
-   * @param batchId - Batch ID (hex string)
-   * @param chunkIndex - Chunk index
-   * @returns Cache entry or undefined if not found
-   */
-  async getChunk(
-    batchId: string,
-    chunkIndex: number,
-  ): Promise<ChunkCacheEntry | undefined> {
-    await this.open()
-
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([CHUNKS_STORE], "readonly")
-      const store = transaction.objectStore(CHUNKS_STORE)
-      const request = store.get([batchId, chunkIndex])
-
-      request.onsuccess = () => {
-        const entry = request.result as ChunkCacheEntry | undefined
-
-        if (entry) {
-          // Update lastAccess asynchronously (don't wait)
-          this.touchChunk(batchId, chunkIndex).catch((err) => {
-            console.warn("[UtilizationStore] Failed to update lastAccess:", err)
-          })
-        }
-
-        resolve(entry)
-      }
-
-      request.onerror = () => {
-        reject(new Error(`Failed to get chunk: ${request.error}`))
-      }
-    })
-  }
-
-  /**
    * Store a chunk in cache
    * @param entry - Cache entry to store
    */
@@ -201,13 +133,7 @@ export class UtilizationStoreDB {
       const transaction = this.db!.transaction([CHUNKS_STORE], "readwrite")
       const store = transaction.objectStore(CHUNKS_STORE)
 
-      // Update lastAccess before storing
-      const entryWithAccess = {
-        ...entry,
-        lastAccess: Date.now(),
-      }
-
-      const request = store.put(entryWithAccess)
+      const request = store.put(entry)
 
       request.onsuccess = () => resolve()
       request.onerror = () => {
@@ -239,71 +165,6 @@ export class UtilizationStoreDB {
 
       request.onerror = () => {
         reject(new Error(`Failed to get all chunks: ${request.error}`))
-      }
-    })
-  }
-
-  /**
-   * Clear all chunks for a batch
-   * @param batchId - Batch ID (hex string)
-   */
-  async clearBatch(batchId: string): Promise<void> {
-    await this.open()
-
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction(
-        [CHUNKS_STORE, METADATA_STORE],
-        "readwrite",
-      )
-      const chunksStore = transaction.objectStore(CHUNKS_STORE)
-      const metadataStore = transaction.objectStore(METADATA_STORE)
-
-      // Delete all chunks for this batch
-      const chunksIndex = chunksStore.index("batchId")
-      const chunksRequest = chunksIndex.openCursor(batchId)
-
-      chunksRequest.onsuccess = () => {
-        const cursor = chunksRequest.result
-        if (cursor) {
-          cursor.delete()
-          cursor.continue()
-        }
-      }
-
-      // Delete metadata
-      metadataStore.delete(batchId)
-
-      transaction.oncomplete = () => resolve()
-      transaction.onerror = () => {
-        reject(new Error(`Failed to clear batch: ${transaction.error}`))
-      }
-    })
-  }
-
-  /**
-   * Update lastAccess timestamp for a chunk
-   * @param batchId - Batch ID (hex string)
-   * @param chunkIndex - Chunk index
-   */
-  private async touchChunk(batchId: string, chunkIndex: number): Promise<void> {
-    await this.open()
-
-    return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([CHUNKS_STORE], "readwrite")
-      const store = transaction.objectStore(CHUNKS_STORE)
-      const request = store.get([batchId, chunkIndex])
-
-      request.onsuccess = () => {
-        const entry = request.result as ChunkCacheEntry | undefined
-        if (entry) {
-          entry.lastAccess = Date.now()
-          store.put(entry)
-        }
-      }
-
-      transaction.oncomplete = () => resolve()
-      transaction.onerror = () => {
-        reject(new Error(`Failed to touch chunk: ${transaction.error}`))
       }
     })
   }
