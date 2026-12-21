@@ -143,7 +143,7 @@ What `Inv` says, in short:
 - **The views are honest.** A device with a working socket sees the room
   exactly; a stalled one is wrong only about peers it has been told changed;
   a running absence timer means the peer is out of view.
-- **Absence timers are honest (`Fresh`).** If `b` has seen `a` absent for `k`
+- **Absence timers are honest (`Backed`).** If `b` has seen `a` absent for `k`
   ticks, then `a` is offline; or it left the room and has had no heartbeat
   for at least as long; or it joined while `b` was stalled, so its session
   is younger than `b`'s own silence. "As long" is across two clocks
@@ -190,19 +190,22 @@ unreadable for `Lag` ticks. The first delay cannot make a device resume too
 low: an upload is acknowledged only if its entry is on Swarm while the device
 still holds. The second can, and so can two entries at one number.
 
-| Config                   | What it changes                                          | Result                                                                                            |
-| ------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on            | both hold: 213,424,410 states (4 h 37 min on 14 threads, 2026-12-12; `FULL=1`)                    |
-| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                 |
-| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry  | `ResumeCoversAcked` violated in 23 steps: a lane handed over, read before `Lag` ends              |
-| `PointerLongLag.cfg`     | `Lag` one tick longer                                    | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late    |
-| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows` | `ResumeCoversAcked` violated in 19 steps: the holder's socket died before its last acknowledgment |
-| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                           | both hold: 67,293,553 states (an hour; `FULL=1`)                                                  |
-| `PointerSkew.cfg`        | of two entries at one number, either may be served       | `SettledCoversAcked` violated in 24 steps: the old holder's entry lands late                      |
+| Config                   | What it changes                                            | Result                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Pointer.cfg`            | none: `Lag = Wait - TStop + 1`, every rule on              | both hold: 236,550,940 states (6 h 22 min on 14 threads, 2026-12-12; `FULL=1`)                                          |
+| `PointerReachable.cfg`   | checks `NobodyResumesAnothersAck` instead                  | fails in 20 steps, as intended (a lane with an acknowledged upload changes hands)                                       |
+| `PointerNoFreeSeq.cfg`   | a "free" answer does not name the sender's newest entry    | `ResumeCoversAcked` violated in 24 steps: a lane handed over, read before `Lag` ends                                    |
+| `PointerLongLag.cfg`     | `Lag` one tick longer                                      | `ResumeCoversAcked` violated in 20 steps: a lane taken unanswered by a device that joined late                          |
+| `PointerNoRoomKnows.cfg` | `TStop = Wait = 2`, `Lag = 2`, one entry; no `RoomKnows`   | `ResumeCoversAcked` violated in 20 steps: the holder's socket died before its last acknowledgment                       |
+| `PointerRoomKnows.cfg`   | the same sizes, `RoomKnows` on                             | both hold: 75,369,892 states (an hour and a half; `FULL=1`)                                                             |
+| `PointerSkew.cfg`        | of two entries at one number, either may be served         | `SettledCoversAcked` violated in 25 steps: the old holder's entry lands late                                            |
+| `PointerStall.cfg`       | stalled connections (`Stall`), two claim rounds per device | not searched to the end: 8,509,745 random traces of up to 70 steps in three hours (`-simulate -depth 70`), no violation |
 
 At two devices, `TStop = Wait = 1` unless the table says otherwise, one claim
 round per device, two entries and clocks that keep time. They are searches of those sizes and no
-more; nothing here is proved by induction. What they say about the code:
+more. The two long ones ran before a holder that has not read the lane's
+state stopped handing over, a rule that only removes steps. What they say
+about the code:
 
 - **A lane that is handed over** depends on no delay, because the "free" answer
   names the newest entry its sender knows (`seq` on `lane-free`) and the
@@ -223,6 +226,12 @@ more; nothing here is proved by induction. What they say about the code:
   without reading the entry (`Named`). For safety this adds one thing a read
   could not do: resuming from a named entry that Bee no longer serves,
   because a later stamp took its address.
+- **A holder that hands over is believed that nothing follows its entry**
+  (`sure`, `exact`; `exact` on `lane-free` in the code): the entry is the one
+  its counter stands at, no entry of that hold is still on its way, and it
+  heard of none newer. The claimant then resumes from it without a read
+  (`Skips`), whatever Swarm would serve. An answer from a device that does
+  not hold the lane never says so.
 - **A device says what it knows** (`Tell`; in the code once on each
   connection), and a holder that hears of an entry above the one its counter
   stands at neither stamps nor acknowledges (`Stale`; in the code it stops
@@ -252,6 +261,33 @@ reference relies on: a state a device is told to read was published.
 `ResumeCoversAcked` is not proved this way. It depends on how long an entry
 has been on Swarm against the lease's timers, and an invariant that says so
 is not written.
+
+One case of it is (`ApaHandover.tla`): the handover that reads nothing. For
+two devices, the entry a claimant resumes from without a read accounts for
+every acknowledged upload (`SkipCovers`), for any `TStop`, any long enough
+`Wait`, clocks that drift by up to 4:3, stalled connections, any `Lag` and
+any number of claim rounds up to three. The invariant (`HInv`) says that
+while a claimant can still take the lane on an answer that named the newest
+entry, and has not read the lane's state, nothing is acknowledged that the
+entry lacks: the device that answered cannot write (the lease's `Claims`),
+and the claimant does not before it reads. It builds on the lease's `Inv`
+and on `PInv`, and has the same bound on the states it starts from. Two
+limits:
+
+- Every step keeps it from a state in which `ResumeCoversAcked` holds, and a
+  resume that skips the read keeps `ResumeCoversAcked`. So such a resume is
+  never the first step to break it; that no other step is, is TLC's search
+  above and no proof.
+- With three devices `HInv` is not inductive: a third device may take the
+  lane and have an upload acknowledged while the claimant still waits. The
+  claimant has then heard of that entry (`RoomKnows`) and reads, which
+  nothing here proves or searches.
+
+It needed one rule the model lacked: a holder that has not yet read the
+lane's state does not hand over (`Book`; in the code `isBusy` while
+`resuming`). Without it a holder that took the lane unanswered could call an
+entry from an earlier hold the newest, which takes three devices to go
+wrong and so no search here had met.
 
 Not modelled: a holder that publishes again while an entry of its own hold is
 still on its way (one device, one clock: the later stamp wins), reads that

@@ -55,19 +55,116 @@ function holdAlone(device: Device): void {
 }
 
 describe('BusLane — the entry a "free" answer names (#1169)', () => {
-  const makeHolderAt = (seq: number | undefined, referenceHex?: string) => {
+  const makeHolderAt = (
+    seq: number | undefined,
+    referenceHex?: string,
+    exact?: boolean,
+  ) => {
     const liveness = new FakeLiveness("a")
     const sent: LaneMessage[] = []
     const lane = new BusLane({
       liveness,
       send: (message) => sent.push(message),
       isBusy: () => false,
-      published: () => (seq === undefined ? undefined : { seq, referenceHex }),
+      published: () =>
+        seq === undefined ? undefined : { seq, referenceHex, exact },
     })
     lane.claim()
     sent.length = 0
     return { lane, sent }
   }
+
+  it("a holder that hands over says so when the entry it names is the newest there is", async () => {
+    const a = makeHolderAt(7, "ab", true)
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(a.sent).toEqual([
+      {
+        kind: "free",
+        from: "a",
+        to: "b",
+        round: "r",
+        seq: 7,
+        referenceHex: "ab",
+        exact: true,
+      },
+    ])
+  })
+
+  it("a context that does not hold the lane never says the entry it names is the newest", () => {
+    const a = makeHolderAt(7, "ab", true)
+    a.lane.release()
+    a.lane.receive({ kind: "claim", from: "b", round: "r" })
+    expect(a.sent).toEqual([
+      {
+        kind: "free",
+        from: "a",
+        to: "b",
+        round: "r",
+        seq: 7,
+        referenceHex: "ab",
+      },
+    ])
+  })
+
+  it("a holder that heard of an entry newer than its own names that one, and not as the newest there is", async () => {
+    const sent: LaneMessage[] = []
+    const lane = new BusLane({
+      liveness: new FakeLiveness("a"),
+      send: (message) => sent.push(message),
+      isBusy: () => false,
+      published: () => ({ seq: 7, referenceHex: "ab", exact: true }),
+      heard: () => ({ seq: 9, referenceHex: "cd" }),
+    })
+    lane.claim()
+    sent.length = 0
+    lane.receive({ kind: "claim", from: "b", round: "r" })
+    await flush()
+    expect(sent).toEqual([
+      {
+        kind: "free",
+        from: "a",
+        to: "b",
+        round: "r",
+        seq: 9,
+        referenceHex: "cd",
+      },
+    ])
+  })
+
+  it("a claimant keeps that the entry it was named is the newest", () => {
+    const { lane, liveness, sent } = makeDevice("b")
+    liveness.present.add("a")
+    lane.claim()
+    lane.receive({
+      kind: "free",
+      from: "a",
+      to: "b",
+      round: roundOf(sent[0]),
+      seq: 7,
+      referenceHex: "ab",
+      exact: true,
+    })
+    expect(lane.floor).toEqual({ seq: 7, referenceHex: "ab", exact: true })
+  })
+
+  // Two entries can carry one number, and only Swarm says which one counts.
+  it("a claimant told of another state under that number looks for itself", () => {
+    const { lane, liveness, sent } = makeDevice("b")
+    liveness.present.add("a")
+    liveness.present.add("c")
+    lane.claim()
+    const answer = { kind: "free", to: "b", round: roundOf(sent[0]), seq: 7 }
+    lane.receive({
+      ...answer,
+      kind: "free",
+      from: "a",
+      referenceHex: "ab",
+      exact: true,
+    })
+    lane.receive({ ...answer, kind: "free", from: "c", referenceHex: "cd" })
+    expect(lane.floor).toEqual({ seq: 7 })
+  })
 
   it("a holder that hands over names the newest entry it published", async () => {
     const a = makeHolderAt(7)

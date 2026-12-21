@@ -32,6 +32,8 @@
  * newest entry the holder published (`seq`) and the state it points at
  * (`referenceHex`), so the next holder knows what it resumes from and where
  * to read it, however long the entry itself takes to become readable (#1169).
+ * A holder that hands over also says that nothing follows that entry
+ * (`exact`), and the next holder then reads no pointer entry at all.
  *
  * The same goes for a lane taken unanswered, as far as the room can make it
  * so: the holder tells everyone of each entry it publishes, and `settle()`
@@ -104,6 +106,7 @@ export type LaneMessage =
       round: string
       seq?: number
       referenceHex?: string
+      exact?: boolean
     }
   | { kind: "held"; from: string; to: string; round: string }
   /** `from` knows of entry `seq`, pointing at `referenceHex`: the holder that
@@ -117,22 +120,28 @@ export type LaneMessage =
 export interface LanePointer {
   seq: number
   referenceHex?: string
+  /**
+   * There is no entry after this one: whoever named it held the lane until
+   * it said so, and wrote nothing it does not know to have ended. Whoever
+   * takes the lane from it resumes without looking for a newer entry.
+   */
+  exact?: boolean
 }
 
 /**
  * The newest of the pointers. Two that do not name the same state for one
  * entry leave its number alone: two entries can carry one number, Bee serves
  * one of them, and which is only known by reading it. A pointer with no state
- * wins every later tie at its number, so the state does not come back.
+ * wins every later tie at its number, so the state does not come back. Of two
+ * that agree, the one named as exact.
  */
 const newest = (...pointers: (LanePointer | undefined)[]): LanePointer =>
   pointers.reduce<LanePointer>(
     (best, pointer) => {
       if (!pointer || pointer.seq < best.seq) return best
       if (pointer.seq > best.seq) return pointer
-      return pointer.referenceHex === best.referenceHex
-        ? best
-        : { seq: best.seq }
+      if (pointer.referenceHex !== best.referenceHex) return { seq: best.seq }
+      return pointer.exact && !best.exact ? pointer : best
     },
     { seq: 0 },
   )
@@ -398,6 +407,7 @@ export class BusLane {
     this.named = newest(this.named, {
       seq: message.seq ?? 0,
       referenceHex: message.referenceHex,
+      ...(message.exact ? { exact: true } : {}),
     })
     this.tryAcquire()
   }
@@ -420,13 +430,16 @@ export class BusLane {
     })
   }
 
-  private sendFree(to: string, round: string): void {
+  /** `handedOver`: this context held the lane until now. */
+  private sendFree(to: string, round: string, handedOver = false): void {
     const from = this.opts.liveness.selfId()
     if (from === undefined) return
-    const { seq, referenceHex } = newest(
-      this.opts.published?.(),
-      this.opts.heard?.(),
-    )
+    const published = this.opts.published?.()
+    const pointer = newest(published, this.opts.heard?.())
+    const { seq, referenceHex } = pointer
+    // Only the holder knows that nothing follows its entry, and only of the
+    // entry it wrote or resumed from itself.
+    const exact = handedOver && pointer === published && published.exact
     this.opts.send({
       kind: "free",
       from,
@@ -434,6 +447,7 @@ export class BusLane {
       round,
       ...(seq ? { seq } : {}),
       ...(seq && referenceHex ? { referenceHex } : {}),
+      ...(seq && referenceHex && exact ? { exact: true } : {}),
     })
   }
 
@@ -515,7 +529,7 @@ export class BusLane {
     this.trySettle()
     // `onLost` may have started a claim, and "free" would then be untrue; the
     // claimant asks again.
-    if (this.mode === "idle") this.sendFree(claimant, round)
+    if (this.mode === "idle") this.sendFree(claimant, round, true)
   }
 
   private lapse(): void {
@@ -653,6 +667,7 @@ export class BusLanes {
                   round: message.round,
                   seq: message.seq,
                   referenceHex: message.referenceHex,
+                  exact: message.exact,
                 }
               : {
                   kind: "held",
@@ -755,6 +770,9 @@ export class BusLanes {
               : {}),
             ...(message.kind === "free" && message.referenceHex
               ? { referenceHex: message.referenceHex }
+              : {}),
+            ...(message.kind === "free" && message.exact
+              ? { exact: true }
               : {}),
           },
           { to: message.to },

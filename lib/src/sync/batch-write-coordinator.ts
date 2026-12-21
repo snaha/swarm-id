@@ -42,7 +42,7 @@ import {
 } from "../utils/batch-utilization"
 import { abortedError } from "../errors"
 import { withBatchWriteLock } from "../utils/batch-write-lock"
-import { withTimeout } from "../utils/promise"
+import { sleep, withTimeout } from "../utils/promise"
 import {
   LEASE_STOP_MS,
   LEASE_WAIT_MS,
@@ -76,6 +76,10 @@ const LANE_RESUME_READ_LIMITS = 15
  */
 export const LANE_RESUME_TIMEOUT_MS =
   LANE_RESUME_READ_LIMITS * SYNC_READ_TIMEOUT_MS
+/** How often a lane's state is read before the write is failed, and how long
+ *  apart. All of them fit in `LANE_RESUME_TIMEOUT_MS`. */
+export const LANE_RESUME_ATTEMPTS = 3
+export const LANE_RESUME_RETRY_MS = 3000
 /** How long a blocking write waits for a lane to be handed over. */
 export const SLOT_WAIT_TIMEOUT_MS = 30000
 /**
@@ -675,16 +679,43 @@ export class BatchWriteCoordinator {
       let localCounter: Uint32Array | undefined
       this.resuming = partition
       try {
-        localCounter = await withTimeout(
-          this.state(partition).resume(lane.floor.seq, lane.floor.referenceHex),
-          LANE_RESUME_TIMEOUT_MS,
-          `Partition ${partition}'s published state could not be read in time`,
-        )
+        // A read that did not settle usually does a few seconds later: a
+        // node that was slow to say an address is empty says so at once the
+        // next time.
+        const readBy = performance.now() + LANE_RESUME_TIMEOUT_MS
+        for (let attempt = 1; ; attempt++) {
+          const floor = lane.floor
+          localCounter = await withTimeout(
+            this.state(partition).resume(
+              floor.seq,
+              floor.referenceHex,
+              floor.exact,
+            ),
+            readBy - performance.now(),
+            `Partition ${partition}'s published state could not be read in time`,
+          )
+          if (
+            localCounter !== undefined ||
+            attempt === LANE_RESUME_ATTEMPTS ||
+            performance.now() + LANE_RESUME_RETRY_MS >= readBy ||
+            this.disposed ||
+            !lane.holds()
+          ) {
+            break
+          }
+          await sleep(LANE_RESUME_RETRY_MS)
+        }
       } catch (error) {
         lane.release()
         throw error
       } finally {
         this.resuming = undefined
+      }
+      // The lane can go while its counter is read: the connection lapsed, or
+      // a context that joined named a newer entry (#1172). Ask again.
+      if (!this.disposed && localCounter === undefined && !lane.holds()) {
+        lane.release()
+        continue
       }
       if (localCounter === undefined) {
         // The lane has a published counter that could not be read. Stamping
