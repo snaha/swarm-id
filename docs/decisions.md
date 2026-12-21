@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-18 Where apps keep their storage apart, a drive's used share is read from Swarm
+
+**Context.** The identity site works out a drive's used share from the counters saved in its
+IndexedDB. In Safari an app's iframe saves them in a store of its own, so the share missed what apps
+uploaded (#1215).
+
+**Decision.** The connect popup marks the browser (`swarm-id-app-storage-apart`) when it hands a
+session to an iframe that cannot read its store. With the mark, each sync also reads what both lanes
+published, in the background, and shows the fuller figure. Other browsers do not read.
+
+**Why.** Reading a lane's published counter means asking the node for entries that are not there,
+and it says so slowly: 2.2 to 2.6 s and 11 requests a lane through the public gateway, against a
+local read. Only the browser with the problem pays.
+
 ## 2026-12-17 A browser's contexts no longer tell each other their counters
 
 **Context.** Each context used to stamp from a counter of its own, one write at a time under

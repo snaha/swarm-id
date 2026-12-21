@@ -19,7 +19,12 @@ import {
   createPostageStamp,
 } from "../test-fixtures"
 import { PartitionContendedError } from "./batch-write-coordinator"
-import { updateAfterWrite } from "../utils/batch-utilization"
+import {
+  NUM_BUCKETS,
+  calculateUtilization,
+  updateAfterWrite,
+} from "../utils/batch-utilization"
+import { readPublishedCounter } from "./published-counter"
 
 // ============================================================================
 // Mock Factories
@@ -170,6 +175,11 @@ vi.mock("../utils/batch-utilization", async (importOriginal) => ({
   UtilizationAwareStamper: MockUtilizationAwareStamper,
 }))
 
+vi.mock("./published-counter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./published-counter")>()),
+  readPublishedCounter: vi.fn().mockResolvedValue(undefined),
+}))
+
 // The write path (lock + partition lease + stamp flush) is the coordinator's
 // job and is unit-tested in batch-write-coordinator.test.ts. Here we mock it so
 // these tests cover sync-account's *use* of it: by default `withWrite` runs the
@@ -248,6 +258,75 @@ describe("createSyncAccount", () => {
         }
       },
     )
+  })
+
+  // An app's iframe in a partitioned browser saves its counters where this
+  // page cannot read them (#1215).
+  describe("the drive's used share", () => {
+    const LOCAL = 0.01
+    const PUBLISHED = 0.4
+    /** A lane's published counter; `calculateUtilization` is mocked to tell
+     *  it from the local one by its first bucket. */
+    const published = (first: number) => ({
+      dataCounters: new Uint32Array(NUM_BUCKETS).fill(first, 0, 1),
+      pointer: undefined,
+    })
+    const used = (stores: ReturnType<typeof createMockStores>) =>
+      vi
+        .mocked(stores.postageStampsStore.updateStampUtilization)
+        .mock.calls.at(-1)?.[1]
+
+    beforeEach(() => {
+      vi.mocked(readPublishedCounter).mockReset()
+      vi.mocked(calculateUtilization).mockImplementation((state) =>
+        state.dataCounters?.[0] ? PUBLISHED : LOCAL,
+      )
+    })
+
+    it("comes from this browser's own counters alone where apps share its storage", async () => {
+      const stores = createMockStores()
+      await createSyncAccount({
+        bee: createMockBee(),
+        ...stores,
+        utilizationStore: {} as UtilizationStoreDB,
+      })(TEST_ETH_ADDRESS_HEX)
+
+      expect(used(stores)).toBe(LOCAL)
+      expect(readPublishedCounter).not.toHaveBeenCalled()
+    })
+
+    it("counts what every lane published where apps have storage of their own", async () => {
+      vi.mocked(readPublishedCounter).mockImplementation(
+        async ({ partition }) => published(partition),
+      )
+      const stores = createMockStores()
+      await createSyncAccount({
+        bee: createMockBee(),
+        ...stores,
+        utilizationStore: {} as UtilizationStoreDB,
+        appsHaveOwnStorage: () => true,
+      })(TEST_ETH_ADDRESS_HEX)
+
+      await vi.waitFor(() => expect(used(stores)).toBe(PUBLISHED))
+      expect(
+        vi.mocked(readPublishedCounter).mock.calls.map(([o]) => o.partition),
+      ).toEqual([0, 1])
+    })
+
+    it("keeps its own count when the published counters cannot be read", async () => {
+      vi.mocked(readPublishedCounter).mockRejectedValue(new Error("offline"))
+      const stores = createMockStores()
+      const result = await createSyncAccount({
+        bee: createMockBee(),
+        ...stores,
+        utilizationStore: {} as UtilizationStoreDB,
+        appsHaveOwnStorage: () => true,
+      })(TEST_ETH_ADDRESS_HEX)
+
+      await vi.waitFor(() => expect(readPublishedCounter).toHaveBeenCalled())
+      expect(result?.status).toBe("success")
+      expect(used(stores)).toBe(LOCAL)
+    })
   })
 
   it("should upload encrypted data and update epoch feed", async () => {

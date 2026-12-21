@@ -59,3 +59,29 @@ export function isStorageShared(): boolean {
     return false
   }
 }
+
+/**
+ * Set once the connect popup has met an app whose iframe could not read this
+ * store: in this browser apps keep their storage, IndexedDB included, apart
+ * from the trusted domain's own pages (#1215). Never cleared: a browser does
+ * not stop partitioning.
+ */
+export const APP_STORAGE_APART_KEY = "swarm-id-app-storage-apart"
+
+/** Leave that mark. Called first-party, by the connect popup. */
+export function markAppStorageApart(): void {
+  try {
+    localStorage.setItem(APP_STORAGE_APART_KEY, "1")
+  } catch {
+    // Unwritten reads as shared, which only leaves the used share as it was.
+  }
+}
+
+/** Whether the connect popup left that mark in this browser. */
+export function isAppStorageApart(): boolean {
+  try {
+    return localStorage.getItem(APP_STORAGE_APART_KEY) !== null
+  } catch {
+    return false
+  }
+}

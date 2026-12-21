@@ -5,6 +5,7 @@ import {
   type SyncAccountFunction,
   type SyncResult,
   createSyncAccount,
+  isAppStorageApart,
 } from '@snaha/swarm-id/internal'
 
 import { browser } from '$app/env'
@@ -38,6 +39,7 @@ const getSyncAccount = () => {
       postageStampsStore,
       utilizationStore: utilStore,
       lanes: () => accountBusStore.lanes(),
+      appsHaveOwnStorage: isAppStorageApart,
     })
   }
 
