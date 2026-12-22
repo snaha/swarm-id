@@ -79,6 +79,10 @@ overrides:
   flatted@^3: 3.4.4
   js-yaml@^4: 4.3.2
   minimatch@^9: 9.0.9
+  # No fix in 7.x. 8 is ESM only, as the hast utilities that load it are, and
+  # the newer hast-util-raw already asks for it. Under astro, which parses
+  # this repo's own docs pages with it.
+  parse5@^7: 8.1.1
   picomatch@^4: 4.0.7
   postcss@^8: 8.5.32
   postcss-selector-parser@^6: 6.1.5
