@@ -1381,7 +1381,7 @@ const payload = data.slice(0, Number(span))
 
 ## Feed (`client.feed`)
 
-Feeds come in two kinds, epoch and sequential, each with its own reader and writer. `createManifest` gives either kind a stable reference.
+Feeds come in two kinds, epoch and sequential, each with its own reader and writer. `createManifest` gives a sequential feed a stable reference.
 
 Epoch feeds provide time-indexed updates backed by Single Owner Chunks (SOCs). Feed updates are addressed by `(topic, owner)` and can be looked up by timestamp. The interface mirrors sequential feeds with upload and download helpers.
 
@@ -1628,16 +1628,13 @@ A feed manifest enables accessing the latest feed content via a URL path (e.g., 
 | `topic`                  | `string`                 | Yes      | Feed topic (32-byte hex string)                                                                                                                                                                                                                                       |
 | `options`                | `object`                 | No       | Configuration options                                                                                                                                                                                                                                                 |
 | `options.owner`          | `string`                 | No       | Feed owner address; if omitted, uses app signer                                                                                                                                                                                                                       |
-| `options.feedType`       | `"Sequence" \| "Epoch"`  | No       | Feed type (defaults to `"Sequence"`)                                                                                                                                                                                                                                  |
 | `options.uploadOptions`  | `ChunkUploadOptions`     | No       | `batchID`, `pin`, `tag`, `deferred`, and `encrypt` for the manifest (defaults to `true`)                                                                                                                                                                              |
 | `requestOptions`         | `RequestOptions`         | No       | Request configuration                                                                                                                                                                                                                                                 |
 | `requestOptions.timeout` | `number`                 | No       | Request timeout in milliseconds for this call. Replaces the client's default (30 s) for the whole round trip, not only the Bee request. Time spent waiting for a partition of the drive is not counted past its first second; to cap it, pass `requestOptions.signal` |
 | `requestOptions.headers` | `Record<string, string>` | No       | Custom headers                                                                                                                                                                                                                                                        |
 | `requestOptions.signal`  | `AbortSignal`            | No       | Stops the call: the promise rejects at once with code `aborted`, and the proxy stops stamping                                                                                                                                                                         |
 
-:::caution
-Epoch feed manifests cannot be resolved via the `/bzz` endpoint. Only use `"Sequence"` type for feed manifests you want accessible via URL.
-:::
+The manifest names a Sequence feed, the one type Bee resolves on `/bzz`.
 
 **Returns:** `Promise<string>` - The feed manifest reference (64 hex characters)
 
