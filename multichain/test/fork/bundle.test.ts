@@ -17,11 +17,19 @@
  *   pnpm --filter @swarm-id/multichain test:fork
  */
 
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { createPublicClient, createWalletClient, http } from "viem"
 import { MultichainClient, gnosisMainnetSettings } from "../../src/index"
+import { POSTAGE_STAMP_ABI } from "../../src/abi"
+import { chainFromSettings } from "../../src/chain"
 import { devRpc, ensureBundlingDelegate, fundLocalAccount } from "../../src/dev"
-import { FORK_RPC_URL, randomNonce, setNativeBalance } from "./fork"
+import {
+  FORK_RPC_URL,
+  pauseMining,
+  randomNonce,
+  setNativeBalance,
+} from "./fork"
 
 const XDAI = 10n ** 18n
 const DEPTH = 17
@@ -31,6 +39,13 @@ const BUCKET_DEPTH = 16
 const FLOOR_MULTIPLE = 4n
 /** Covers the batch plus every top-up this suite makes, with room to spare. */
 const OWNER_BZZ = 5n * 10n ** 16n
+/** Balances per chunk tried for the race, as tenths of the minimum. */
+const RACE_TENTHS = [11n, 15n, 20n, 25n, 30n, 35n, 45n, 50n, 60n, 80n]
+const TENTHS = 10n
+/** Under every bundle's tip, so the competing purchase is mined after it. */
+const LOW_TIP_WEI = 1n
+const MINED_POLL = { timeout: 30_000, interval: 100 }
+
 describe("atomic postage bundle on a Gnosis fork", () => {
   const settings = gnosisMainnetSettings({ rpcUrls: [FORK_RPC_URL] })
   const client = new MultichainClient(settings)
@@ -154,6 +169,102 @@ describe("atomic postage bundle on a Gnosis fork", () => {
     expect(code.toLowerCase()).toBe(
       `0xef0100${delegate.slice(2).toLowerCase()}`,
     )
+  })
+
+  it("buys a batch when it is mined ahead of an equal one it was estimated behind", async () => {
+    // Two batches with the same balance per chunk in one block share a node of
+    // PostageStamp's ordered tree. Simulated behind the other purchase, the
+    // bundle only adds a key to that node; mined ahead of it, it pays for the
+    // node and for rebalancing the tree.
+    const rivalKey = generatePrivateKey()
+    const rival = privateKeyToAccount(rivalKey)
+    await setNativeBalance(rival.address, XDAI)
+    await fundLocalAccount(
+      { to: rival.address, xdai: 0n, bzzPlur: OWNER_BZZ },
+      settings,
+    )
+    await client.waitForTransactionSuccess(
+      await client.approveBzz({
+        amount: OWNER_BZZ,
+        originPrivateKey: rivalKey,
+        spender: settings.addresses.postageStamp,
+      }),
+    )
+    const chain = chainFromSettings(settings)
+    const reader = createPublicClient({ chain, transport: http(FORK_RPC_URL) })
+    const rivalCreate = (amountPerChunk: bigint) => ({
+      account: rival,
+      abi: POSTAGE_STAMP_ABI,
+      address: settings.addresses.postageStamp,
+      functionName: "createBatch" as const,
+      args: [
+        rival.address,
+        amountPerChunk,
+        DEPTH,
+        BUCKET_DEPTH,
+        randomNonce(),
+        false,
+      ] as const,
+    })
+
+    // The balance whose place in the tree costs the most to add.
+    let amountPerChunk = 0n
+    let highest = 0n
+    for (const tenths of RACE_TENTHS) {
+      const candidate = (minimumPerChunk * tenths) / TENTHS
+      const gas = await reader.estimateContractGas(rivalCreate(candidate))
+      if (gas > highest) {
+        highest = gas
+        amountPerChunk = candidate
+      }
+    }
+
+    const resumeMining = await pauseMining()
+    let rivalHash: `0x${string}`
+    let purchase: ReturnType<typeof client.bundleCreate>
+    try {
+      const { baseFeePerGas } = await reader.getBlock({ blockTag: "pending" })
+      rivalHash = await createWalletClient({
+        chain,
+        transport: http(FORK_RPC_URL),
+      }).writeContract({
+        ...rivalCreate(amountPerChunk),
+        chain,
+        gas: highest * 2n,
+        maxFeePerGas: (baseFeePerGas ?? 0n) + LOW_TIP_WEI,
+        maxPriorityFeePerGas: LOW_TIP_WEI,
+      })
+      purchase = client.bundleCreate({
+        originPrivateKey: ownerKey,
+        amountPerChunk,
+        depth: DEPTH,
+        bucketDepth: BUCKET_DEPTH,
+        batchNonce: randomNonce(),
+        immutable: false,
+        totalPlur: amountPerChunk << BigInt(DEPTH),
+      })
+      // Handled below; here only so a rejection while mining is paused is not
+      // reported as unhandled.
+      purchase.catch(() => {})
+      await vi.waitFor(async () => {
+        const pending = await reader.getTransactionCount({
+          address: owner,
+          blockTag: "pending",
+        })
+        const mined = await reader.getTransactionCount({ address: owner })
+        expect(pending).toBeGreaterThan(mined)
+      }, MINED_POLL)
+    } finally {
+      await resumeMining()
+    }
+
+    const { transactionHash } = await purchase
+    const bought = await reader.getTransactionReceipt({ hash: transactionHash })
+    const rivalled = await reader.waitForTransactionReceipt({ hash: rivalHash })
+    expect(rivalled.status).toBe("success")
+    // What makes this the race: one block, and the bundle first in it.
+    expect(bought.blockNumber).toBe(rivalled.blockNumber)
+    expect(bought.transactionIndex).toBeLessThan(rivalled.transactionIndex)
   })
 
   it("reports bundling as unavailable where the delegate is absent", async () => {

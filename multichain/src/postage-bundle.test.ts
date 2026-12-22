@@ -9,13 +9,15 @@
 import { RollingValueProvider } from "./rolling-value-provider"
 import { parseTransaction } from "viem"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { bundleExtend } from "./postage-bundle"
+import { bundleExtend, bundleGasLimit } from "./postage-bundle"
 import { gnosisMainnetSettings } from "./settings"
 
 const settings = gnosisMainnetSettings({ rpcUrls: ["https://rpc.example"] })
 const ORIGIN_PRIVATE_KEY = `0x${"11".repeat(32)}` as const
 const TX_HASH = `0x${"ab".repeat(32)}` as const
 const FIXED_CAP = 1_200_000n
+const TREE_HEADROOM = 300_000n
+const XDAI = 10n ** 18n
 
 type RpcAnswer =
   | { result: unknown }
@@ -25,7 +27,10 @@ type RpcAnswer =
 const estimated: Array<[Record<string, unknown>, string]> = []
 
 /** Answers every JSON-RPC call by method and records the raw sends. */
-function mockRpc(estimate: RpcAnswer): string[] {
+function mockRpc(
+  estimate: RpcAnswer,
+  balance: RpcAnswer = { result: `0x${XDAI.toString(16)}` },
+): string[] {
   const sent: string[] = []
   estimated.length = 0
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
@@ -34,6 +39,7 @@ function mockRpc(estimate: RpcAnswer): string[] {
       eth_getTransactionCount: { result: "0x5" },
       eth_gasPrice: { result: "0x1" },
       eth_estimateGas: estimate,
+      eth_getBalance: balance,
       eth_sendRawTransaction: { result: TX_HASH },
     }
     if (method === "eth_sendRawTransaction") {
@@ -76,10 +82,10 @@ afterEach(() => {
 })
 
 describe("sendBundle gas", () => {
-  it("sends the estimate with 25% headroom", async () => {
+  it("sends the estimate with its margin and the tree headroom", async () => {
     const sent = mockRpc({ result: "0x100000" })
     await expect(extend()).resolves.toBe(TX_HASH)
-    expect(sentGas(sent)).toBe((0x100000n * 5n) / 4n)
+    expect(sentGas(sent)).toBe((0x100000n * 5n) / 4n + TREE_HEADROOM)
     // A type-4 estimate of the very self-call the bundle sends, simulated at
     // the transaction's own nonce against the pending state so the
     // authorization (signed for nonce + 1) applies in the simulation too.
@@ -92,6 +98,15 @@ describe("sendBundle gas", () => {
       authorizationList: [{ address: settings.addresses.eip7702Delegate }],
     })
     expect(blockTag).toBe("pending")
+  })
+
+  it("sends the margined estimate when the balance cannot be read", async () => {
+    const sent = mockRpc(
+      { result: "0x100000" },
+      { error: { code: -32000, message: "balance unavailable" } },
+    )
+    await expect(extend()).resolves.toBe(TX_HASH)
+    expect(sentGas(sent)).toBe((0x100000n * 5n) / 4n)
   })
 
   it("falls back to the fixed cap when the RPC cannot estimate a type-4 transaction", async () => {
@@ -111,5 +126,24 @@ describe("sendBundle gas", () => {
     })
     await expect(extend()).rejects.toThrow(/execution reverted/)
     expect(sent).toHaveLength(0)
+  })
+})
+
+describe("bundleGasLimit", () => {
+  const GWEI = 10n ** 9n
+  const ESTIMATE = 400_000n
+  const MARGINED = 500_000n
+
+  it("adds the whole headroom when the balance backs it", () => {
+    const limit = MARGINED + TREE_HEADROOM
+    expect(bundleGasLimit(ESTIMATE, limit * GWEI, GWEI)).toBe(limit)
+  })
+
+  it("cuts the headroom to what the balance backs", () => {
+    expect(bundleGasLimit(ESTIMATE, 600_000n * GWEI, GWEI)).toBe(600_000n)
+  })
+
+  it("never goes below the margined estimate", () => {
+    expect(bundleGasLimit(ESTIMATE, 0n, GWEI)).toBe(MARGINED)
   })
 })

@@ -37,6 +37,23 @@ published, in the background, and shows the fuller figure. Other browsers do not
 and it says so slowly: 2.2 to 2.6 s and 11 requests a lane through the public gateway, against a
 local read. Only the browser with the problem pays.
 
+## 2026-12-17 A postage bundle's gas limit has a fixed headroom over its estimate
+
+**Context.** Two people bought a drive of the same length at the same moment. Both purchases landed
+in one block, and one ran out of gas at a limit of 470k. Its estimate was simulated behind the other
+purchase. Two batches with the same balance in one block share a node of PostageStamp's ordered tree,
+so there it only added a key; it was then mined first and paid for a new node and for rebalancing the
+tree. Simulated against Gnosis on 2026-12-17, that difference was 82k to 260k for 33 `createBatch`
+calls and 51k to 210k for 20 `topUp` calls.
+
+**Decision.** A bundle's limit is the estimate with its 25% margin plus 300k. The 300k is cut to
+what the owner address's xDAI can back at the fee offered; the margined estimate never is.
+
+**Why.** The difference does not grow with the estimate, so a percentage misses it exactly when the
+estimate is low. Unused gas is not charged. A node does refuse a transaction whose whole limit the
+sender cannot pay for, and the owner address holds about 0.005 xDAI for gas (#723), so the headroom
+must not be what gets a send refused.
+
 ## 2026-12-17 A browser's contexts no longer tell each other their counters
 
 **Context.** Each context used to stamp from a counter of its own, one write at a time under
