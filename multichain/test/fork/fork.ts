@@ -48,6 +48,34 @@ export async function setNativeBalance(
   )
 }
 
+/**
+ * Hold the chain between blocks, so that what is sent meanwhile lands in one.
+ * Returns the function that mines that block and restores the chain's cadence.
+ */
+export async function pauseMining(): Promise<() => Promise<void>> {
+  const interval = await jsonRpcCallOrUndefined(
+    FORK_RPC_URL,
+    "anvil_getIntervalMining",
+    [],
+    probe,
+  )
+  await jsonRpcCallOrUndefined(
+    FORK_RPC_URL,
+    "evm_setIntervalMining",
+    [0],
+    probe,
+  )
+  return async () => {
+    await jsonRpcCallOrUndefined(FORK_RPC_URL, "evm_mine", [], probe)
+    await jsonRpcCallOrUndefined(
+      FORK_RPC_URL,
+      "evm_setIntervalMining",
+      [interval ?? 0],
+      probe,
+    )
+  }
+}
+
 const NONCE_BYTES = 32
 const HEX_RADIX = 16
 
