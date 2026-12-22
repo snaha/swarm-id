@@ -10,8 +10,7 @@
 <script lang="ts" module>
   import Archive from '@lucide/svelte/icons/archive'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-
-  import type { DriveKind } from '$lib/drive-request'
+  import type { DriveKind } from '@snaha/swarm-id'
 
   /** The icon alone, for a select option (#902). */
   export const DRIVE_KIND_ICON = { regular: Archive, scratch: RefreshCw } as const
