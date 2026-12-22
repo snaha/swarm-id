@@ -27,7 +27,10 @@ type RpcAnswer =
 const estimated: Array<[Record<string, unknown>, string]> = []
 
 /** Answers every JSON-RPC call by method and records the raw sends. */
-function mockRpc(estimate: RpcAnswer): string[] {
+function mockRpc(
+  estimate: RpcAnswer,
+  balance: RpcAnswer = { result: `0x${XDAI.toString(16)}` },
+): string[] {
   const sent: string[] = []
   estimated.length = 0
   vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
@@ -36,7 +39,7 @@ function mockRpc(estimate: RpcAnswer): string[] {
       eth_getTransactionCount: { result: "0x5" },
       eth_gasPrice: { result: "0x1" },
       eth_estimateGas: estimate,
-      eth_getBalance: { result: `0x${XDAI.toString(16)}` },
+      eth_getBalance: balance,
       eth_sendRawTransaction: { result: TX_HASH },
     }
     if (method === "eth_sendRawTransaction") {
@@ -95,6 +98,15 @@ describe("sendBundle gas", () => {
       authorizationList: [{ address: settings.addresses.eip7702Delegate }],
     })
     expect(blockTag).toBe("pending")
+  })
+
+  it("sends the margined estimate when the balance cannot be read", async () => {
+    const sent = mockRpc(
+      { result: "0x100000" },
+      { error: { code: -32000, message: "balance unavailable" } },
+    )
+    await expect(extend()).resolves.toBe(TX_HASH)
+    expect(sentGas(sent)).toBe((0x100000n * 5n) / 4n)
   })
 
   it("falls back to the fixed cap when the RPC cannot estimate a type-4 transaction", async () => {

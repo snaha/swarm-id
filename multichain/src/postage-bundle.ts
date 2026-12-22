@@ -134,11 +134,15 @@ async function bundleGas(
     }
     return BUNDLE_GAS
   }
-  return bundleGasLimit(
-    estimate,
-    await getNativeBalance(from, settings, rpcProvider),
-    maxFeePerGas,
-  )
+  let balance: bigint
+  try {
+    balance = await getNativeBalance(from, settings, rpcProvider)
+  } catch {
+    // The balance only sizes the headroom, so failing to read it must not stop
+    // a send the margined estimate allows.
+    return withGasMargin(estimate)
+  }
+  return bundleGasLimit(estimate, balance, maxFeePerGas)
 }
 
 export interface ExtendBundleOptions {
