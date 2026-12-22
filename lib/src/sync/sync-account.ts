@@ -215,7 +215,14 @@ export function createSyncAccount(
       ),
     )
       .then((read) => {
-        const lanes = read.map((lane, partition) => lane ?? known[partition])
+        // A read that failed, or that found less than was read before, keeps
+        // what was read before: a node reports an entry absent at times, and
+        // published counters only grow.
+        const lanes = read.map((lane, partition) => {
+          const kept = known[partition]
+          const older = (lane?.pointer?.seq ?? 0) < (kept?.pointer?.seq ?? 0)
+          return lane === undefined || older ? kept : lane
+        })
         publishedCounters.set(batchID.toHex(), lanes)
         const fullest = fullestOf(lanes)
         if (fullest > shown) {

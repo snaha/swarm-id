@@ -342,14 +342,22 @@ export class BatchFollower {
       case "committed":
         this.uploads.get(message.upload)?.receive(message)
         return
-      case "failed":
+      case "failed": {
+        const upload = this.uploads.get(message.upload)
         // A leader that was frozen can answer for an upload after another
-        // leads, before it hears that it no longer does.
-        if (this.leader !== undefined && message.leader !== this.leader) return
-        this.uploads
-          .get(message.upload)
-          ?.fail(this.opts.errorOf(message.reason, message.message))
+        // opened it, before it hears that it no longer leads. Until one has,
+        // any leader's word counts: one that is not connected says "failed"
+        // once, and never that it leads.
+        if (
+          upload?.opened &&
+          this.leader !== undefined &&
+          message.leader !== this.leader
+        ) {
+          return
+        }
+        upload?.fail(this.opts.errorOf(message.reason, message.message))
         return
+      }
     }
   }
 

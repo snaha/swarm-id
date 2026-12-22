@@ -259,8 +259,8 @@ async function withDeviceStateFeedLock<T>(
  * Write this device's view to its own feed. No merge / no verifyWon — the feed
  * is this device's alone, and its contexts take turns on it
  * (`withDeviceStateFeedLock`). Runs inside the caller's
- * `BatchWriteCoordinator.withWrite` (partition lease + the batch's Web Lock
- * already held), which supplies `target`.
+ * `BatchWriteCoordinator.withWrite` (a lane of the batch held by the context
+ * that leads this browser), which supplies `target`.
  *
  * Two layers, both encrypted (GHSA-6fh9-7572-rmf9): the view under a fresh
  * random key, and the feed update — which carries the view's reference, and

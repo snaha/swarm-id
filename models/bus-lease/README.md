@@ -364,8 +364,9 @@ stamp lands on the slot of an acknowledged upload (`AckedIntact`).
 The first two count a tab as writing only while it holds, and a tab that does
 not hold stamps on a slot it was granted. `GrantedUnderItsHold` says that
 directly: while a slot may still be stamped on, nobody has its lane but the hold
-that granted it. It is checked with the goals in the configurations that pass,
-and is violated without `WaitForGrants` and without `AgeFromAsk`.
+that granted it. It is checked with the goals in the configurations that pass
+and have slots (`TabsTwoLanes.cfg` has none), and is violated without
+`WaitForGrants` and without `AgeFromAsk`.
 
 | Config                    | What it changes                                         | Result                                                     |
 | ------------------------- | ------------------------------------------------------- | ---------------------------------------------------------- |

@@ -204,8 +204,9 @@ or it cannot be diluted, and none at all when there is no live default drive.
    any device can sign any of the account's feeds. The scheme guarantees **convergence, not BFT** — a
    device that holds the key but ignores the protocol can corrupt state; defending against that is out of
    scope. This is what lets all feeds share one owner and be distinguished by topic.
-2. **Loosely-synchronized clocks (~seconds).** The LWW merges and the partition lease TTLs lean on
-   wall-clock timestamps; devices must agree to within a few seconds.
+2. **Loosely-synchronized clocks (~seconds).** The LWW merges lean on wall-clock timestamps; devices
+   must agree to within a few seconds. A lane's hold counts elapsed time only, and needs clocks that
+   run at about the same rate (`models/bus-lease`).
 3. **Adding/removing a device is far rarer than using existing ones.** The roster is touched only on a
    membership change; the per-device state feeds carry all high-frequency data. So the residual gateway
    latency for a _fresh_ roster entry (a newly-added device becoming discoverable within ~a minute) is

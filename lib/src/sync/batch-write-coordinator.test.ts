@@ -649,6 +649,19 @@ describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
     expect(b.coordinator.currentPartition).toBe(HOME)
   })
 
+  it("does not read again once it is torn down while it waits to", async () => {
+    const a = makeContext("a")
+    laneState.resume = () => undefined
+    a.coordinator.withWrite(async () => "x").catch(() => {})
+    await advance(LANE_RESUME_RETRY_MS / 2)
+    expect(laneState.resumed).toEqual([HOME])
+
+    a.coordinator.teardown()
+    await advance(READ_AGAIN_MS)
+
+    expect(laneState.resumed).toEqual([HOME])
+  })
+
   // Giving the lane back must not cost this context its next write (#1169).
   it("writes on its next attempt, once the state can be read", async () => {
     const a = makeContext("a")
