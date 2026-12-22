@@ -42,7 +42,7 @@ describe('estimatedUsd', () => {
   const totalPlur = cost.amountPerChunk << BigInt(cost.depth)
 
   it('prices a batch at the figure the pay screen will collect for it', async () => {
-    const quote = await quoteFunding({ destination: '0x0', bzz: totalPlur, xdai: 0n })
+    const quote = await quoteFunding({ destination: '0x0', bzz: totalPlur, xdaiNeeded: 0n })
     // Gas aside — it depends on a live balance read the form does not make —
     // the two are the same swap, quoted through the same pool with the same
     // headroom on top.
