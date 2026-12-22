@@ -18,14 +18,16 @@
  * before it sees them — a wallet emitting either must not be locked out of a
  * seed it sealed itself.
  *
- * Pure, and kept out of `eth-wallet.ts` so the format can be pinned by tests
- * without dragging in the wallet-connection machinery.
+ * The wallet app compiles this file from here too (`wallet/src/sign-access.ts`),
+ * so both ends agree on the bytes: import nothing but `viem`.
  */
 import {
   type Hex,
   compactSignatureToSignature,
+  getAddress,
   parseCompactSignature,
   parseSignature,
+  recoverMessageAddress,
   serializeSignature,
 } from 'viem'
 
@@ -40,6 +42,8 @@ const EIP155_V_FLOOR = 35
 /** What the canonical form offsets the recovery id by. */
 const V_OFFSET = 27
 const HEX_RADIX = 16
+
+const UNSUPPORTED_WALLET = 'This wallet type is not supported for securing an account.'
 
 export function canonicalSignature(signature: string): Hex {
   if (!/^0x[0-9a-fA-F]+$/.test(signature)) {
@@ -68,4 +72,31 @@ export function canonicalSignature(signature: string): Hex {
   // `v` in neither range (or a length that is no signature at all) throws
   // rather than deriving a key from bytes nobody can reproduce.
   return serializeSignature(parseSignature(hex))
+}
+
+/**
+ * The canonical form of `walletAddress`'s signature over `message`. Throws for
+ * one nobody could reproduce a key from: unreadable, or not recovering to the
+ * address, which is what a smart-contract wallet returns.
+ */
+export async function verifiedSignature(
+  message: string,
+  signature: string,
+  walletAddress: string,
+): Promise<Hex> {
+  // Every representation we know how to read is handled in `canonicalSignature`;
+  // what is left throwing is a wallet whose output we genuinely cannot
+  // reproduce, which is "not supported" — not viem's internals ("Invalid
+  // yParityOrV value") shown to someone who only clicked Sign.
+  let canonical
+  try {
+    canonical = canonicalSignature(signature)
+  } catch {
+    throw new Error(UNSUPPORTED_WALLET)
+  }
+  const signer = await recoverMessageAddress({ message, signature: canonical })
+  if (getAddress(signer) !== getAddress(walletAddress)) {
+    throw new Error(UNSUPPORTED_WALLET)
+  }
+  return canonical
 }

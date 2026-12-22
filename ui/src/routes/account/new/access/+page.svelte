@@ -167,7 +167,7 @@
       pending = true
     }
     try {
-      abortController = method === 'passkey' ? new AbortController() : undefined
+      abortController = method === 'password' ? undefined : new AbortController()
       const { access, key } = await attempt.guard(
         createAccess(method, {
           accountName: draft.name,

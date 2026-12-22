@@ -1,0 +1,25 @@
+# The wallet app at wallet.swarm-id.snaha.net: the same site as the identity UI,
+# so the frame's storage is not partitioned, and another origin, so it cannot
+# reach the vault. `deploy-do.yml` deploys it; wallet/README.md has the setup.
+app = 'swarm-id-wallet'
+primary_region = 'fra'
+
+[build]
+  dockerfile = 'Dockerfile'
+  ignorefile = 'Dockerfile.dockerignore'
+
+  # The only origins the app takes tasks from, separated by spaces.
+  [build.args]
+    PUBLIC_IDENTITY_ORIGINS = 'https://swarm-id.snaha.net'
+
+# Suspended while nobody uses it, and woken by the next request.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'suspend'
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '256mb'

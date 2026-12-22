@@ -12,5 +12,6 @@ const optional = (value: string | undefined) => value
 export const variables = defineEnvVars({
   PUBLIC_WALLETCONNECT_PROJECT_ID: { public: true, static: true, schema: optional },
   PUBLIC_CARD_SHOP_URL: { public: true, static: true, schema: optional },
+  PUBLIC_WALLET_APP_URL: { public: true, static: true, schema: optional },
   PUBLIC_BUS_SIGNALING_URL: { public: true, static: true, schema: optional },
 })

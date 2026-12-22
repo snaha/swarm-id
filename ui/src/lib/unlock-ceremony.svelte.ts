@@ -33,6 +33,7 @@ export function createUnlockCeremony(
   let error = $state<string | undefined>(undefined)
   /** Cancel/retry supersedes the in-flight ceremony — it must not complete. */
   const attempts = createAttemptTracker()
+  let abortController: AbortController | undefined
 
   async function confirm(password: string) {
     if (busy) {
@@ -44,12 +45,17 @@ export function createUnlockCeremony(
     if (access.type !== 'password') {
       pending = true
     }
+    abortController = new AbortController()
     try {
       // A passkey/wallet unlock can take seconds; a ceremony superseded while
       // it ran (cancel/retry) must not complete, and its decrypted entropy is
       // zeroed on the way out.
       const entropy = await attempt.guard(
-        unlockAccount(account, access.type === 'password' ? password : undefined),
+        unlockAccount(
+          account,
+          access.type === 'password' ? password : undefined,
+          abortController.signal,
+        ),
         (seed) => seed.fill(0),
       )
       // Bail if the account's sign-out state flipped mid-flight (e.g.
@@ -89,9 +95,12 @@ export function createUnlockCeremony(
     },
     confirm,
     /**
-     * Invalidate any in-flight ceremony — wallet prompts can't be aborted, so
-     * a later approval of a cancelled prompt must not complete.
+     * Invalidate any in-flight ceremony. The wallet app is taken down, but a
+     * prompt already open in the wallet stays, and approving it must not complete.
      */
-    cancel: () => attempts.supersede(),
+    cancel: () => {
+      attempts.supersede()
+      abortController?.abort()
+    },
   }
 }

@@ -16,7 +16,11 @@ The identity UI is a SvelteKit SPA.
   TS/JS, `license/svelte-header` for Svelte — no third-party plugin);
   `pnpm --filter @swarm-id/ui format` auto-inserts them
 - **`BASE_PATH`** env var sets the SvelteKit base path at build time (`/id` in deployments)
-- **Wallet picker** (`src/lib/crypto/onboard.ts`): injected wallets, Coinbase Wallet, and
+- **Wallet access** (enrolling and unlocking with a wallet) runs in the wallet app (`wallet/`),
+  asked through `src/lib/wallet-app/`: never import a wallet library for it here. What the app
+  answers is checked before it is used. `protocol.ts` imports only `zod`, because the wallet app
+  compiles it
+- **Wallet picker for payments** (`src/lib/crypto/onboard.ts`): injected wallets, Coinbase Wallet, and
   WalletConnect when there is a project id. The last two need nothing installed and are the only
   routes on a browser with no wallet extension (Safari, mobile)
 - **WalletConnect project id**: a committed `DEFAULT_PROJECT_ID` (`src/lib/crypto/wallet-connect.ts`), not
@@ -24,7 +28,7 @@ The identity UI is a SvelteKit SPA.
   Reown project, never whether the picker offers WalletConnect. Never hand
   `@web3-onboard/walletconnect` a blank id: it throws, at import of a module every wallet page
   loads. Go through `walletConnectOptions`, which returns `undefined` instead
-- **Local env**: `.env.example` → `.env` (gitignored) documents the `PUBLIC_*` build vars; both are
+- **Local env**: `.env.example` → `.env` (gitignored) documents the `PUBLIC_*` build vars; all are
   optional, so an empty `.env` is fine for dev
 - **Dev mock stamp purchase** (`/dev` → Chain tab, backed by `src/lib/stores/dev-settings.svelte.ts`):
   toggles that make the **Add drive** flow's _widget_ payment method settle a mocked postage batch
