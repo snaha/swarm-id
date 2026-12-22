@@ -13,6 +13,7 @@ async function granting() {
   const sent: SlotMessage[] = []
   const grants = new SlotGrants({
     send: (message) => sent.push(message),
+    leader: "me",
     nameOf: (hold) => `me#${hold}`,
     isOwn: (name) => name.startsWith("me#"),
     begin: async () => 1,

@@ -31,11 +31,11 @@
  *
  * Messages may be lost, late, repeated or reordered. Nothing here stores or
  * reads Swarm. The holder publishes the lane's counter after each upload
- * (`lane-state.ts`), so a handover has nothing left to write: `BusLanes.open`
- * passes no `beforeHandover`. What a handover does carry is the number of the
- * newest entry the holder published (`seq`) and the state it points at
- * (`referenceHex`), so the next holder knows what it resumes from and where
- * to read it, however long the entry itself takes to become readable (#1169).
+ * (`lane-state.ts`), so a handover has nothing left to write. What a handover
+ * does carry is the number of the newest entry the holder published (`seq`)
+ * and the state it points at (`referenceHex`), so the next holder knows what
+ * it resumes from and where to read it, however long the entry itself takes
+ * to become readable (#1169).
  * A holder that hands over also says that nothing follows that entry
  * (`exact`), and the next holder then reads no pointer entry at all.
  *

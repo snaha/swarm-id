@@ -18,6 +18,8 @@ const laneState = vi.hoisted(() => ({
   /** What each context's lane state says it published. */
   publishedSeq: undefined as number | undefined,
   published: [] as number[],
+  /** The counter each `publish` was given, as it is when the publish ends. */
+  publishedCounters: [] as Uint32Array[],
   publishError: undefined as Error | undefined,
   /** Runs inside `resume`, before it returns. */
   duringResume: undefined as (() => void | Promise<void>) | undefined,
@@ -52,12 +54,13 @@ vi.mock("./lane-state", () => ({
       return laneState.resume()
     }
     async publish(
-      _counter: Uint32Array,
+      counter: Uint32Array,
       stillHeld: () => Promise<boolean>,
     ): Promise<void> {
       if (laneState.publishError) throw laneState.publishError
       await laneState.duringPublish?.(stillHeld)
       laneState.published.push(this.opts.partition)
+      laneState.publishedCounters.push(counter)
       laneState.publishedSeq = (laneState.publishedSeq ?? 0) + 1
     }
   },
@@ -87,6 +90,7 @@ import {
 } from "./bus-lease-test-utils"
 import type { UploadTarget } from "../proxy/upload"
 import { PartitionLeaseLostError } from "../utils/batch-utilization"
+import { CONTINUE_WITHIN_MS } from "./batch-follower"
 import { UPLOAD_SILENT_MS } from "./slot-grants"
 import type { SlotChannel, SlotMessage } from "./slot-messages"
 import type { BrowserLocks } from "./batch-leadership"
@@ -177,6 +181,7 @@ beforeEach(() => {
   laneState.floorExact = []
   laneState.publishedSeq = undefined
   laneState.published = []
+  laneState.publishedCounters = []
   laneState.publishError = undefined
   laneState.duringResume = undefined
   laneState.duringPublish = undefined
@@ -228,6 +233,23 @@ describe("BatchWriteCoordinator — a context alone in the room", () => {
     expect(laneState.resumed).toEqual([HOME])
     // The first two end together, and one published counter covers both.
     expect(laneState.published).toEqual([HOME, HOME])
+  })
+
+  // Other uploads go on taking slots while a counter is published, and the
+  // leaves already uploaded encode the counter as it was.
+  it("publishes the counter as it was when the publish began, whatever is stamped meanwhile", async () => {
+    const BUCKET = 3
+    const a = makeContext("a")
+    const counter = new Uint32Array(8)
+    a.stamper.getLocalCounter = () => counter
+    laneState.duringPublish = () => {
+      counter[BUCKET] += 1
+    }
+
+    await a.coordinator.withWrite(async () => "x")
+
+    expect(counter[BUCKET]).toBe(1)
+    expect(laneState.publishedCounters[0][BUCKET]).toBe(0)
   })
 
   it("fails the upload, unacknowledged, when the counter cannot be published", async () => {
@@ -625,6 +647,19 @@ describe("BatchWriteCoordinator — a lane whose state cannot be read", () => {
     laneState.resume = () => new Uint32Array(8)
     expect(await b.coordinator.withWrite(async () => "y")).toBe("y")
     expect(b.coordinator.currentPartition).toBe(HOME)
+  })
+
+  it("does not read again once it is torn down while it waits to", async () => {
+    const a = makeContext("a")
+    laneState.resume = () => undefined
+    a.coordinator.withWrite(async () => "x").catch(() => {})
+    await advance(LANE_RESUME_RETRY_MS / 2)
+    expect(laneState.resumed).toEqual([HOME])
+
+    a.coordinator.teardown()
+    await advance(READ_AGAIN_MS)
+
+    expect(laneState.resumed).toEqual([HOME])
   })
 
   // Giving the lane back must not cost this context its next write (#1169).
@@ -1790,6 +1825,30 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     await failure
   })
 
+  // A leader that gets no lane says so, and its own uploads hear it. With its
+  // connection unconfirmed it says nothing, and an upload would wait the whole
+  // time it gives a leader to go on with it.
+  it("fails the upload as soon as the next leader has no lane, though it cannot say so", async () => {
+    const { a, b, second } = await uploadingNextToLeader()
+    await second.stamp()
+    const failure = expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+    crash(a, b)
+    await advance(LEASE_WAIT_MS + 2 * TICK_MS)
+    b.liveness.confirmedAgo = LEASE_STOP_MS
+    expect(
+      LEASE_WAIT_MS + 2 * TICK_MS + SLOT_WAIT_TIMEOUT_MS + TICK_MS,
+    ).toBeLessThan(CONTINUE_WITHIN_MS)
+
+    await advance(SLOT_WAIT_TIMEOUT_MS + TICK_MS)
+
+    const stamped = vi.fn()
+    second.stamp().then(stamped, stamped)
+    await advance(0)
+    expect(stamped).toHaveBeenCalledWith(expect.any(PartitionLeaseLostError))
+    second.finish()
+    await failure
+  })
+
   it("takes over from a leader gone silent for an upload that is under way", async () => {
     const { a, b, second } = await uploadingNextToLeader()
     await second.stamp()
@@ -1850,6 +1909,35 @@ describe("BatchWriteCoordinator — two tabs of one browser", () => {
     await expect(second.stamp()).rejects.toThrow(PartitionLeaseLostError)
     second.finish()
     await expect(second.done).rejects.toThrow(PartitionLeaseLostError)
+  })
+
+  // An upload that is open keeps the lane with its leader. One whose context
+  // is gone says nothing any more, and must stop counting, or the lane is
+  // never free again.
+  it("hands its lane over once the context of an open upload has gone silent", async () => {
+    const a = makeTab("a")
+    const c = makeContext("c")
+    const d = makeContext("d", { deviceId: "device-d-1" })
+    await a.coordinator.withWrite(async () => "x")
+    await c.coordinator.withWrite(async () => "z")
+    const other = c.coordinator.withWrite(() => new Promise(() => {}))
+    other.catch(() => {})
+    // A context of A's browser opens an upload, and is closed without a word.
+    browser
+      .openChannel(BATCH_ID)
+      .postMessage({ type: "open", upload: crypto.randomUUID(), wait: "block" })
+    await advance(0)
+    const waiting = d.coordinator.withWrite(async () => "d")
+    const settled = vi.fn()
+    waiting.then(settled, settled)
+
+    await tick(PEER_YIELD_MIN_IDLE_MS + 2 * NEXT_LANE_AFTER_MS, a, d)
+    expect(settled).not.toHaveBeenCalled()
+
+    await tick(UPLOAD_SILENT_MS, a, d)
+    await advance(1000)
+    expect(await waiting).toBe("d")
+    expect(a.coordinator.currentPartition).toBeUndefined()
   })
 
   it("leaves a slot unused that arrives after its deadline, and asks for another", async () => {

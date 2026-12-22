@@ -40,6 +40,7 @@ import { withTimeout } from "../utils/promise"
 import {
   PUBLISHED_COUNTER_READ_TIMEOUT_MS,
   readPublishedCounter,
+  type PublishedCounter,
 } from "./published-counter"
 import type { PostageStamp } from "../schemas"
 import {
@@ -128,6 +129,12 @@ export function createSyncAccount(
     options
 
   /**
+   * Each lane's published counter as it was last read, per batch: what the
+   * next sync shows until its own read ends, and where that read starts.
+   */
+  const publishedCounters = new Map<string, (PublishedCounter | undefined)[]>()
+
+  /**
    * Handle utilization tracking after chunk upload
    */
   async function handleUtilizationUpdate(
@@ -175,33 +182,50 @@ export function createSyncAccount(
     // Calculate new utilization fraction
     const newUtilization = calculateUtilization(utilizationState, stamp.depth)
 
+    const known = publishedCounters.get(batchID.toHex()) ?? []
+    const fullestOf = (lanes: (PublishedCounter | undefined)[]) =>
+      Math.max(
+        newUtilization,
+        ...lanes.map((lane) =>
+          lane
+            ? calculateUtilization(
+                { ...utilizationState, dataCounters: lane.dataCounters },
+                stamp.depth,
+              )
+            : 0,
+        ),
+      )
+    const shown = fullestOf(known)
+
     // Update stamp in store (without triggering sync)
-    postageStampsStore.updateStampUtilization(batchID, newUtilization)
+    postageStampsStore.updateStampUtilization(batchID, shown)
 
     if (!options.appsHaveOwnStorage?.()) return
     // Not awaited: the sync holds a lane meanwhile.
     void Promise.all(
       Array.from({ length: PARTITION_COUNT }, (_, partition) =>
         withTimeout(
-          readPublishedCounter({ bee, ...keys, batchId: batchID, partition }),
+          readPublishedCounter(
+            { bee, ...keys, batchId: batchID, partition },
+            known[partition],
+          ),
           PUBLISHED_COUNTER_READ_TIMEOUT_MS,
           "Reading how full the drive is timed out.",
         ),
       ),
     )
-      .then((lanes) => {
-        const fullest = Math.max(
-          newUtilization,
-          ...lanes.map((lane) =>
-            lane
-              ? calculateUtilization(
-                  { ...utilizationState, dataCounters: lane.dataCounters },
-                  stamp.depth,
-                )
-              : 0,
-          ),
-        )
-        if (fullest > newUtilization) {
+      .then((read) => {
+        // A read that failed, or that found less than was read before, keeps
+        // what was read before: a node reports an entry absent at times, and
+        // published counters only grow.
+        const lanes = read.map((lane, partition) => {
+          const kept = known[partition]
+          const older = (lane?.pointer?.seq ?? 0) < (kept?.pointer?.seq ?? 0)
+          return lane === undefined || older ? kept : lane
+        })
+        publishedCounters.set(batchID.toHex(), lanes)
+        const fullest = fullestOf(lanes)
+        if (fullest > shown) {
           postageStampsStore.updateStampUtilization(batchID, fullest)
         }
       })

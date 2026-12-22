@@ -48,6 +48,7 @@ on:
       - 'ui/tests/worker-faucet.ts'
       - 'ui/playwright.devices.config.ts'
       - '.github/workflows/three-devices.yml'
+      - 'package.json' # pins the cluster's Bee version
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:

@@ -55,9 +55,9 @@ export const STREAM_IDLE_TIMEOUT_MS = 2 * MINUTE
 
 /**
  * The longest an upload's source may stay silent, whatever
- * `requestOptions.timeout` asks: the upload holds the drive's cross-tab write
- * lock for every writer on the device while it waits. A download's reader
- * holds no lock and has no such ceiling.
+ * `requestOptions.timeout` asks: the upload keeps the drive's lane busy while
+ * it waits, and a busy holder does not hand its lane to another device. A
+ * download's reader holds no lane and has no such ceiling.
  */
 export const STREAM_SOURCE_IDLE_MAX_MS = 10 * MINUTE
 

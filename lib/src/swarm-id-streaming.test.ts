@@ -631,9 +631,9 @@ describe("streaming across the bridge", () => {
   })
 
   /**
-   * Give the proxy a drive whose writes queue on its cross-tab lock, as a
-   * coordinator's do, and land on the stand-in node. `onLock` hears each
-   * write as it takes the lock, by the request id it runs for.
+   * Give the proxy a drive whose writes wait for each other, as a
+   * coordinator's do for a lane, and land on the stand-in node. `onLock`
+   * hears each write as its turn comes, by the request id it runs for.
    */
   const attachLockedDrive = (onLock?: (requestId: string) => void) => {
     const queue = new FakeWriteQueue()
@@ -853,7 +853,7 @@ describe("streaming across the bridge", () => {
       expectNothingLeftBehind()
     })
 
-    it(`gives the lock up at the next file once it has held it ${LANE_YIELD_AFTER_MS}ms, and lands on the root one session gives`, async () => {
+    it(`ends its write at the next file once it has run ${LANE_YIELD_AFTER_MS}ms, and lands on the root one write gives`, async () => {
       const quick = await client.uploadFiles(FOLDER, PLAIN)
       startRecording()
       fetchSpy.mockClear()

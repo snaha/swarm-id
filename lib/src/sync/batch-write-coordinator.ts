@@ -386,6 +386,7 @@ export class BatchWriteCoordinator {
         this.send(message)
         this.follower.receive(message)
       },
+      leader: this.id,
       nameOf: (hold) => this.holdName(hold),
       isOwn: (name) => name.startsWith(this.holdName("")),
       begin: (wait) => this.holdFor(wait),
@@ -652,7 +653,7 @@ export class BatchWriteCoordinator {
 
   private onLead(): void {
     this.readOnly = false
-    this.follower.ledHere()
+    this.follower.ledHere(this.id)
     this.announce()
     for (const wake of [...this.leadWaiters]) wake()
     // Not for a write only: the next one should not have to wait.
@@ -1181,6 +1182,7 @@ export class BatchWriteCoordinator {
             break
           }
           await sleep(LANE_RESUME_RETRY_MS)
+          if (this.disposed || !lane.holds()) break
         }
         reports = await reporting
       } catch (error) {

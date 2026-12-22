@@ -313,6 +313,70 @@ describe("createSyncAccount", () => {
       ).toEqual([0, 1])
     })
 
+    // The read takes seconds, and fails at times.
+    it("goes on showing what the lanes published last while it reads them again", async () => {
+      vi.mocked(readPublishedCounter).mockImplementation(
+        async ({ partition }) => published(partition),
+      )
+      const stores = createMockStores()
+      const syncAccount = createSyncAccount({
+        bee: createMockBee(),
+        ...stores,
+        utilizationStore: {} as UtilizationStoreDB,
+        appsHaveOwnStorage: () => true,
+      })
+      await syncAccount(TEST_ETH_ADDRESS_HEX)
+      await vi.waitFor(() => expect(used(stores)).toBe(PUBLISHED))
+      const reads = vi.mocked(readPublishedCounter)
+      reads.mockClear()
+      reads.mockRejectedValue(new Error("offline"))
+      const shown = vi.mocked(stores.postageStampsStore.updateStampUtilization)
+      shown.mockClear()
+
+      await syncAccount(TEST_ETH_ADDRESS_HEX)
+
+      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+      expect(shown.mock.calls.map(([, share]) => share)).toEqual([PUBLISHED])
+      expect(reads.mock.calls.map(([, known]) => known)).toEqual([
+        published(0),
+        published(1),
+      ])
+    })
+
+    // A node reports an entry absent at times, and the lane then reads as
+    // one nothing was published on. Published counters only grow.
+    it("keeps a lane's counter over a read that fails or finds an older entry", async () => {
+      const at = (partition: number, seq: number) => ({
+        ...published(partition),
+        pointer: { seq, referenceHex: "ab".repeat(32) },
+      })
+      const reads = vi.mocked(readPublishedCounter)
+      reads.mockImplementation(async ({ partition }) => at(partition, 3))
+      const stores = createMockStores()
+      const syncAccount = createSyncAccount({
+        bee: createMockBee(),
+        ...stores,
+        utilizationStore: {} as UtilizationStoreDB,
+        appsHaveOwnStorage: () => true,
+      })
+      await syncAccount(TEST_ETH_ADDRESS_HEX)
+      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+
+      reads.mockImplementation(async ({ partition }) =>
+        partition === 0 ? undefined : published(0),
+      )
+      await syncAccount(TEST_ETH_ADDRESS_HEX)
+      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4))
+      reads.mockClear()
+      await syncAccount(TEST_ETH_ADDRESS_HEX)
+      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+
+      expect(reads.mock.calls.map(([, known]) => known)).toEqual([
+        at(0, 3),
+        at(1, 3),
+      ])
+    })
+
     it("keeps its own count when the published counters cannot be read", async () => {
       vi.mocked(readPublishedCounter).mockRejectedValue(new Error("offline"))
       const stores = createMockStores()

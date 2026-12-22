@@ -67,8 +67,8 @@ export class DriveWritePath {
   }
 
   /**
-   * The write path (lock + partition lease + stamp flush) for this
-   * account+batch. Undefined before `attach`, and again after `teardown`.
+   * The write path (the leading context, its lane and the published counter)
+   * for this account+batch. Undefined before `attach`, and again after `teardown`.
    */
   get coordinator(): BatchWriteCoordinator | undefined {
     return this._coordinator

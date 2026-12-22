@@ -1,7 +1,7 @@
 # Account state — the nested account document and how it converges across devices
 
 Status: **implemented.** This describes the current account-state model and its multi-device sync. The
-_write coordination_ it rides on (the cross-tab lock + partition lease) is documented separately in
+_write coordination_ it rides on (the context that leads its browser + the lane it holds) is documented separately in
 [`BatchWriteCoordinator.md`](./BatchWriteCoordinator.md); the postage partitioning scheme it shares a
 batch with is in [`Postage-Batch-Partitioning.md`](./Postage-Batch-Partitioning.md); the live channel
 that carries the same snapshot between the account's open contexts ahead of the feeds is in
@@ -114,7 +114,7 @@ local mutation — never on a read/fold — so write amplification is bounded an
 
 ## Write path
 
-Both writers go through `BatchWriteCoordinator.withWrite` (cross-tab lock + partition lease) →
+Both writers go through `BatchWriteCoordinator.withWrite` (the leading context + its lane) →
 `publishDeviceState` (`writeDeviceState` = upload the encrypted snapshot blob + advance this device's epoch
 feed; then `onChunksUploaded` utilisation hook; then `ensureInRoster`):
 
@@ -204,8 +204,9 @@ or it cannot be diluted, and none at all when there is no live default drive.
    any device can sign any of the account's feeds. The scheme guarantees **convergence, not BFT** — a
    device that holds the key but ignores the protocol can corrupt state; defending against that is out of
    scope. This is what lets all feeds share one owner and be distinguished by topic.
-2. **Loosely-synchronized clocks (~seconds).** The LWW merges and the partition lease TTLs lean on
-   wall-clock timestamps; devices must agree to within a few seconds.
+2. **Loosely-synchronized clocks (~seconds).** The LWW merges lean on wall-clock timestamps; devices
+   must agree to within a few seconds. A lane's hold counts elapsed time only, and needs clocks that
+   run at about the same rate (`models/bus-lease`).
 3. **Adding/removing a device is far rarer than using existing ones.** The roster is touched only on a
    membership change; the per-device state feeds carry all high-frequency data. So the residual gateway
    latency for a _fresh_ roster entry (a newly-added device becoming discoverable within ~a minute) is

@@ -42,6 +42,16 @@ describe("LocalAccountSchemaV1 encryptedSeed", () => {
     ).toBe(true)
   })
 
+  // A batch is always split into lanes (#1199).
+  it("rejects an account whose batches are not split into lanes", () => {
+    expect(
+      LocalAccountSchemaV1.safeParse({
+        ...serializedAccount("aabbccdd"),
+        partitionCount: 1,
+      }).success,
+    ).toBe(false)
+  })
+
   it.each([
     ["an empty string", ""],
     ["an odd-length hex string", "abc"],

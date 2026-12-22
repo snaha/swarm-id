@@ -43,6 +43,109 @@ async function uploading() {
   return { follower, upload, asks, grant }
 }
 
+describe("BatchFollower — an upload that waits to be acknowledged", () => {
+  // A leader says "opened" again for an upload it knows that asks to be
+  // opened, and that says nothing of its counter.
+  it("is not acknowledged by hearing again that it is open", async () => {
+    const { follower, upload } = await uploading()
+    const acknowledged = vi.fn()
+    void upload.commit().then(acknowledged)
+
+    follower.receive({ type: "opened", upload: upload.id, hold: "old" })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(acknowledged).not.toHaveBeenCalled()
+
+    follower.receive({ type: "committed", upload: upload.id })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(acknowledged).toHaveBeenCalled()
+  })
+})
+
+describe("BatchFollower — an upload that is failed", () => {
+  const LANE = { partition: 0, hold: "old", readOnly: false }
+
+  // A leader that was frozen can answer for an upload after another leads.
+  it("takes it from the leader it has, and from no other", async () => {
+    const { follower, upload } = await uploading()
+    follower.receive({ type: "leading", leader: "next", ...LANE })
+    const failed = vi.fn()
+    upload.assignSlot(3).catch(failed)
+    const failure = {
+      upload: upload.id,
+      reason: "lane-lost" as const,
+      message: "",
+    }
+
+    follower.receive({ type: "failed", leader: "gone", ...failure })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).not.toHaveBeenCalled()
+
+    follower.receive({ type: "failed", leader: "next", ...failure })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).toHaveBeenCalled()
+  })
+})
+
+describe("BatchFollower — an upload that is failed, before and by itself", () => {
+  const failure = { reason: "not-connected" as const, message: "" }
+
+  // A leader with no confirmed connection does not say that it leads, and
+  // says "failed" once.
+  it("takes it from any leader while no leader has opened it", async () => {
+    const follower = new BatchFollower({
+      send: () => {},
+      errorOf: (_reason, message) => new Error(message),
+      onLeaderChange: () => {},
+      onLeaderSilent: () => true,
+    })
+    follower.receive({
+      type: "leading",
+      leader: "gone",
+      partition: 0,
+      hold: "old",
+      readOnly: false,
+    })
+    const upload = follower.begin("block")
+    const failed = vi.fn()
+    upload.open().catch(failed)
+
+    follower.receive({
+      type: "failed",
+      leader: "next",
+      upload: upload.id,
+      ...failure,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(failed).toHaveBeenCalled()
+  })
+
+  it("takes it from its own context once that leads, and from no other", async () => {
+    const { follower, upload } = await uploading()
+    follower.ledHere("me")
+    const failed = vi.fn()
+    upload.assignSlot(3).catch(failed)
+
+    follower.receive({
+      type: "failed",
+      leader: "gone",
+      upload: upload.id,
+      ...failure,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).not.toHaveBeenCalled()
+
+    follower.receive({
+      type: "failed",
+      leader: "me",
+      upload: upload.id,
+      ...failure,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(failed).toHaveBeenCalled()
+  })
+})
+
 describe("BatchFollower — an upload whose leader is gone", () => {
   it("takes no slot of a hold it has reported on, and asks the next one for it", async () => {
     const { follower, upload, asks, grant } = await uploading()

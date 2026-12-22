@@ -766,6 +766,25 @@ describe("LaneState — a holder's resume and publish", () => {
       expect(reads).not.toHaveBeenCalled()
     })
 
+    // A search can end below the newest entry while a node reports that one
+    // absent. Whoever is told "the newest there is" does not search again.
+    it("names an entry as the newest there is only once it wrote it, or resumed it as that", async () => {
+      const holder = makeLaneState()
+      const counter = (await holder.resume()) ?? new Uint32Array(NUM_BUCKETS)
+      expect(holder.publishedPointer).toBeUndefined()
+      await holder.publish(counter)
+      const named = holder.publishedPointer
+      expect(named).toMatchObject({ seq: 1, exact: true })
+
+      const searched = makeLaneState()
+      await searched.resume()
+      expect(searched.publishedPointer).toMatchObject({ seq: 1, exact: false })
+
+      const told = makeLaneState()
+      await told.resume(1, named?.referenceHex, true)
+      expect(told.publishedPointer).toMatchObject({ seq: 1, exact: true })
+    })
+
     it("knows of no entry on a lane nothing was published on", async () => {
       const state = makeLaneState()
       expect(state.publishedSeq).toBeUndefined()
@@ -908,6 +927,44 @@ describe("LaneState — a holder's resume and publish", () => {
       )
       expect(await state.resume()).toBeUndefined()
     })
+  })
+
+  // Reading a lane's state takes a while, and what the browser remembers is
+  // looked at when the read begins.
+  it("does not resume below an entry another context published while it read", async () => {
+    const rows = new Map<string, unknown>()
+    const state = makeLaneStateOf(await makeRememberingStamper(rows))
+    const counter = (await state.resume()) ?? new Uint32Array(NUM_BUCKETS)
+    counter[100] = 1
+    await state.publish(counter)
+    const other = makeLaneStateOf(await makeRememberingStamper(rows))
+    const later = (await other.resume()) ?? new Uint32Array(NUM_BUCKETS)
+    later[100] = 2
+
+    const read = downloadData.downloadEncryptedSOC
+    let published: Promise<void> | undefined
+    vi.spyOn(downloadData, "downloadEncryptedSOC").mockImplementation(
+      async (...args) => {
+        published ??= other.publish(later)
+        await published
+        const soc = await read(...args)
+        const { seq } = JSON.parse(new TextDecoder().decode(soc.payload))
+        if (seq === 2) throw notFound()
+        return soc
+      },
+    )
+
+    expect(await state.resume()).toBeUndefined()
+    expect(published).toBeDefined()
+  })
+
+  it("remembers the newer of two entries, whichever is written last", async () => {
+    const stamper = await makeRememberingStamper()
+
+    await stamper.setSyncedPointer(0, { seq: 9, referenceHex: "bb".repeat(64) })
+    await stamper.setSyncedPointer(0, { seq: 4, referenceHex: "aa".repeat(64) })
+
+    expect((await stamper.getSyncedPointer(0))?.seq).toBe(9)
   })
 
   // Each lane's entry is one field of a record the contexts share.

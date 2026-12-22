@@ -85,6 +85,8 @@ export const SlotMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("failed"),
     ...uploadField,
+    /** Who says so. An upload takes it from its own leader only. */
+    leader: IdSchema,
     reason: z.enum(["lane-lost", "contended", "not-connected", "other"]),
     message: z.string(),
   }),

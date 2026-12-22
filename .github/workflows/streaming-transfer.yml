@@ -43,6 +43,7 @@ on:
       - 'ui/playwright.devices.config.ts'
       - 'ui/playwright.streaming.config.ts'
       - '.github/workflows/streaming-transfer.yml'
+      - 'package.json' # pins the cluster's Bee version
   schedule:
     - cron: '47 3 * * *'
   workflow_dispatch:
