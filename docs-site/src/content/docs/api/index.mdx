@@ -1381,7 +1381,7 @@ const payload = data.slice(0, Number(span))
 
 ## Feed (`client.feed`)
 
-Feeds come in two kinds, epoch and sequential, each with its own reader and writer. `createManifest` gives either kind a stable reference.
+Feeds come in two kinds, epoch and sequential, each with its own reader and writer. `createManifest` gives a sequential feed a stable reference.
 
 Epoch feeds provide time-indexed updates backed by Single Owner Chunks (SOCs). Feed updates are addressed by `(topic, owner)` and can be looked up by timestamp. The interface mirrors sequential feeds with upload and download helpers.
 

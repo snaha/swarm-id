@@ -105,7 +105,7 @@
     />
 
     {#if isManifestCompat}
-      <FeedManifest {topic} {isEpoch} {feedOwner} />
+      <FeedManifest {topic} {feedOwner} />
     {/if}
   </CardContent>
 </Card>

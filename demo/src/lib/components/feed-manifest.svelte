@@ -16,11 +16,10 @@
 
   interface Props {
     topic: string
-    isEpoch: boolean
     feedOwner: string
   }
 
-  let { topic, isEpoch, feedOwner }: Props = $props()
+  let { topic, feedOwner }: Props = $props()
 
   let encryptManifest = $state(false)
   let result = $state<ResultData | undefined>(undefined)
@@ -244,19 +243,9 @@
     </div>
   </div>
 
-  <Button
-    onclick={handleCreateManifest}
-    disabled={!clientStore.canUpload || isEpoch}
-    class="w-full"
-  >
+  <Button onclick={handleCreateManifest} disabled={!clientStore.canUpload} class="w-full">
     Create Feed Manifest
   </Button>
-
-  {#if isEpoch}
-    <p class="text-xs text-muted-foreground">
-      Feed manifests don't work with epoch feeds (/bzz endpoint doesn't support them)
-    </p>
-  {/if}
 
   {#if showTestButtons}
     <Button onclick={handleTestManifest} class="w-full" variant="outline">
