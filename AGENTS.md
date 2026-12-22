@@ -147,6 +147,7 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 
 - Use [conventional commits](https://www.conventionalcommits.org/) (e.g. `feat:`, `fix:`, `chore:`)
 - Keep PR titles and descriptions concise
+- No tool attribution: a commit has no `Co-Authored-By` trailer for an AI assistant, and no commit message, PR description, review or comment names the tool that wrote it (no "Generated with Claude Code" line)
 - Omit the issue number from branch names and titles
 - When a PR resolves an issue, reference it with a closing keyword (e.g. `Closes #53`) so GitHub closes the issue automatically on merge
 - Keep a **linear history**: rebase onto `main` to update a branch or resolve a conflict — never merge `main` into the branch. Rebasing a branch that is already pushed ends in `git push --force-with-lease`.
