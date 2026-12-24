@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.10.0](https://github.com/snaha/swarm-id/compare/sites-v0.9.0...sites-v0.10.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **lib:** `client.feed.createManifest` no longer takes `feedType`.
+* **lib:** one tab per browser and batch leads, the others upload on its slots ([#1209](https://github.com/snaha/swarm-id/issues/1209))
+* **lib:** every batch is split into lanes, and saved counters are plain rows ([#1199](https://github.com/snaha/swarm-id/issues/1199))
+* Bee 2.8.5 or newer is the supported version; older nodes are untested.
+* Bee 2.8.4 or newer is required. useWebSocket uploads fail on an older node, and are always direct: deferred: true or a tag with useWebSocket is refused with invalid-request, as pin already was.
+
+### Features
+
+* **lib:** an upload goes on when the tab that leads it closes ([#1212](https://github.com/snaha/swarm-id/issues/1212)) ([d786d4e](https://github.com/snaha/swarm-id/commit/d786d4e6f3e0b77a60139b8ab35cbed73ae02ff5))
+* **lib:** one tab per browser and batch leads, the others upload on its slots ([#1209](https://github.com/snaha/swarm-id/issues/1209)) ([0a26e19](https://github.com/snaha/swarm-id/commit/0a26e19689df74105c5224efd5de01716ab96aa0))
+* require Bee 2.8.4, on bee-js 14 and core-sdk 2 ([#1140](https://github.com/snaha/swarm-id/issues/1140)) ([7c734f5](https://github.com/snaha/swarm-id/commit/7c734f5c17382678091c4ce2ba5f856af089dddb))
+
+
+### Bug Fixes
+
+* a drive purchase mined ahead of an equal one no longer runs out of gas ([#1206](https://github.com/snaha/swarm-id/issues/1206)) ([f94fa36](https://github.com/snaha/swarm-id/commit/f94fa36ca09fb713a4495805639bf65f373396d7))
+* a payment covers all the gas its operation needs ([#1232](https://github.com/snaha/swarm-id/issues/1232)) ([7380b3e](https://github.com/snaha/swarm-id/commit/7380b3e0af178b8785a3dfdae2063689eb5f159a))
+* count what apps upload in a drive's used share where storage is partitioned ([#1217](https://github.com/snaha/swarm-id/issues/1217)) ([aba12c5](https://github.com/snaha/swarm-id/commit/aba12c57cc3844e05343ade2c38316015c422fca)), closes [#1215](https://github.com/snaha/swarm-id/issues/1215)
+* **deps:** take core-sdk 2.1.1, which keeps hashing fast on the dev server ([#1198](https://github.com/snaha/swarm-id/issues/1198)) ([7bf3e16](https://github.com/snaha/swarm-id/commit/7bf3e16c0a3d0e44527f48f57e50259976eefa9b))
+* **deps:** take parse5 8.1.1 for the surrogate-pair crash ([#1238](https://github.com/snaha/swarm-id/issues/1238)) ([03ec11f](https://github.com/snaha/swarm-id/commit/03ec11f84b37430a3bf0bc20ced97562c8f10685))
+* **deps:** take semver 7.8.6 for the range-parsing ReDoS ([#1200](https://github.com/snaha/swarm-id/issues/1200)) ([0570431](https://github.com/snaha/swarm-id/commit/0570431265fa4e01cf53a1b62af326cd8e48f223))
+* **deps:** take the fixed domutils, es-toolkit and postcss-selector-parser ([#1240](https://github.com/snaha/swarm-id/issues/1240)) ([f923b97](https://github.com/snaha/swarm-id/commit/f923b97b59a06df27bf13dac9d321ea3e1de24c1))
+* follow-ups from the lane stack's review ([#1233](https://github.com/snaha/swarm-id/issues/1233)) ([8779823](https://github.com/snaha/swarm-id/commit/8779823e8362737b74c9c3e14462c9c6ff85ad94))
+* **lib:** a device that knows of no other writes the first roster slot ([#1196](https://github.com/snaha/swarm-id/issues/1196)) ([c1d8fd3](https://github.com/snaha/swarm-id/commit/c1d8fd31fe7cd73e55db1297d76b33b2eadfdab4))
+* **lib:** a feed manifest is always a Sequence one ([#1229](https://github.com/snaha/swarm-id/issues/1229)) ([103de66](https://github.com/snaha/swarm-id/commit/103de66bef92ed6a712e88a58e611d8dd6652ea4)), closes [#1228](https://github.com/snaha/swarm-id/issues/1228)
+* **lib:** a handover reads no pointer entry, and a refused read is tried again ([#1173](https://github.com/snaha/swarm-id/issues/1173)) ([d54fe1b](https://github.com/snaha/swarm-id/commit/d54fe1b4dcbe03d7ba86d6fb4658e8709d4278ed))
+* **lib:** a partitioned session is saved before its write path is built ([#1221](https://github.com/snaha/swarm-id/issues/1221)) ([a168c9a](https://github.com/snaha/swarm-id/commit/a168c9af01e3c2fdee595ad1cf5416a6f309a269))
+* **lib:** no context resumes a lane below the newest entry its browser remembers ([#1174](https://github.com/snaha/swarm-id/issues/1174)) ([03f6454](https://github.com/snaha/swarm-id/commit/03f64544125aa13471c4dd1696216b8410485b9f))
+* **lib:** the state-pointer search waits for a late miss, and for fewer of them ([#1197](https://github.com/snaha/swarm-id/issues/1197)) ([64dbaae](https://github.com/snaha/swarm-id/commit/64dbaaee75d488ea204df4d75b15188f94c16bea))
+* **ui:** take svelte-check 4.8.1, which reports errors under TypeScript 6 ([#1227](https://github.com/snaha/swarm-id/issues/1227)) ([3b6ddb5](https://github.com/snaha/swarm-id/commit/3b6ddb5567ab07709f0ba97b41e04c3b95b8fb44))
+
+
+### Miscellaneous Chores
+
+* require Bee 2.8.5 ([#1211](https://github.com/snaha/swarm-id/issues/1211)) ([af3f6e2](https://github.com/snaha/swarm-id/commit/af3f6e2e18bdfde234c3950b4bf20cb5c1d38523))
+
+
+### Code Refactoring
+
+* **lib:** every batch is split into lanes, and saved counters are plain rows ([#1199](https://github.com/snaha/swarm-id/issues/1199)) ([9aae562](https://github.com/snaha/swarm-id/commit/9aae562ce4bcd492188684da56b198e5d5dc12ca))
+
 ## [0.9.0](https://github.com/snaha/swarm-id/compare/sites-v0.8.2...sites-v0.9.0) (2026-12-15)
 
 
