@@ -7,6 +7,17 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-27 `scripts/` is gone
+
+**Context.** `scripts/` held one-off benchmarks outside the workspace, with its own lockfile. The last
+one went with #1035, which left a manifest and a lockfile that nothing ran, one bee-js major behind.
+
+**Decision.** The folder is deleted. This ends the 2026-12-07 entry on its place in the dependency
+audit: the workspace lockfile is the only one.
+
+**Why.** A dependency nothing uses still has to be bumped, and a lockfile outside the workspace is the
+one a bump misses.
+
 ## 2026-12-21 An entry is named the newest only by who wrote it or was told so
 
 **Context.** A holder that hands its lane over names its entry as `exact`, and the next holder
