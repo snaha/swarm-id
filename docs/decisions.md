@@ -7,17 +7,6 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
-## 2026-12-27 `scripts/` is gone
-
-**Context.** `scripts/` held one-off benchmarks outside the workspace, with its own lockfile. The last
-one went with #1035, which left a manifest and a lockfile that nothing ran, one bee-js major behind.
-
-**Decision.** The folder is deleted. This ends the 2026-12-07 entry on its place in the dependency
-audit: the workspace lockfile is the only one.
-
-**Why.** A dependency nothing uses still has to be bumped, and a lockfile outside the workspace is the
-one a bump misses.
-
 ## 2026-12-21 An entry is named the newest only by who wrote it or was told so
 
 **Context.** A holder that hands its lane over names its entry as `exact`, and the next holder
@@ -684,19 +673,6 @@ app's page.
 **Why.** Revoking there takes a typed confirmation; the connect screen is one an app can reopen
 at will, so it must not be the cheaper way to narrow a grant. Writing nothing when nothing
 changed keeps a stale screen from overwriting a change made on another device.
-
-## 2026-12-07 `scripts/` is not in the dependency audit
-
-**Context.** `scripts/` has its own lockfile outside the workspace, so neither the root
-overrides nor `pnpm audit` (`.github/workflows/audit.yml`) reach it. Its ws and zod sat on
-versions with high advisories until Dependabot's alerts were read (#1137).
-
-**Decision.** The audit stays on the workspace lockfile. `scripts/` relies on Dependabot,
-which already watches its lockfile, and a fix there is a re-resolve of that lockfile.
-
-**Why.** The audit gates the npm publish and both production deploys, and `scripts/` ships
-in none of them: an advisory in a benchmark would block a release for nothing. Dependabot
-already found these; what was missing was acting on the alerts, not detecting them.
 
 ## 2026-12-07 A restored session ends only on an end newer than its connection
 
