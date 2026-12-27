@@ -42,6 +42,7 @@ export default defineConfig({
     '**/two-drives.test.ts',
     '**/delete-account.test.ts',
     '**/drive-dilute-upload.test.ts',
+    '**/drive-usage.test.ts',
     '**/webkit-partitioned.test.ts',
   ],
   fullyParallel: false,

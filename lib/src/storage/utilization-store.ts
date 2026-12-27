@@ -57,12 +57,15 @@ const DB_NAME = "swarm-utilization-store"
 const DB_VERSION = 5
 const CHUNKS_STORE = "chunks"
 const METADATA_STORE = "metadata"
+/** Where the browser's contexts say that they saved a batch's counters */
+const SAVED_CHANNEL = "swarm-utilization-saved"
 
 /**
  * Manages IndexedDB cache for batch utilization chunks
  */
 export class UtilizationStoreDB {
   private db: IDBDatabase | undefined
+  private savedChannel: BroadcastChannel | undefined
 
   /**
    * Open the IndexedDB database
@@ -220,10 +223,33 @@ export class UtilizationStoreDB {
     })
   }
 
+  /** Tell every context that shares this storage that a batch's rows changed. */
+  announceSaved(batchId: string): void {
+    if (typeof BroadcastChannel === "undefined") return
+    this.savedChannel ??= new BroadcastChannel(SAVED_CHANNEL)
+    this.savedChannel.postMessage(batchId)
+  }
+
+  /**
+   * Hear of every batch whose rows were saved, by this context as well.
+   * Returns the way to stop.
+   */
+  onSaved(handler: (batchId: string) => void): () => void {
+    if (typeof BroadcastChannel === "undefined") return () => {}
+    // A channel does not deliver to itself, so not the one announced on.
+    const channel = new BroadcastChannel(SAVED_CHANNEL)
+    channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (typeof data === "string") handler(data)
+    }
+    return () => channel.close()
+  }
+
   /**
    * Close the database connection
    */
   close(): void {
+    this.savedChannel?.close()
+    this.savedChannel = undefined
     if (this.db) {
       this.db.close()
       this.db = undefined

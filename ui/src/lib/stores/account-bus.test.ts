@@ -494,4 +494,51 @@ describe('accountBusStore', () => {
 
     expect(transports).toHaveLength(0)
   })
+
+  // Where an app keeps its storage apart, this is all that says it uploaded.
+  describe("the entries of the account's lanes", () => {
+    const entry = (accountId: string) => ({
+      type: 'lane-seq',
+      accountId,
+      batchId: BATCH_ID_HEX,
+      partition: 1,
+      from: 'peer-app',
+      seq: 3,
+      referenceHex: 'ab'.repeat(32),
+    })
+
+    it('reach a listener, in whichever room this tab is by then', async () => {
+      const heard = vi.fn()
+      const stop = accountBusStore.onLaneEntry(heard)
+      const account = makeAccount()
+      accountBusStore.join(account)
+      await settle()
+
+      transports[0].deliver?.(entry(account.id.toHex()))
+      expect(heard.mock.calls).toEqual([
+        [
+          {
+            batchId: BATCH_ID_HEX,
+            partition: 1,
+            pointer: { seq: 3, referenceHex: 'ab'.repeat(32) },
+          },
+        ],
+      ])
+
+      stop()
+      transports[0].deliver?.({ ...entry(account.id.toHex()), seq: 4 })
+      expect(heard).toHaveBeenCalledTimes(1)
+    })
+
+    it('are not taken from a message naming another account', async () => {
+      const heard = vi.fn()
+      const stop = accountBusStore.onLaneEntry(heard)
+      accountBusStore.join(makeAccount())
+      await settle()
+
+      transports[0].deliver?.(entry('bb'.repeat(20)))
+      expect(heard).not.toHaveBeenCalled()
+      stop()
+    })
+  })
 })

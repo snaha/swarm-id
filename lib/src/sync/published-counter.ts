@@ -27,6 +27,10 @@ export interface PublishedCounter {
  *
  * Pass the `known` result of an earlier read: when nothing newer was
  * published, it is returned without downloading the counter again.
+ *
+ * Pass the `newest` entry when its writer said which it is (`lane-seq` on the
+ * account bus): the state is read from its reference, and no entry is looked
+ * for.
  */
 export async function readPublishedCounter(
   opts: {
@@ -35,10 +39,13 @@ export async function readPublishedCounter(
     swarmEncryptionKey: Uint8Array
     batchId: BatchId
     partition: number
+    newest?: StatePointer
   },
   known?: PublishedCounter,
 ): Promise<PublishedCounter | undefined> {
-  const { bee, backupSigner, swarmEncryptionKey, batchId, partition } = opts
+  const { bee, backupSigner, swarmEncryptionKey, batchId, partition, newest } =
+    opts
+  if (newest && known?.pointer && known.pointer.seq >= newest.seq) return known
   const state = await readPartitionState(
     {
       bee,
@@ -46,6 +53,7 @@ export async function readPublishedCounter(
       swarmEncryptionKey,
       batchId,
       partition,
+      prefetchedPointer: newest && { pointer: newest, inconclusive: false },
     },
     known?.pointer,
   )

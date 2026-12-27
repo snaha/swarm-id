@@ -157,6 +157,7 @@ server and Swarm:
 | Account data            | the shared `localStorage` and its storage events; a partitioned iframe's own session record                | `account-delta` on the bus; the Swarm feeds (`Account-State.md`) |
 | Who writes a batch      | a Web Lock picks the context that leads; the others get slots from it on a `BroadcastChannel` of the batch | the lane messages, through the signaling server                  |
 | A lane's counter        | in the leader's memory; the rows saved in IndexedDB are a cache and decide no slot                         | the partition state published on Swarm                           |
+| How full a drive is     | the saved rows, and a `BroadcastChannel` that says when some were saved                                    | the published state; the account data, at its next change        |
 | That a context is alive | the leader's word on the batch's channel                                                                   | the server's room and its ticks; `presence` for the list         |
 
 The leader, the slots and the takeover are in

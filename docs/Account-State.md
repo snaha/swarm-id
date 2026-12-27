@@ -116,10 +116,10 @@ local mutation — never on a read/fold — so write amplification is bounded an
 
 Both writers go through `BatchWriteCoordinator.withWrite` (the leading context + its lane) →
 `publishDeviceState` (`writeDeviceState` = upload the encrypted snapshot blob + advance this device's epoch
-feed; then `onChunksUploaded` utilisation hook; then `ensureInRoster`):
+feed; then `ensureInRoster`):
 
 - **Oneshot (SwarmID UI)** — `sync-account.ts`: `getAccountStateSnapshot` → `accountStateToDeviceView` →
-  `coordinator.withWrite(target => publishDeviceState({ …, view, target, onChunksUploaded }), { wait: "skip" })`.
+  `coordinator.withWrite(target => publishDeviceState({ …, view, target }), { wait: "skip" })`.
 - **Persistent (proxy)** — `swarm-id-proxy.ts`: `schedulePublish` (debounced) on two triggers —
   `"acquired"` (`onLeaseAcquired`, announces a newly-joining device) and `"change"` (a local
   identity/stamp/rename delta) — runs `runAccountStatePublish` → `buildAccountStateSnapshotForPublish` →

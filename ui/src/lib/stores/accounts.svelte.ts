@@ -19,6 +19,8 @@ import {
   mergeAccountSettings,
   serializePostageStamp,
   stampClocks,
+  utilizationAtDepth,
+  withHigherUtilization,
 } from '@snaha/swarm-id/internal'
 
 import { browser } from '$app/env'
@@ -162,7 +164,7 @@ export class Account {
     this.defaultPostageStampBatchID = record.defaultPostageStampBatchID
     this.devices = record.devices
     this.connectedApps = record.connectedApps
-    this.postageStamps = record.postageStamps
+    this.postageStamps = this.#keepingUtilization(record.postageStamps)
     this.accountNameAt = record.accountNameAt
     this.defaultStampAt = record.defaultStampAt
     this.settingsAt = record.settingsAt
@@ -170,6 +172,17 @@ export class Account {
     this.deletedAt = record.deletedAt
     this.lastModified = record.lastModified
     this.partitionCount = record.partitionCount
+  }
+
+  /**
+   * `stamps` with the used share this tab read where that is the higher one:
+   * a reading is not written to the record (`updateStampUtilization`).
+   */
+  #keepingUtilization(stamps: PostageStamp[]): PostageStamp[] {
+    return stamps.map((stamp) => {
+      const mine = this.postageStamps.find(({ batchID }) => batchID.equals(stamp.batchID))
+      return mine ? withHigherUtilization(stamp, mine) : stamp
+    })
   }
 
   /**
@@ -538,7 +551,8 @@ export class Account {
    * `createdAt` is left untouched (the "purchased on" date stays stable);
    * `updatedAt` carries the edit through the merge so it propagates to other
    * devices instead of tying with stale copies, and doubles as the instant the
-   * patched `batchTTL` was measured.
+   * patched `batchTTL` was measured. A changed depth rescales `utilization`:
+   * the same chunks fill less of a bigger drive.
    */
   updateStamp(
     batchID: BatchId,
@@ -547,11 +561,37 @@ export class Account {
     const now = Date.now()
     this.postageStamps = this.postageStamps.map((stamp) =>
       stamp.batchID.equals(batchID) && stamp.deletedAt === undefined
-        ? { ...stamp, ...patch, updatedAt: now }
+        ? {
+            ...stamp,
+            ...patch,
+            utilization: utilizationAtDepth(
+              stamp.utilization,
+              stamp.depth,
+              patch.depth ?? stamp.depth,
+            ),
+            updatedAt: now,
+          }
         : stamp,
     )
     this.lastModified = now
     this.#commit()
+  }
+
+  /**
+   * Raise a stamp's used share to `utilization`, read at `depth`. A lower
+   * reading is not news: a batch only fills up. In this tab's memory only, to
+   * be saved with the account's next change: each write of the record makes
+   * the account's other tabs publish it, and they read the figure themselves
+   * (`drive-usage-watch.ts`).
+   */
+  updateStampUtilization(batchID: BatchId, utilization: number, depth: number) {
+    const stamp = this.stamps.find((live) => live.batchID.equals(batchID))
+    if (!stamp) return
+    const raised = withHigherUtilization(stamp, { ...stamp, utilization, depth })
+    if (raised === stamp) return
+    this.postageStamps = this.postageStamps.map((existing) =>
+      existing === stamp ? raised : existing,
+    )
   }
 
   /** True when the account still has a live (non-tombstoned) stamp for `batchID`. */
@@ -600,19 +640,10 @@ export class Account {
   // DEV-ONLY MUTATORS
   //
   // Consumed exclusively by the local-only /dev tooling (`routes/dev`,
-  // `lib/dev`) and the sync engine: refreshing a stamp's volatile utilization
-  // and folding a hand-triggered Swarm refresh. The shipping app never calls
-  // these. They live on the class (not a `lib/dev` free function) because they
-  // need the private `#commit` seam.
+  // `lib/dev`) and the sync engine: folding a hand-triggered Swarm refresh.
+  // They live on the class (not a `lib/dev` free function) because they need
+  // the private `#commit` seam.
   // ==========================================================================
-
-  /** Update a stamp's volatile utilization in place, WITHOUT firing sync. */
-  updateStampUtilization(batchID: BatchId, utilization: number) {
-    this.postageStamps = this.postageStamps.map((stamp) =>
-      stamp.batchID.equals(batchID) ? { ...stamp, utilization } : stamp,
-    )
-    this.#commit({ skipSync: true })
-  }
 
   /**
    * Apply state merged from a Swarm refresh, WITHOUT re-publishing (the data
@@ -641,7 +672,9 @@ export class Account {
     const wasDeleted = this.deleted
     if (fields.devices) this.devices = fields.devices
     if (fields.connectedApps) this.connectedApps = fields.connectedApps
-    if (fields.postageStamps) this.postageStamps = fields.postageStamps
+    if (fields.postageStamps) {
+      this.postageStamps = this.#keepingUtilization(fields.postageStamps)
+    }
     if (
       fields.accountName !== undefined &&
       fields.accountNameAt !== undefined &&

@@ -7,6 +7,7 @@
  * the proxy into a first-class writer; a payload without one is refused.
  */
 
+import type { ChunkCacheEntry } from "./storage/utilization-store"
 import { derivePostageSignerKeySync } from "./utils/key-derivation"
 import type { ActKeyCandidates } from "./proxy/act"
 import {
@@ -138,10 +139,15 @@ vi.mock("./utils/postage-contract", async (importActual) => ({
   // a test mints one near the head.
   fetchBlockNumber: vi.fn(async () => 1_000_000),
 }))
+/** What a batch's rows in this browser read as: none unless a test sets it. */
+const savedRows = vi.hoisted(() => ({
+  read: undefined as ((batchId: string) => ChunkCacheEntry[]) | undefined,
+}))
 vi.mock("./storage/utilization-store", () => ({
   UtilizationStoreDB: vi.fn(function () {
-    // Nothing stored: a counter loaded from here is all zeros
-    return { getAllChunks: async () => [] }
+    return {
+      getAllChunks: async (batchId: string) => savedRows.read?.(batchId) ?? [],
+    }
   }),
 }))
 // The signaling transport opens a real WebSocket; the tests only assert that
@@ -276,6 +282,7 @@ import { rosterRetryDelayMs } from "./sync/device-roster"
 import {
   CHUNK_SIZE,
   NUM_BUCKETS,
+  extractChunk,
   UtilizationAwareStamper,
   partitionCapacity,
 } from "./utils/batch-utilization"
@@ -1684,6 +1691,118 @@ describe("SwarmIdProxy partitioned write enablement", () => {
           })
           await flushBus()
           expect(stamperDepthsFor(BATCH_ID_HEX)).toHaveLength(2)
+        })
+      })
+
+      // An app's uploads reach the account record late, and only through the
+      // identity site: the counters saved here know of them at once.
+      describe("says how full each drive is", () => {
+        const { depth: DEPTH } = stampOf(BATCH_ID_HEX)
+        const capacityAt = (depth: number) => partitionCapacity(depth, 2)
+        const saved = (used: Record<string, number>) => {
+          savedRows.read = (batchId) => {
+            const counter = new Uint32Array(NUM_BUCKETS)
+            counter[7] = used[batchId] ?? 0
+            return [{ batchId, chunkIndex: 0, data: extractChunk(counter, 0) }]
+          }
+        }
+        const recorded = (batchId: string, utilization: number) => ({
+          ...stampOf(batchId),
+          utilization,
+        })
+        const askDrives = async (): Promise<Drive[]> => {
+          const before = messagesOfType("getDrivesResponse").length
+          await dispatch(
+            { type: "getDrives", requestId: `g-used-${before}` },
+            PARENT_ORIGIN,
+            parentWindow,
+          )
+          await vi.waitFor(() =>
+            expect(messagesOfType("getDrivesResponse")).toHaveLength(
+              before + 1,
+            ),
+          )
+          return messagesOfType("getDrivesResponse").at(-1)!.drives
+        }
+        const usedOf = (drives: Drive[], batchId: string) =>
+          drives.find(({ batchID }) => batchID === batchId)?.utilization
+
+        afterEach(() => {
+          savedRows.read = undefined
+        })
+
+        it("from the counters saved here, for a drive that is not the default", async () => {
+          await connectWithTwoDrives()
+          saved({ [BATCH_ID_HEX]: 2, [SECOND_BATCH_ID_HEX]: 5 })
+          const drives = await askDrives()
+          expect(usedOf(drives, BATCH_ID_HEX)).toBeCloseTo(
+            2 / capacityAt(DEPTH),
+          )
+          expect(usedOf(drives, SECOND_BATCH_ID_HEX)).toBeCloseTo(
+            5 / capacityAt(DEPTH),
+          )
+        })
+
+        it("in getPostageBatch as well, and writes no account record", async () => {
+          await connectWithTwoDrives()
+          saved({ [BATCH_ID_HEX]: 2 })
+          const setItem = vi.spyOn(localStorageFake, "setItem")
+          await dispatch(
+            { type: "getPostageBatch", requestId: "p-used" },
+            PARENT_ORIGIN,
+            parentWindow,
+          )
+          await vi.waitFor(() =>
+            expect(messagesOfType("getPostageBatchResponse")).toHaveLength(1),
+          )
+          expect(
+            messagesOfType("getPostageBatchResponse")[0].postageBatch
+              .utilization,
+          ).toBeCloseTo(2 / capacityAt(DEPTH))
+          expect(
+            setItem.mock.calls.filter(([key]) => key === STORAGE_KEY_ACCOUNTS),
+          ).toEqual([])
+          setItem.mockRestore()
+        })
+
+        it("from the record where that is higher, or the counters cannot be read", async () => {
+          await connectWithTwoDrives([
+            recorded(BATCH_ID_HEX, 0.5),
+            recorded(SECOND_BATCH_ID_HEX, 0.4),
+          ])
+          saved({ [BATCH_ID_HEX]: 1 })
+          expect(usedOf(await askDrives(), BATCH_ID_HEX)).toBe(0.5)
+          savedRows.read = () => {
+            throw new Error("no IndexedDB")
+          }
+          expect(usedOf(await askDrives(), SECOND_BATCH_ID_HEX)).toBe(0.4)
+        })
+
+        it("at the depth the chain reports", async () => {
+          await connectWithTwoDrives([
+            recorded(BATCH_ID_HEX, 1),
+            recorded(SECOND_BATCH_ID_HEX, 0),
+          ])
+          vi.mocked(fetchAuthoritativeBatchTTL).mockImplementation(
+            async () => ({
+              batchTTL: 3600,
+              source: "chain",
+              gone: false,
+              depth: DEPTH + 1,
+            }),
+          )
+          saved({ [SECOND_BATCH_ID_HEX]: 5 })
+          const drives = await askDrives()
+          expect(usedOf(drives, BATCH_ID_HEX)).toBeCloseTo(
+            capacityAt(DEPTH) / capacityAt(DEPTH + 1),
+          )
+          expect(usedOf(drives, SECOND_BATCH_ID_HEX)).toBeCloseTo(
+            5 / capacityAt(DEPTH + 1),
+          )
+          // The drives resolved again at that depth say the same.
+          expect(usedOf(await askDrives(), BATCH_ID_HEX)).toBeCloseTo(
+            capacityAt(DEPTH) / capacityAt(DEPTH + 1),
+          )
         })
       })
 

@@ -156,7 +156,12 @@ import {
   accountDeltaFromSnapshot,
   restoreLocalSessionFields,
 } from "./bus/account-delta"
-import { UtilizationAwareStamper } from "./utils/batch-utilization"
+import {
+  UtilizationAwareStamper,
+  calculateUtilization,
+  loadUtilizationState,
+  utilizationAtDepth,
+} from "./utils/batch-utilization"
 import {
   chunksForBytes,
   estimateDriveCapacity,
@@ -1217,12 +1222,19 @@ export class SwarmIdProxy {
       : undefined
   }
 
-  /** `stamp` at the deeper of its stored depth and the chain's latest reading. */
+  /**
+   * `stamp` at the deeper of its stored depth and the chain's latest reading,
+   * its used share brought along.
+   */
   private withLiveDepth(stamp: PostageStamp): PostageStamp {
     const live = this.liveDepths.get(stamp.batchID.toHex())
     return live === undefined || live <= stamp.depth
       ? stamp
-      : { ...stamp, depth: live }
+      : {
+          ...stamp,
+          depth: live,
+          utilization: utilizationAtDepth(stamp.utilization, stamp.depth, live),
+        }
   }
 
   /** Why the session refuses to stamp with `drive`, if it does. */
@@ -2040,18 +2052,13 @@ export class SwarmIdProxy {
       return
     }
 
-    // Initialize utilization cache if not already done
-    if (!this.utilizationStore) {
-      this.utilizationStore = new UtilizationStoreDB()
-    }
-
     let stamper: UtilizationAwareStamper
     try {
       stamper = await UtilizationAwareStamper.create(
         signerKey,
         new BatchId(batchId),
         stampDepth,
-        this.utilizationStore,
+        this.requireUtilizationStore(),
         undefined,
         { scratch },
       )
@@ -6756,6 +6763,36 @@ export class SwarmIdProxy {
     })
   }
 
+  private requireUtilizationStore(): UtilizationStoreDB {
+    this.utilizationStore ??= new UtilizationStoreDB()
+    return this.utilizationStore
+  }
+
+  /**
+   * How full a drive is: by the account record or by the counters saved in
+   * this browser, whichever is higher. An app's uploads reach only the
+   * counters.
+   */
+  private async utilizationOf(stamp: PostageStamp): Promise<number> {
+    try {
+      const { dataCounters } = await loadUtilizationState(
+        stamp.batchID,
+        stamp.depth,
+        { cache: this.requireUtilizationStore() },
+      )
+      return Math.min(
+        1,
+        Math.max(
+          stamp.utilization,
+          calculateUtilization(dataCounters, stamp.depth),
+        ),
+      )
+    } catch (error) {
+      console.warn("[Proxy] Saved counters not read:", error)
+      return stamp.utilization
+    }
+  }
+
   /** A stored stamp as the dApp sees it: live `usable`/`exists` and TTL, no signer key. */
   private async describeStamp(
     stamp: PostageStamp,
@@ -6815,9 +6852,12 @@ export class SwarmIdProxy {
     // says, and still gone when a later read fails.
     const gone = this.liveReading(stamp.batchID.toHex(), stamp)?.gone === true
 
+    // The read above may just have found the batch resized
+    const resized = this.withLiveDepth(stamp)
+
     return {
       batchID: stamp.batchID.toHex(),
-      utilization: stamp.utilization,
+      utilization: await this.utilizationOf(resized),
       // Bee's own answer when it serves `/stamps`; otherwise the stored
       // verdict, held back while the batch is warming up (#924).
       usable:
@@ -6825,8 +6865,7 @@ export class SwarmIdProxy {
         (details?.usable ??
           (stamp.usable && this.blocksUntilUsable(stamp) === 0)),
       label: "", // PostageStamp doesn't store label
-      // The read above may just have found the batch resized
-      depth: this.withLiveDepth(stamp).depth,
+      depth: resized.depth,
       amount: stamp.amount.toString(),
       bucketDepth: stamp.bucketDepth,
       blockNumber: stamp.blockNumber,

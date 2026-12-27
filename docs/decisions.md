@@ -7,6 +7,34 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
+
+**Context.** The share came from Swarm ID's own account sync: for the default drive alone, and only
+when the site synced. A drive that apps fill read 0% (#1176). Having the proxy write it to the
+account record after each upload was tried in #1204 and dropped: each rise is a storage event in the
+account's other tabs, which cannot tell it from any other change and schedule a publish.
+
+**Decision.** The open Swarm ID tab reads the counters this browser saved, for every drive of the
+current account: on load, and again when a context says on a `BroadcastChannel` that it saved some.
+The app is told its drives' share from the same counters. Where apps keep their storage apart, the
+tab reads what the lanes published instead: it searches on load and once more 75 seconds later, and
+then reads the entry a `lane-seq` names, without a search. That replaces the read at each account sync (the 2026-12-18 entry below), and
+other browsers still read nothing from the node.
+
+The figure is kept in memory and goes out with the next change that is saved or published. It only
+rises: a merge takes the higher of two copies, whichever record wins, and a resize rescales it.
+
+**Why.** The counters and the channel live in the same storage partition, so who hears that rows were
+saved can read them. Measured on 2026-12-27 with an iframe under another port of `localhost`:
+Chromium 143 shares `localStorage` and IndexedDB with the origin's own page, and WebKit 26.0 with
+partitioning on shares neither. Only Playwright's stock WebKit shares the first and not the second,
+and no browser people use does, so the bus carries no question about counters. The figure never
+falls because it is the fullest bucket of one lane, and the other lane may be fuller.
+
+The second search is for a page opened right after an upload: the writer asked for the entry's
+address before it wrote there, and the node reports it absent for a minute (the 2026-12-11 entry
+below). Seen on the local cluster, where a page opened 1.3 s after the write went on showing 0%.
+
 ## 2026-12-21 An entry is named the newest only by who wrote it or was told so
 
 **Context.** A holder that hands its lane over names its entry as `exact`, and the next holder

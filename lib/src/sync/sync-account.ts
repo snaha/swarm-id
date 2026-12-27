@@ -5,30 +5,17 @@
  * Sync Account
  *
  * Factory function that creates a sync function for syncing account state
- * to Swarm. This integrates store access, key derivation, and utilization
- * tracking.
+ * to Swarm. This integrates store access and key derivation.
  */
 
-import {
-  Bee,
-  PrivateKey,
-  BatchId,
-  EthAddress,
-  type Chunk,
-} from "@ethersphere/bee-js"
+import { Bee, PrivateKey, EthAddress } from "@ethersphere/bee-js"
 import {
   deriveSecret,
   deriveSwarmEncryptionKey,
   BACKUP_KEY_LABEL,
 } from "../utils/key-derivation"
-import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import {
-  updateAfterWrite,
-  calculateUtilization,
-  UtilizationAwareStamper,
-  PARTITION_COUNT,
-} from "../utils/batch-utilization"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
+import { hexToUint8Array } from "../utils/hex"
+import { UtilizationAwareStamper } from "../utils/batch-utilization"
 import type {
   AccountsStoreInterface,
   PostageStampsStoreInterface,
@@ -37,11 +24,6 @@ import type { SyncResult } from "./types"
 import { accountToStateSnapshot } from "../utils/account-state-snapshot"
 import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import { withTimeout } from "../utils/promise"
-import {
-  PUBLISHED_COUNTER_READ_TIMEOUT_MS,
-  readPublishedCounter,
-  type PublishedCounter,
-} from "./published-counter"
 import type { PostageStamp } from "../schemas"
 import {
   BatchWriteCoordinator,
@@ -67,11 +49,8 @@ export interface SyncAccountOptions {
   /** Store providing account data (the account owns its apps + stamps) */
   accountsStore: AccountsStoreInterface
 
-  /** Store providing postage stamp runtime access (stamper/utilization) */
+  /** Store providing postage stamp runtime access */
   postageStampsStore: PostageStampsStoreInterface
-
-  /** Utilization store for browser-based utilization tracking */
-  utilizationStore: UtilizationStoreDB
 
   /**
    * This context's lanes on the account bus. A batch split into partitions
@@ -79,15 +58,6 @@ export interface SyncAccountOptions {
    * is taken by asking over the bus: without this the sync skips.
    */
   lanes?: () => BusLanes | undefined
-
-  /**
-   * Whether apps in this browser keep their storage apart from this page's
-   * (Safari). Their uploads then leave no counters here, so a drive's used
-   * share is also read from what its lanes published (#1215). That read asks
-   * the node for entries that are not there, which takes seconds on a real
-   * network: no other browser pays for it.
-   */
-  appsHaveOwnStorage?: () => boolean
 }
 
 /**
@@ -98,141 +68,15 @@ export type SyncAccountFunction = (
 ) => Promise<SyncResult | undefined>
 
 /**
- * Convert chunk addresses to Chunk objects for utilization tracking
- *
- * Creates minimal chunk objects with just the address property
- * needed for bucket calculation. We don't need actual chunk data
- * since we're only tracking which buckets/slots were used.
- */
-function createChunksFromAddresses(addresses: Uint8Array[]): Chunk[] {
-  return addresses.map((address) => {
-    return {
-      address: {
-        toUint8Array: () => address,
-        toHex: () => uint8ArrayToHex(address),
-      },
-      data: new Uint8Array(0), // Not used for utilization tracking
-    } as Chunk
-  })
-}
-
-/**
  * Create a sync account function with dependency-injected stores
  *
- * @param options - Configuration options including stores and optional utilization tracking
+ * @param options - Configuration options including stores
  * @returns Function that syncs an account to Swarm
  */
 export function createSyncAccount(
   options: SyncAccountOptions,
 ): SyncAccountFunction {
-  const { bee, accountsStore, postageStampsStore, utilizationStore, lanes } =
-    options
-
-  /**
-   * Each lane's published counter as it was last read, per batch: what the
-   * next sync shows until its own read ends, and where that read starts.
-   */
-  const publishedCounters = new Map<string, (PublishedCounter | undefined)[]>()
-
-  /**
-   * Handle utilization tracking after chunk upload
-   */
-  async function handleUtilizationUpdate(
-    accountId: string,
-    chunkAddresses: Uint8Array[],
-    keys: { backupSigner: PrivateKey; swarmEncryptionKey: Uint8Array },
-  ): Promise<void> {
-    // Get account
-    const account = accountsStore.getAccount(new EthAddress(accountId))
-    if (!account) {
-      console.warn("[SyncCoordinator] Account not found for utilization update")
-      return
-    }
-
-    // Resolve default stamp
-    const defaultStamp = account.defaultPostageStampBatchID
-
-    if (!defaultStamp) {
-      console.warn("[SyncCoordinator] No default stamp, skipping utilization")
-      return
-    }
-
-    const batchID = new BatchId(defaultStamp)
-    const stamp = postageStampsStore.getStamp(batchID)
-
-    if (!stamp) {
-      console.warn("[SyncCoordinator] Stamp not found, skipping utilization")
-      return
-    }
-
-    // Convert chunk addresses to Chunks
-    const chunks = createChunksFromAddresses(chunkAddresses)
-
-    // Count the chunks locally, for the usage the UI shows. The counters
-    // themselves travel as the lane's published state.
-    const utilizationState = await updateAfterWrite(
-      batchID,
-      chunks,
-      stamp.depth,
-      {
-        cache: utilizationStore,
-      },
-    )
-
-    // Calculate new utilization fraction
-    const newUtilization = calculateUtilization(utilizationState, stamp.depth)
-
-    const known = publishedCounters.get(batchID.toHex()) ?? []
-    const fullestOf = (lanes: (PublishedCounter | undefined)[]) =>
-      Math.max(
-        newUtilization,
-        ...lanes.map((lane) =>
-          lane
-            ? calculateUtilization(
-                { ...utilizationState, dataCounters: lane.dataCounters },
-                stamp.depth,
-              )
-            : 0,
-        ),
-      )
-    const shown = fullestOf(known)
-
-    // Update stamp in store (without triggering sync)
-    postageStampsStore.updateStampUtilization(batchID, shown)
-
-    if (!options.appsHaveOwnStorage?.()) return
-    // Not awaited: the sync holds a lane meanwhile.
-    void Promise.all(
-      Array.from({ length: PARTITION_COUNT }, (_, partition) =>
-        withTimeout(
-          readPublishedCounter(
-            { bee, ...keys, batchId: batchID, partition },
-            known[partition],
-          ),
-          PUBLISHED_COUNTER_READ_TIMEOUT_MS,
-          "Reading how full the drive is timed out.",
-        ),
-      ),
-    )
-      .then((read) => {
-        // A read that failed, or that found less than was read before, keeps
-        // what was read before: a node reports an entry absent at times, and
-        // published counters only grow.
-        const lanes = read.map((lane, partition) => {
-          const kept = known[partition]
-          const older = (lane?.pointer?.seq ?? 0) < (kept?.pointer?.seq ?? 0)
-          return lane === undefined || older ? kept : lane
-        })
-        publishedCounters.set(batchID.toHex(), lanes)
-        const fullest = fullestOf(lanes)
-        if (fullest > shown) {
-          postageStampsStore.updateStampUtilization(batchID, fullest)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn("[SyncCoordinator] Published counters not read:", error)
-      })
-  }
+  const { bee, accountsStore, postageStampsStore, lanes } = options
 
   /**
    * Capture a consistent snapshot of account state for syncing.
@@ -379,6 +223,15 @@ export function createSyncAccount(
       swarmEncryptionKey: hexToUint8Array(encryptionKey),
       partitionCount,
       mode: "oneshot",
+      // What this sync stamped counts in how full the drive is shown. The
+      // rows decide no slot, so not saving them costs nothing else.
+      flushStamperState: async () => {
+        try {
+          await stamper.flush()
+        } catch (error) {
+          console.warn("[SyncCoordinator] Counters not saved:", error)
+        }
+      },
     })
 
     console.log(
@@ -421,11 +274,6 @@ export function createSyncAccount(
               alone: state.metadata.devices.every(
                 (d) => d.deviceId === deviceId,
               ),
-              onChunksUploaded: (addresses) =>
-                handleUtilizationUpdate(accountId, addresses, {
-                  backupSigner: accountKey,
-                  swarmEncryptionKey: hexToUint8Array(encryptionKey),
-                }),
             }),
           { wait: "skip" },
         ),

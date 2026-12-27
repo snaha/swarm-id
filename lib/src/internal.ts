@@ -89,7 +89,16 @@ export {
 export type { SyncAccountFunction, SyncResult } from "./sync"
 
 export { BusLanes } from "./sync/bus-lease"
-export { mergeAccountSettings } from "./sync/merge-snapshot"
+export { createDriveUsageReader } from "./sync/drive-usage"
+export type {
+  DriveUsageReader,
+  DriveUsageSource,
+  LaneEntry,
+} from "./sync/drive-usage"
+export {
+  mergeAccountSettings,
+  withHigherUtilization,
+} from "./sync/merge-snapshot"
 
 export {
   AuthDataSchema,
@@ -114,6 +123,7 @@ export {
   MIN_USABLE_BATCH_DEPTH,
   PARTITION_COUNT,
   UtilizationAwareStamper,
+  utilizationAtDepth,
 } from "./utils/batch-utilization"
 
 export { runCoalescedAcrossTabs } from "./utils/coalesced-task"
