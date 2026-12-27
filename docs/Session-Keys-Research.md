@@ -532,4 +532,4 @@ The following existing files in SwarmID are relevant to session key implementati
 - [Time-Based Direct Revocable CP-ABE](https://eprint.iacr.org/2018/330.pdf)
 - [Blockchain-enabled supervised secure data sharing](https://journalofcloudcomputing.springeropen.com/articles/10.1186/s13677-023-00575-8)
 - [Time-lock encryption overview (Gwern)](https://gwern.net/self-decrypting)
-- [The Book of Swarm](../The-Book-of-Swarm.pdf) - Swarm protocol documentation (also published at [papers.ethswarm.org](https://papers.ethswarm.org/))
+- [The Book of Swarm](https://docs.ethswarm.org/the-book-of-swarm.pdf) - Swarm protocol documentation ([source](https://github.com/ethersphere/the-book-of-swarm))
