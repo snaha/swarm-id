@@ -70,6 +70,7 @@ export function makeInMemoryCache(): UtilizationStoreDB {
     putMetadata: async (metadata: BatchMetadata) => {
       meta.set(metadata.batchId, { ...metadata })
     },
+    announceSaved: () => undefined,
   } as unknown as UtilizationStoreDB
 }
 

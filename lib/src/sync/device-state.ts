@@ -314,8 +314,6 @@ export async function publishDeviceState(opts: {
   target: UploadTarget
   /** The account names no device but this one (`ensureInRoster`). */
   alone?: boolean
-  /** Per-chunk utilisation hook. */
-  onChunksUploaded?: (chunkAddresses: Uint8Array[]) => Promise<void>
 }): Promise<SyncResult> {
   const written = await writeDeviceState({
     accountId: opts.accountId,
@@ -325,13 +323,6 @@ export async function publishDeviceState(opts: {
     view: opts.view,
     target: opts.target,
   })
-
-  if (opts.onChunksUploaded && written.chunkAddresses.length > 0) {
-    // Don't fail the write if utilisation tracking throws.
-    await opts.onChunksUploaded(written.chunkAddresses).catch((err) => {
-      console.error("[publishDeviceState] utilisation hook failed:", err)
-    })
-  }
 
   const inRoster = await ensureInRoster({
     bee: opts.bee,

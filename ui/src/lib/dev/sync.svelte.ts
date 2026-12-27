@@ -5,12 +5,11 @@ import {
   type SyncAccountFunction,
   type SyncResult,
   createSyncAccount,
-  isAppStorageApart,
 } from '@snaha/swarm-id/internal'
 
 import { browser } from '$app/env'
 
-import { getUtilizationStore, postageStampsStore } from '$lib/dev/postage-stamps.svelte'
+import { postageStampsStore } from '$lib/dev/postage-stamps.svelte'
 import { accountBusStore } from '$lib/stores/account-bus'
 import { accountsStore } from '$lib/stores/accounts.svelte'
 import { networkSettingsStore } from '$lib/stores/network-settings.svelte'
@@ -30,16 +29,12 @@ const getSyncAccount = () => {
   const currentUrl = networkSettingsStore.beeNodeUrl
 
   if (!syncAccountFn || currentUrl !== lastBeeUrl) {
-    const utilStore = getUtilizationStore()
-
     lastBeeUrl = currentUrl
     syncAccountFn = createSyncAccount({
       bee: new Bee(currentUrl),
       accountsStore,
       postageStampsStore,
-      utilizationStore: utilStore,
       lanes: () => accountBusStore.lanes(),
-      appsHaveOwnStorage: isAppStorageApart,
     })
   }
 

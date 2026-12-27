@@ -11,7 +11,7 @@ import {
   createTestSigner,
   mockFetch,
 } from "../proxy/feeds/epochs/test-utils"
-import { writePartitionState } from "./partition-state"
+import { writePartitionState, type StatePointer } from "./partition-state"
 import { readPublishedCounter } from "./published-counter"
 
 const BATCH_ID = new BatchId("ab".repeat(32))
@@ -33,7 +33,10 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const read = (known?: Parameters<typeof readPublishedCounter>[1]) =>
+const read = (
+  known?: Parameters<typeof readPublishedCounter>[1],
+  newest?: StatePointer,
+) =>
   readPublishedCounter(
     {
       bee,
@@ -41,12 +44,13 @@ const read = (known?: Parameters<typeof readPublishedCounter>[1]) =>
       swarmEncryptionKey: ENCRYPTION_KEY,
       batchId: BATCH_ID,
       partition: PARTITION,
+      newest,
     },
     known,
   )
 
-async function publish(counter: Uint32Array): Promise<void> {
-  await writePartitionState({
+async function publish(counter: Uint32Array, seq = 1): Promise<StatePointer> {
+  const { referenceHex } = await writePartitionState({
     bee,
     stamper: createMockStamper(),
     batchId: BATCH_ID,
@@ -54,8 +58,9 @@ async function publish(counter: Uint32Array): Promise<void> {
     localCounter: counter,
     backupSigner: BACKUP_SIGNER,
     swarmEncryptionKey: ENCRYPTION_KEY,
-    seq: 1,
+    seq,
   })
+  return { seq, referenceHex }
 }
 
 describe("readPublishedCounter", () => {
@@ -95,5 +100,31 @@ describe("readPublishedCounter", () => {
     const known = await read()
 
     expect(await read(known)).toBe(known)
+  })
+  describe("told the newest entry by its holder", () => {
+    const counterOf = (used: number) => {
+      const counter = new Uint32Array(NUM_BUCKETS)
+      counter[1] = used
+      return counter
+    }
+
+    it("reads the state it points at, not needing the entry itself", async () => {
+      const { referenceHex } = await publish(counterOf(4))
+      const newest = { seq: 5, referenceHex }
+
+      expect(await read(undefined, newest)).toEqual({
+        dataCounters: counterOf(4),
+        pointer: newest,
+      })
+    })
+
+    it("keeps a known counter that is as new", async () => {
+      const newest = await publish(counterOf(4))
+      const known = await read(undefined, newest)
+      expect(await read(known, newest)).toBe(known)
+      expect(await read(known, { seq: 0, referenceHex: "ab".repeat(32) })).toBe(
+        known,
+      )
+    })
   })
 })

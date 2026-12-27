@@ -19,7 +19,6 @@ import {
   PrivateKey,
   type EnvelopeWithBatchId,
 } from "@ethersphere/bee-js"
-import type { ContentAddressedChunk } from "../chunk"
 import { stamp as stampAtSlot } from "@ethersphere/core-sdk"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
 import { uint8ArrayToHex } from "./hex"
@@ -352,7 +351,7 @@ export const MIN_USABLE_BATCH_DEPTH = ((): number => {
  * as zeros. The published counter is resumed from the partition state
  * (`sync/partition-state.ts`), not here.
  */
-async function loadUtilizationState(
+export async function loadUtilizationState(
   batchId: BatchId,
   batchDepth: number,
   { cache }: { cache: UtilizationStoreDB },
@@ -369,55 +368,46 @@ async function loadUtilizationState(
 // ============================================================================
 
 /**
- * The cached counters of a batch with `dataChunks` counted on top. Nothing is
- * stored.
- */
-export async function updateAfterWrite(
-  batchId: BatchId,
-  dataChunks: ContentAddressedChunk[],
-  batchDepth: number,
-  options: { cache: UtilizationStoreDB },
-): Promise<BatchUtilizationState> {
-  const state = await loadUtilizationState(batchId, batchDepth, options)
-  // The counter is the per-partition `j`, so a bucket is full at the lane's
-  // capacity, not at the raw slots per bucket (#416).
-  const capacity = partitionCapacity(batchDepth, PARTITION_COUNT)
-  for (const chunk of dataChunks) {
-    const bucket = toBucket(chunk.address.toUint8Array())
-    const slot = state.dataCounters[bucket]
-    if (slot >= capacity) {
-      throw new Error(`Bucket ${bucket} is full (slot ${slot})`)
-    }
-    state.dataCounters[bucket]++
-  }
-  return state
-}
-
-/**
  * Calculate current utilization fraction for a batch
  *
- * @param state - Current utilization state
+ * @param dataCounters - Slots used per bucket, on one lane
  * @param batchDepth - Batch depth parameter
  * @returns Utilization as decimal fraction (0-1)
  */
 export function calculateUtilization(
-  state: BatchUtilizationState,
+  dataCounters: Uint32Array,
   batchDepth: number,
   partitionCount: number = PARTITION_COUNT,
 ): number {
-  // dataCounters holds the per-partition 0-based `j`. A partition is full
+  // `dataCounters` holds the per-partition 0-based `j`. A partition is full
   // when `j` reaches its per-partition capacity, so fill is measured against
   // that, not the raw slot count.
   const capacity = partitionCapacity(batchDepth, partitionCount)
   // `dataCounters` has NUM_BUCKETS (65,536) entries — spreading it into
   // Math.max(...) would blow the argument-count limit, so scan with a loop.
   let maxBucketUsage = 0
-  for (const count of state.dataCounters) {
+  for (const count of dataCounters) {
     if (count > maxBucketUsage) maxBucketUsage = count
   }
 
   // Utilization is based on the fullest bucket within the partition's lane.
   return capacity <= 0 ? 1 : Math.min(1, maxBucketUsage / capacity)
+}
+
+/**
+ * A utilization figure of a batch at `fromDepth`, as the same counters give
+ * it at `toDepth`: a resize gives every bucket more room, and uses none of it.
+ */
+export function utilizationAtDepth(
+  utilization: number,
+  fromDepth: number,
+  toDepth: number,
+  partitionCount: number = PARTITION_COUNT,
+): number {
+  if (fromDepth === toDepth) return utilization
+  const from = Math.max(0, partitionCapacity(fromDepth, partitionCount))
+  const to = partitionCapacity(toDepth, partitionCount)
+  return to <= 0 ? 1 : Math.min(1, (utilization * from) / to)
 }
 
 // ============================================================================
@@ -909,6 +899,7 @@ export class UtilizationAwareStamper implements Stamper, SlotAssigner {
       this.dirty = true
       throw error
     }
+    this.cache.announceSaved(this.batchId.toHex())
   }
 
   /**

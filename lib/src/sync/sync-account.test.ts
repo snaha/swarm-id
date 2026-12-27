@@ -10,7 +10,6 @@ import type {
   AccountsStoreInterface,
   PostageStampsStoreInterface,
 } from "./store-interfaces"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
 import {
   TEST_ETH_ADDRESS_HEX,
   TEST_BATCH_ID_HEX,
@@ -19,12 +18,6 @@ import {
   createPostageStamp,
 } from "../test-fixtures"
 import { PartitionContendedError } from "./batch-write-coordinator"
-import {
-  NUM_BUCKETS,
-  calculateUtilization,
-  updateAfterWrite,
-} from "../utils/batch-utilization"
-import { readPublishedCounter } from "./published-counter"
 
 // ============================================================================
 // Mock Factories
@@ -72,7 +65,6 @@ function createMockStores(
       batchID.toHex() === TEST_BATCH_ID_HEX ? stamp : undefined,
     ),
     getStamper: vi.fn().mockResolvedValue(mockStamper),
-    updateStampUtilization: vi.fn(),
   }
 
   return {
@@ -170,14 +162,7 @@ const MockUtilizationAwareStamper = vi.hoisted(
 )
 vi.mock("../utils/batch-utilization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/batch-utilization")>()),
-  updateAfterWrite: vi.fn().mockResolvedValue({}),
-  calculateUtilization: vi.fn().mockReturnValue(0.01),
   UtilizationAwareStamper: MockUtilizationAwareStamper,
-}))
-
-vi.mock("./published-counter", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./published-counter")>()),
-  readPublishedCounter: vi.fn().mockResolvedValue(undefined),
 }))
 
 // The write path (lock + partition lease + stamp flush) is the coordinator's
@@ -192,11 +177,19 @@ const coordinatorController = vi.hoisted(() => ({
 }))
 vi.mock("./batch-write-coordinator", () => ({
   BatchWriteCoordinator: class MockBatchWriteCoordinator {
+    constructor(
+      private readonly deps: { flushStamperState?: () => Promise<void> },
+    ) {}
     teardown() {}
-    withWrite(op: (target: unknown) => Promise<unknown>) {
-      return coordinatorController.withWrite
-        ? coordinatorController.withWrite(op)
-        : op({ mode: "stamper" })
+    async withWrite(op: (target: unknown) => Promise<unknown>) {
+      if (coordinatorController.withWrite) {
+        return coordinatorController.withWrite(op)
+      }
+      try {
+        return await op({ mode: "stamper" })
+      } finally {
+        await this.deps.flushStamperState?.()
+      }
     }
   },
   PartitionContendedError: class PartitionContendedError extends Error {
@@ -260,136 +253,25 @@ describe("createSyncAccount", () => {
     )
   })
 
-  // An app's iframe in a partitioned browser saves its counters where this
-  // page cannot read them (#1215).
-  describe("the drive's used share", () => {
-    const LOCAL = 0.01
-    const PUBLISHED = 0.4
-    /** A lane's published counter; `calculateUtilization` is mocked to tell
-     *  it from the local one by its first bucket. */
-    const published = (first: number) => ({
-      dataCounters: new Uint32Array(NUM_BUCKETS).fill(first, 0, 1),
-      pointer: undefined,
-    })
-    const used = (stores: ReturnType<typeof createMockStores>) =>
-      vi
-        .mocked(stores.postageStampsStore.updateStampUtilization)
-        .mock.calls.at(-1)?.[1]
-
-    beforeEach(() => {
-      vi.mocked(readPublishedCounter).mockReset()
-      vi.mocked(calculateUtilization).mockImplementation((state) =>
-        state.dataCounters?.[0] ? PUBLISHED : LOCAL,
+  // The rows are what the drive's used share is read from.
+  describe("the counters of its own write", () => {
+    it("are saved in this browser", async () => {
+      const stores = createMockStores()
+      await createSyncAccount({ bee: createMockBee(), ...stores })(
+        TEST_ETH_ADDRESS_HEX,
       )
+      expect(stores.mockStamper.flush).toHaveBeenCalledOnce()
     })
 
-    it("comes from this browser's own counters alone where apps share its storage", async () => {
+    it("do not fail the sync when they cannot be saved", async () => {
+      vi.spyOn(console, "warn").mockImplementationOnce(() => undefined)
       const stores = createMockStores()
-      await createSyncAccount({
-        bee: createMockBee(),
-        ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
-      })(TEST_ETH_ADDRESS_HEX)
-
-      expect(used(stores)).toBe(LOCAL)
-      expect(readPublishedCounter).not.toHaveBeenCalled()
-    })
-
-    it("counts what every lane published where apps have storage of their own", async () => {
-      vi.mocked(readPublishedCounter).mockImplementation(
-        async ({ partition }) => published(partition),
-      )
-      const stores = createMockStores()
-      await createSyncAccount({
-        bee: createMockBee(),
-        ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
-        appsHaveOwnStorage: () => true,
-      })(TEST_ETH_ADDRESS_HEX)
-
-      await vi.waitFor(() => expect(used(stores)).toBe(PUBLISHED))
-      expect(
-        vi.mocked(readPublishedCounter).mock.calls.map(([o]) => o.partition),
-      ).toEqual([0, 1])
-    })
-
-    // The read takes seconds, and fails at times.
-    it("goes on showing what the lanes published last while it reads them again", async () => {
-      vi.mocked(readPublishedCounter).mockImplementation(
-        async ({ partition }) => published(partition),
-      )
-      const stores = createMockStores()
-      const syncAccount = createSyncAccount({
-        bee: createMockBee(),
-        ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
-        appsHaveOwnStorage: () => true,
-      })
-      await syncAccount(TEST_ETH_ADDRESS_HEX)
-      await vi.waitFor(() => expect(used(stores)).toBe(PUBLISHED))
-      const reads = vi.mocked(readPublishedCounter)
-      reads.mockClear()
-      reads.mockRejectedValue(new Error("offline"))
-      const shown = vi.mocked(stores.postageStampsStore.updateStampUtilization)
-      shown.mockClear()
-
-      await syncAccount(TEST_ETH_ADDRESS_HEX)
-
-      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
-      expect(shown.mock.calls.map(([, share]) => share)).toEqual([PUBLISHED])
-      expect(reads.mock.calls.map(([, known]) => known)).toEqual([
-        published(0),
-        published(1),
-      ])
-    })
-
-    // A node reports an entry absent at times, and the lane then reads as
-    // one nothing was published on. Published counters only grow.
-    it("keeps a lane's counter over a read that fails or finds an older entry", async () => {
-      const at = (partition: number, seq: number) => ({
-        ...published(partition),
-        pointer: { seq, referenceHex: "ab".repeat(32) },
-      })
-      const reads = vi.mocked(readPublishedCounter)
-      reads.mockImplementation(async ({ partition }) => at(partition, 3))
-      const stores = createMockStores()
-      const syncAccount = createSyncAccount({
-        bee: createMockBee(),
-        ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
-        appsHaveOwnStorage: () => true,
-      })
-      await syncAccount(TEST_ETH_ADDRESS_HEX)
-      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
-
-      reads.mockImplementation(async ({ partition }) =>
-        partition === 0 ? undefined : published(0),
-      )
-      await syncAccount(TEST_ETH_ADDRESS_HEX)
-      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4))
-      reads.mockClear()
-      await syncAccount(TEST_ETH_ADDRESS_HEX)
-      await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
-
-      expect(reads.mock.calls.map(([, known]) => known)).toEqual([
-        at(0, 3),
-        at(1, 3),
-      ])
-    })
-
-    it("keeps its own count when the published counters cannot be read", async () => {
-      vi.mocked(readPublishedCounter).mockRejectedValue(new Error("offline"))
-      const stores = createMockStores()
+      stores.mockStamper.flush.mockRejectedValue(new Error("quota"))
       const result = await createSyncAccount({
         bee: createMockBee(),
         ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
-        appsHaveOwnStorage: () => true,
       })(TEST_ETH_ADDRESS_HEX)
-
-      await vi.waitFor(() => expect(readPublishedCounter).toHaveBeenCalled())
       expect(result?.status).toBe("success")
-      expect(used(stores)).toBe(LOCAL)
     })
   })
 
@@ -399,7 +281,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -431,12 +312,10 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
 
     expect(result?.status).toBe("success")
-    expect(updateAfterWrite).toHaveBeenCalled()
     // Once, for the write path itself.
     expect(stores.postageStampsStore.getStamper).toHaveBeenCalledTimes(1)
   })
@@ -447,7 +326,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -483,7 +361,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -503,7 +380,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -526,7 +402,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -540,7 +415,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -563,7 +437,6 @@ describe("createSyncAccount", () => {
       const syncAccount = createSyncAccount({
         bee: createMockBee(),
         ...stores,
-        utilizationStore: {} as UtilizationStoreDB,
       })
       vi.mocked(ensureInRoster).mockClear().mockResolvedValueOnce(false)
 
@@ -588,7 +461,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -620,7 +492,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -651,7 +522,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -671,7 +541,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const result = await syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -701,7 +570,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -730,7 +598,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)
@@ -756,7 +623,6 @@ describe("createSyncAccount", () => {
     const syncAccount = createSyncAccount({
       bee: createMockBee(),
       ...stores,
-      utilizationStore: {} as UtilizationStoreDB,
     })
 
     const first = syncAccount(TEST_ETH_ADDRESS_HEX)

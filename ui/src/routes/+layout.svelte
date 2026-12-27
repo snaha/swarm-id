@@ -6,7 +6,13 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
 
-  import { isSignedOutAccount, markFirstPartyStorage } from '@snaha/swarm-id/internal'
+  import { Bee } from '@ethersphere/bee-js'
+  import {
+    createDriveUsageReader,
+    isAppStorageApart,
+    isSignedOutAccount,
+    markFirstPartyStorage,
+  } from '@snaha/swarm-id/internal'
   import type { SyncedAccount } from '@snaha/swarm-id/internal'
 
   import { page } from '$app/state'
@@ -15,11 +21,14 @@
   // ponytail: the sync engine lives under `$lib/dev` but operates on real account
   // data; relocating it is not worth the churn here.
   import { foldCurrentAccount, startFoldInterval } from '$lib/dev/account-refresh'
+  import { getUtilizationStore } from '$lib/dev/postage-stamps.svelte'
   import { triggerSync } from '$lib/dev/sync-hooks'
   import { inOneTab, watchDriveLifetimes } from '$lib/drive-lifetime-watch'
+  import { watchDriveUsage } from '$lib/drive-usage-watch'
   import ROUTES from '$lib/routes'
   import { accountBusStore } from '$lib/stores/account-bus'
   import { accountsStore, setAccountsSyncHook } from '$lib/stores/accounts.svelte'
+  import { networkSettingsStore } from '$lib/stores/network-settings.svelte'
   import { sessionStore } from '$lib/stores/session.svelte'
   import { themeStore } from '$lib/stores/theme.svelte'
   import { toastStore } from '$lib/stores/toast.svelte'
@@ -115,6 +124,30 @@
         ),
       ),
     )
+  })
+
+  // Follow how full the current account's drives are as apps fill them. In
+  // every tab, as each keeps the figures in its own memory; and not waiting
+  // for the fold, as it writes nothing.
+  $effect(() => {
+    const accountId = sessionStore.currentAccountId
+    if (!accountId || !currentSignedIn || isPopup || window.top !== window) return
+    return untrack(() => {
+      const utilizationStore = getUtilizationStore()
+      return watchDriveUsage(
+        () => (signedInRecord(accountId) ? accountsStore.get(accountId) : undefined),
+        createDriveUsageReader({
+          bee: () => new Bee(networkSettingsStore.beeNodeUrl),
+          utilizationStore,
+          appsHaveOwnStorage: isAppStorageApart,
+        }),
+        {
+          onSaved: (handler) => utilizationStore.onSaved(handler),
+          onLaneEntry: accountBusStore.onLaneEntry,
+          appsHaveOwnStorage: isAppStorageApart,
+        },
+      )
+    })
   })
 
   // Force a fold whenever the active account is set or switched — the page-load

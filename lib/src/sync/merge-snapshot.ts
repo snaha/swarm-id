@@ -18,7 +18,8 @@
  * - `connectedApps`: last-writer-wins per `appUrl` (with `revokedAt` tombstone).
  * - `postageStamps`: last-writer-wins per `batchID` with a `deletedAt`
  *   tombstone (recency `max(deletedAt, createdAt)`), so deletions propagate and
- *   a fresh re-add (newer `createdAt`) re-activates a deleted stamp.
+ *   a fresh re-add (newer `createdAt`) re-activates a deleted stamp. The
+ *   higher `utilization` is kept, whichever record wins.
  * - `metadata.accountName`, `metadata.defaultPostageStampBatchID`,
  *   `metadata.partitionCount`: local wins. These are scalar fields set
  *   by user actions.
@@ -40,6 +41,7 @@ import type {
   AccountMetadata,
 } from "../schemas"
 import { GRANT_CLOCKS, overlayNewer } from "../permissions"
+import { utilizationAtDepth } from "../utils/batch-utilization"
 
 export function mergeSnapshotWithRemote(
   local: AccountStateSnapshot,
@@ -152,6 +154,23 @@ export function mergeAccountSettings(
   return { value: winner.value, at: winner.at }
 }
 
+/**
+ * `stamp` with the higher of the two copies' used share, at its own depth. A
+ * batch only fills up, so the higher figure is the later one, whichever copy
+ * is the newer.
+ */
+export function withHigherUtilization(
+  stamp: PostageStamp,
+  other: PostageStamp,
+): PostageStamp {
+  const utilization = utilizationAtDepth(
+    other.utilization,
+    other.depth,
+    stamp.depth,
+  )
+  return utilization > stamp.utilization ? { ...stamp, utilization } : stamp
+}
+
 export function mergePostageStamps(
   local: PostageStamp[],
   remote: PostageStamp[],
@@ -169,6 +188,8 @@ export function mergePostageStamps(
   //   stale copy carries no node-state recency, so it can neither drag old
   //   depth/amount/batchTTL past a concurrent dilute/top-up nor resurrect a
   //   tombstone — but the newest name still wins.
+  //
+  // The used share follows neither clock: see `withHigherUtilization`.
   const recency = (s: PostageStamp) =>
     Math.max(s.deletedAt ?? 0, s.updatedAt ?? 0, s.createdAt)
   const nameRecency = (s: PostageStamp) => s.nameUpdatedAt ?? 0
@@ -181,8 +202,9 @@ export function mergePostageStamps(
       merged.set(keyOf(s), s)
       continue
     }
-    const winner = recency(s) >= recency(existing) ? s : existing
-    const loser = winner === s ? existing : s
+    const newer = recency(s) >= recency(existing) ? s : existing
+    const loser = newer === s ? existing : s
+    const winner = withHigherUtilization(newer, loser)
     merged.set(
       keyOf(s),
       nameRecency(loser) > nameRecency(winner)

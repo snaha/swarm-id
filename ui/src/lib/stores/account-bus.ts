@@ -31,10 +31,15 @@ import {
   getOrCreateDeviceId,
   sleep,
 } from '@snaha/swarm-id/internal'
-import type { SyncedAccount } from '@snaha/swarm-id/internal'
+import type { LaneEntry, SyncedAccount } from '@snaha/swarm-id/internal'
 
 import { busSignalingUrl } from '$lib/bus-signaling-url'
 import { applyAccountDelta } from '$lib/stores/account-delta'
+
+/** The newest entry of a drive's lane, as its holder announced it */
+export interface DriveLaneEntry extends LaneEntry {
+  batchId: string
+}
 
 /**
  * Coalesce a burst of mutations into one publish. Far shorter than the 2 s
@@ -64,6 +69,8 @@ let transport: SignalingTransport | undefined
  *  any Swarm read. Rebuilt per room; never persisted. */
 const presence = new PresenceTracker()
 let presenceTimer: ReturnType<typeof setInterval> | undefined
+/** Who hears of the joined account's lane entries (`onLaneEntry`), across rooms */
+const laneEntryListeners = new Set<(entry: DriveLaneEntry) => void>()
 /** Detaches the delta consumer; the bus outlives no join, but a stale handler
  *  folding another account's room would. */
 let unsubscribe: (() => void) | undefined
@@ -137,6 +144,14 @@ async function attach(account: SyncedAccount, forGeneration: number): Promise<vo
       presence.observe(message.fromDeviceId, Date.now(), from)
       return
     }
+    if (message.type === 'lane-seq') {
+      if (message.accountId !== joinedAccountId) return
+      const { batchId, partition, seq, referenceHex } = message
+      for (const listener of laneEntryListeners) {
+        listener({ batchId, partition, pointer: { seq, referenceHex } })
+      }
+      return
+    }
     if (message.type !== 'account-delta') return
     // A delta naming a different account did not come from this room's scope.
     // The topic is derived from THIS account's key, so this is belt and braces
@@ -196,6 +211,15 @@ export const accountBusStore = {
    */
   liveDeviceIds(): string[] {
     return presence.liveDeviceIds(Date.now())
+  },
+
+  /**
+   * Hear of every state entry published on a lane of the joined account's
+   * drives, in any room joined from here on as well. Returns the way to stop.
+   */
+  onLaneEntry(listener: (entry: DriveLaneEntry) => void): () => void {
+    laneEntryListeners.add(listener)
+    return () => void laneEntryListeners.delete(listener)
   },
 
   /** This tab's lanes in the joined room; undefined while it is in none. */

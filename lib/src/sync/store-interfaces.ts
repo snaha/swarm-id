@@ -43,5 +43,4 @@ export interface AccountsStoreInterface {
 export interface PostageStampsStoreInterface {
   getStamp(batchID: BatchId): PostageStamp | undefined
   getStamper(batchID: BatchId): Promise<FlushableStamper | undefined>
-  updateStampUtilization(batchID: BatchId, utilization: number): void
 }

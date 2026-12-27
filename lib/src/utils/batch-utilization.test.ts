@@ -16,13 +16,13 @@ import {
   extractChunk,
   getChunkIndexForBucket,
   getChunkLayout,
-  updateAfterWrite,
   calculateUtilization,
   initializeBatchUtilization,
   MIN_USABLE_BATCH_DEPTH,
   MIN_USABLE_PARTITION_CAPACITY,
   mergeChunk,
   serializeUint32Array,
+  utilizationAtDepth,
 } from "./batch-utilization"
 import { PrivateKey } from "@ethersphere/bee-js"
 import type {
@@ -156,7 +156,9 @@ describe("MIN_USABLE_BATCH_DEPTH (#538, #566)", () => {
       MIN_USABLE_BATCH_DEPTH,
     )
     state.dataCounters[0] = 1
-    expect(calculateUtilization(state, MIN_USABLE_BATCH_DEPTH)).toBeLessThan(1)
+    expect(
+      calculateUtilization(state.dataCounters, MIN_USABLE_BATCH_DEPTH),
+    ).toBeLessThan(1)
   })
 })
 
@@ -207,6 +209,7 @@ describe("UtilizationAwareStamper partition awareness", () => {
       putChunk: async (row: { chunkIndex: number }) => {
         rows.set(row.chunkIndex, row)
       },
+      announceSaved: () => undefined,
     } as unknown as UtilizationStoreDB
   }
 
@@ -893,7 +896,7 @@ describe("UtilizationAwareStamper synced reference", () => {
   ).toHex()
   const TEST_DEPTH_LM = 24
 
-  function makeRecordingCache(): UtilizationStoreDB {
+  function makeRecordingCache(announced: string[] = []): UtilizationStoreDB {
     const store = new Map<string, ChunkCacheEntry>()
     const metaStore = new Map<string, BatchMetadata>()
     return {
@@ -905,6 +908,7 @@ describe("UtilizationAwareStamper synced reference", () => {
       putChunk: async (entry: ChunkCacheEntry) => {
         store.set(`${entry.batchId}:${entry.chunkIndex}`, { ...entry })
       },
+      announceSaved: (batchId: string) => announced.push(batchId),
       getChunk: async (batchId: string, chunkIndex: number) =>
         store.get(`${batchId}:${chunkIndex}`),
       getMetadata: async (batchId: string) => metaStore.get(batchId),
@@ -947,27 +951,41 @@ describe("UtilizationAwareStamper synced reference", () => {
     expect(await stamper.getSyncedPointer(0)).toEqual(zeroNext)
     expect(await stamper.getSyncedPointer(1)).toEqual(one)
   })
+
+  it("announces a flush that saved counters, and no other", async () => {
+    const announced: string[] = []
+    const stamper = await makeStamper(makeRecordingCache(announced))
+    await stamper.flush()
+    expect(announced).toEqual([])
+
+    stamper.bindPartition({
+      partition: 0,
+      partitionCount: PARTITION_COUNT,
+      localCounter: new Uint32Array(NUM_BUCKETS),
+    })
+    stamper.stamp(makeAddressInBucket(1, 1))
+    await stamper.flush()
+    await stamper.flush()
+    expect(announced).toEqual([TEST_BATCH_ID.toHex()])
+  })
 })
 
-describe("updateAfterWrite capacity guard (#416)", () => {
-  const cache = {
-    getAllChunks: async () => [],
-    putChunk: async () => undefined,
-  } as unknown as UtilizationStoreDB
+describe("utilizationAtDepth", () => {
+  it("rescales a figure to the room a bucket has at another depth", () => {
+    // A partition's bucket holds 7 chunks at depth 20 and 15 at depth 21.
+    expect(utilizationAtDepth(1, 20, 21)).toBeCloseTo(7 / 15)
+    expect(utilizationAtDepth(7 / 15, 21, 20)).toBeCloseTo(1)
+  })
 
-  it("throws 'Bucket is full' at the partition capacity, before bee-js would", async () => {
-    const DEPTH = 20 // 2^(20-16)=16 slots/bucket → partitionCapacity(2)=7
-    const cap = partitionCapacity(DEPTH, PARTITION_COUNT)
-    const BUCKET = 0x1234
-    // Distinct content-addressed chunks that all hash into the same bucket.
-    const chunks = Array.from({ length: cap + 1 }, (_, i) => {
-      const c = makeAddressInBucket(BUCKET, i)
-      return {
-        address: { toUint8Array: () => c },
-      } as unknown as Parameters<typeof updateAfterWrite>[1][number]
-    })
-    await expect(
-      updateAfterWrite(TEST_BATCH_ID, chunks, DEPTH, { cache }),
-    ).rejects.toThrow(/is full/)
+  it("leaves a figure of the same depth as it is", () => {
+    expect(utilizationAtDepth(0.3, 20, 20)).toBe(0.3)
+  })
+
+  it("is full at a depth with no data slot", () => {
+    expect(utilizationAtDepth(0, 20, 17)).toBe(1)
+  })
+
+  it("is never more than full", () => {
+    expect(utilizationAtDepth(1, 21, 20)).toBe(1)
   })
 })
