@@ -23,6 +23,7 @@ export default [
     rules: {
       semi: ['error', 'never'],
       'no-extra-semi': 'off',
+      'no-duplicate-imports': ['error', { allowSeparateTypeImports: true }],
       'no-restricted-syntax': [
         'error',
         {

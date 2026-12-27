@@ -24,9 +24,10 @@ import {
   SPAN_SIZE,
   UNENCRYPTED_REF_SIZE,
 } from "../chunk"
-import { Bytes, equals } from "@ethersphere/core-sdk"
 import {
+  Bytes,
   decodeRedundancyLevel,
+  equals,
   makeSOCAddress,
   referenceCount,
 } from "@ethersphere/core-sdk"

@@ -50,6 +50,11 @@ export default typescriptEslint.config(
     },
   },
   {
+    rules: {
+      'no-duplicate-imports': ['error', { allowSeparateTypeImports: true }],
+    },
+  },
+  {
     ignores: [
       '**/.svelte-kit',
       '**/build',

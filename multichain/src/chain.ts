@@ -1,9 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { http, defineChain } from "viem"
+import { createPublicClient, createWalletClient, defineChain, http } from "viem"
 import type { Chain, PublicClient, WalletClient } from "viem"
-import { createPublicClient, createWalletClient } from "viem"
 import { RollingValueProvider } from "./rolling-value-provider"
 import type { MultichainSettings } from "./settings"
 

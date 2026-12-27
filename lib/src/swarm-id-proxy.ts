@@ -65,6 +65,7 @@ import type {
   UploadUnavailableReason,
   AuthData,
   PartitionSession,
+  PopupToIframeMessage,
 } from "./types"
 import {
   type BatchTTLSource,
@@ -76,7 +77,6 @@ import {
   partitionSessionStorageKey,
   PartitionSessionSchemaV1,
 } from "./types"
-import type { PopupToIframeMessage } from "./types"
 import {
   Bee,
   BatchId,
@@ -148,9 +148,11 @@ import {
   readRoster,
 } from "./sync"
 import type { DeviceStateSnapshot } from "./sync"
-import { RosterScanInconclusiveError } from "./sync/device-roster"
+import {
+  RosterScanInconclusiveError,
+  rosterRetryDelayMs,
+} from "./sync/device-roster"
 import { mergeDevicesList } from "./sync/merge-snapshot"
-import { rosterRetryDelayMs } from "./sync/device-roster"
 import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
 import {
   accountDeltaFromSnapshot,
