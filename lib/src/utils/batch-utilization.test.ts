@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from "vitest"
-import { BatchId } from "@ethersphere/bee-js"
+import { BatchId, PrivateKey } from "@ethersphere/bee-js"
 import {
   CHUNK_SIZE,
   DATA_COUNTER_START,
@@ -24,7 +24,6 @@ import {
   mergeChunk,
   serializeUint32Array,
 } from "./batch-utilization"
-import { PrivateKey } from "@ethersphere/bee-js"
 import type {
   BatchMetadata,
   ChunkCacheEntry,

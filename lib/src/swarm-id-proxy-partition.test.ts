@@ -270,9 +270,15 @@ import {
   type BusMessageInput,
 } from "./bus/messages"
 import { deriveBusContext } from "./bus/bus-context"
-import { BatchWriteCoordinator } from "./sync/batch-write-coordinator"
+import {
+  BatchWriteCoordinator,
+  deviceHomePartition,
+} from "./sync/batch-write-coordinator"
 import { publishDeviceState, readRoster } from "./sync"
-import { rosterRetryDelayMs } from "./sync/device-roster"
+import {
+  RosterScanInconclusiveError,
+  rosterRetryDelayMs,
+} from "./sync/device-roster"
 import {
   CHUNK_SIZE,
   NUM_BUCKETS,
@@ -304,11 +310,9 @@ import {
   partitionSessionStorageKey,
 } from "./types"
 import type { DriveCapacity } from "./types"
-import { deviceHomePartition } from "./sync/batch-write-coordinator"
 import { PRESENCE_INTERVAL_MS } from "./bus/presence"
 import { mergeDevicesList } from "./sync/merge-snapshot"
 import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
-import { RosterScanInconclusiveError } from "./sync/device-roster"
 import { DEFAULT_BEE_NODE_URL } from "./schemas"
 import type {
   ConnectedApp,
