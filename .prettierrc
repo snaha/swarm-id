@@ -4,5 +4,32 @@
   "singleQuote": true,
   "semi": false,
   "trailingComma": "all",
-  "printWidth": 100
+  "printWidth": 100,
+  "overrides": [
+    {
+      "files": ["lib/**", "multichain/**"],
+      "options": { "singleQuote": false, "printWidth": 80 }
+    },
+    {
+      "files": "demo/**",
+      "options": { "plugins": ["prettier-plugin-svelte"] }
+    },
+    {
+      "files": "ui/**",
+      "options": {
+        "plugins": ["prettier-plugin-svelte", "@trivago/prettier-plugin-sort-imports"],
+        "importOrder": [
+          "^svelte(.*)$",
+          "<THIRD_PARTY_MODULES>",
+          "^\\$app/(.*)$",
+          "^\\$env/(.*)$",
+          "^\\$lib/(.*)$",
+          "^[./]"
+        ],
+        "importOrderSeparation": true,
+        "importOrderSortSpecifiers": true
+      }
+    },
+    { "files": "*.svelte", "options": { "parser": "svelte" } }
+  ]
 }
