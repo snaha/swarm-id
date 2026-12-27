@@ -111,7 +111,7 @@ Dependencies are injected — no global storage-manager reach-in:
 | `backupSigner`, `swarmEncryptionKey` | Own and read the lane's published state                                                                                                        |
 | `partitionCount`                     | How many lanes the batch is split into                                                                                                         |
 | `mode`                               | `"persistent"` (proxy) or `"oneshot"` (sync-account) — see below                                                                               |
-| `flushStamperState`                  | Flush stamper bucket state after a write (proxy: `saveStamperState`)                                                                           |
+| `flushStamperState`                  | Save the stamper's counters in the browser after a write (proxy: `saveStamperState`)                                                           |
 | `getWorkerPool`                      | Build/reuse a parallel-signing worker pool for `useWorkers` uploads. The pool only signs: every slot still comes from `stamper` (`assignSlot`) |
 | `onLeaseChange`                      | Fired on every partition / read-only transition (proxy → `emitConnectionInfoIfChanged`)                                                        |
 | `onLeaseAcquired`                    | Fired when a lane is taken and its counter bound (proxy → schedule an account-state publish, poll the device roster)                           |
