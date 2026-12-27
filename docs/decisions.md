@@ -7,6 +7,19 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-27 The device suite runs in Firefox and partitioned WebKit nightly
+
+**Context.** CI ran the device suite in Chromium alone. #1204 had a bug that only a browser with
+apps' storage apart shows, found by running `webkit-partitioned` by hand.
+
+**Decision.** The nightly run takes the whole suite in Chromium, Firefox and WebKit with its storage
+partitioned. A pull request adds `drive-usage` in partitioned WebKit. A release waits for Chromium
+only. Real Safari stays a check by hand.
+
+**Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it.
+Firefox takes Chromium's, so once a night is enough. Playwright cannot drive Safari, and the Bee
+cluster needs Docker, which GitHub's Apple silicon runners do not support.
+
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 
 **Context.** The share came from Swarm ID's own account sync: for the default drive alone, and only
