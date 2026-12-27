@@ -3,12 +3,7 @@ dist
 build
 .astro
 .svelte-kit
-bee-js
-bee
-swarm-cli
 pnpm-lock.yaml
-package-lock.json
-yarn.lock
 CHANGELOG.md
 .cache
 playwright-report
