@@ -65,9 +65,6 @@ importers:
 
   demo:
     devDependencies:
-      '@eslint/js':
-        specifier: 10.0.1
-        version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
       '@ethersphere/bee-js':
         specifier: 14.0.0
         version: 14.0.0
@@ -95,15 +92,6 @@ importers:
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
-      eslint-config-prettier:
-        specifier: 10.1.8
-        version: 10.1.8(eslint@10.9.1(jiti@2.6.1))
-      eslint-plugin-svelte:
-        specifier: 3.23.0
-        version: 3.23.0(eslint@10.9.1(jiti@2.6.1))(svelte@5.57.3(@typescript-eslint/types@8.69.0))
-      globals:
-        specifier: 16.5.0
-        version: 16.5.0
       knip:
         specifier: 5.88.1
         version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
@@ -119,9 +107,6 @@ importers:
       svelte-check:
         specifier: 4.8.1
         version: 4.8.1(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.69.0))(typescript@6.0.3)
-      svelte-eslint-parser:
-        specifier: 1.8.1
-        version: 1.8.1(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       tailwind-merge:
         specifier: 3.0.2
         version: 3.0.2
@@ -131,9 +116,6 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
-      typescript-eslint:
-        specifier: 8.69.0
-        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
       vite:
         specifier: 8.3.8
         version: 8.3.8(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.3)(tsx@4.23.12)(yaml@2.9.1)
@@ -155,15 +137,33 @@ importers:
 
   eslint-rules:
     devDependencies:
+      '@eslint/js':
+        specifier: 10.0.1
+        version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
+      eslint-config-prettier:
+        specifier: 10.1.8
+        version: 10.1.8(eslint@10.9.1(jiti@2.6.1))
+      eslint-plugin-svelte:
+        specifier: 3.23.0
+        version: 3.23.0(eslint@10.9.1(jiti@2.6.1))(svelte@5.57.3(@typescript-eslint/types@8.69.0))
+      globals:
+        specifier: 16.5.0
+        version: 16.5.0
+      svelte:
+        specifier: 5.57.3
+        version: 5.57.3(@typescript-eslint/types@8.69.0)
       svelte-eslint-parser:
         specifier: 1.8.1
         version: 1.8.1(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+      typescript-eslint:
+        specifier: 8.69.0
+        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
 
   lib:
     dependencies:
@@ -210,12 +210,6 @@ importers:
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
-      '@typescript-eslint/eslint-plugin':
-        specifier: 8.69.0
-        version: 8.69.0(@typescript-eslint/parser@8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3))(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
-      '@typescript-eslint/parser':
-        specifier: 8.69.0
-        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
       '@vitest/ui':
         specifier: 4.1.12
         version: 4.1.12(vitest@4.1.12)
@@ -253,12 +247,6 @@ importers:
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
-      '@typescript-eslint/eslint-plugin':
-        specifier: 8.69.0
-        version: 8.69.0(@typescript-eslint/parser@8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3))(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
-      '@typescript-eslint/parser':
-        specifier: 8.69.0
-        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
@@ -296,12 +284,6 @@ importers:
       '@types/ws':
         specifier: 8.18.1
         version: 8.18.1
-      '@typescript-eslint/eslint-plugin':
-        specifier: 8.69.0
-        version: 8.69.0(@typescript-eslint/parser@8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3))(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
-      '@typescript-eslint/parser':
-        specifier: 8.69.0
-        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
@@ -354,9 +336,6 @@ importers:
         specifier: 2.55.13
         version: 2.55.13(typescript@6.0.3)(zod@3.25.76)
     devDependencies:
-      '@eslint/js':
-        specifier: 10.0.1
-        version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
       '@lucide/svelte':
         specifier: 0.561.0
         version: 0.561.0(svelte@5.57.3(@typescript-eslint/types@8.69.0))
@@ -393,15 +372,6 @@ importers:
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
-      eslint-config-prettier:
-        specifier: 10.1.8
-        version: 10.1.8(eslint@10.9.1(jiti@2.6.1))
-      eslint-plugin-svelte:
-        specifier: 3.23.0
-        version: 3.23.0(eslint@10.9.1(jiti@2.6.1))(svelte@5.57.3(@typescript-eslint/types@8.69.0))
-      globals:
-        specifier: 16.5.0
-        version: 16.5.0
       knip:
         specifier: 5.88.1
         version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
@@ -420,9 +390,6 @@ importers:
       svelte-check:
         specifier: 4.8.1
         version: 4.8.1(picomatch@4.0.7)(svelte@5.57.3(@typescript-eslint/types@8.69.0))(typescript@6.0.3)
-      svelte-eslint-parser:
-        specifier: 1.8.1
-        version: 1.8.1(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       tailwind-merge:
         specifier: 3.6.0
         version: 3.6.0
@@ -435,9 +402,6 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
-      typescript-eslint:
-        specifier: 8.69.0
-        version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
       vite:
         specifier: 8.3.8
         version: 8.3.8(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.3)(tsx@4.23.12)(yaml@2.9.1)
@@ -9539,7 +9503,7 @@ snapshots:
   eslint-plugin-svelte@3.23.0(eslint@10.9.1(jiti@2.6.1))(svelte@5.57.3(@typescript-eslint/types@8.69.0)):
     dependencies:
       '@eslint-community/eslint-utils': 4.9.1(eslint@10.9.1(jiti@2.6.1))
-      '@jridgewell/sourcemap-codec': 1.5.5
+      '@jridgewell/sourcemap-codec': 1.6.0
       eslint: 10.9.1(jiti@2.6.1)
       esutils: 2.0.3
       globals: 16.5.0
