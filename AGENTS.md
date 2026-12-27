@@ -61,7 +61,6 @@ Master Key (from the account's BIP-39 seed entropy)
 - **signaling/**: `@swarm-id/signaling` — account-bus signaling and relay server
 - **multichain/**: `@swarm-id/multichain` — postage contract writes, cross-chain funding, the local solver
 - **eslint-rules/**: `@swarm-id/eslint-rules` — the license-header lint rules every package shares
-- **scripts/**: `swarm-id-scripts` — one-off benchmarks, outside the pnpm workspace
 
 Each package's own `AGENTS.md` holds what applies inside it, and is deliberately not repeated
 here: two copies of a rule is one copy that goes stale. `CLAUDE.md` imports them so they load
@@ -105,7 +104,7 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
 - **kebab-case** for all file and directory names
 - **Comments and test titles describe the present**: no change history ("used to", "previously", "the old X"). An issue or PR number is a fine pointer to the context. The longer reasoning goes in `docs/decisions.md` or the commit message.
 - **Conventional commits**: `feat:`, `fix:`, `docs:`, etc.
-- **TypeScript execution**: Use `pnpm exec tsx` from a package that depends on it (`multichain`, `signaling`, `scripts`) — not `pnpx tsx` or `npx ts-node`, which resolve from the registry and bypass the pin
+- **TypeScript execution**: Use `pnpm exec tsx` from a package that depends on it (`multichain`, `signaling`) — not `pnpx tsx` or `npx ts-node`, which resolve from the registry and bypass the pin
 - **Dependency versions are exact**: every `package.json` names a version (`13.0.0`), never a
   range (`^13.0.0`, `~13.0.0`). `pnpm-workspace.yaml` sets `savePrefix: ''` so `pnpm add`
   complies; a bump is a deliberate edit of the version plus `pnpm install`, with the lockfile diff

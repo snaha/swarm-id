@@ -353,7 +353,6 @@ tools would be spending real money.
 ├── signaling/            # Account-bus signaling and relay server (ws)
 ├── multichain/           # Postage contract writes, cross-chain funding, local solver
 ├── eslint-rules/         # Shared license-header lint rules
-├── scripts/              # One-off benchmarks (outside the pnpm workspace)
 ├── docs/                 # Design records
 └── docs-site/            # Documentation website (Starlight/Astro)
 ```
