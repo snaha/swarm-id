@@ -34,7 +34,6 @@
     "build:docs": "pnpm --filter @swarm-id/docs build",
     "preview:docs": "pnpm --filter @swarm-id/docs preview",
     "clean": "pnpm -r run clean",
-    "install:all": "pnpm install",
     "test:live": "pnpm --filter @snaha/swarm-id test:live",
     "test:fork": "pnpm --filter @swarm-id/multichain test:fork",
     "test:devices": "pnpm --filter @swarm-id/ui test:devices",
@@ -43,17 +42,13 @@
     "check:versions": "node --test .github/scripts/exact-versions.test.ts && node .github/scripts/check-exact-versions.ts",
     "test:audit": "node --test .github/scripts/dependency-audit.test.ts .github/scripts/post-to-discord.test.ts",
     "format": "git ls-files -z ':(exclude)CLAUDE.md' ':(exclude)*/CLAUDE.md' | xargs -0 prettier --write --ignore-unknown",
-    "format:check": "git ls-files -z ':(exclude)CLAUDE.md' ':(exclude)*/CLAUDE.md' | xargs -0 prettier --check --ignore-unknown",
-    "format:all": "pnpm --filter @snaha/swarm-id format && pnpm --filter @swarm-id/multichain format && pnpm --filter @swarm-id/ui format && pnpm --filter @swarm-id/demo format && pnpm --filter @swarm-id/docs format && prettier --write .",
-    "format:lib": "pnpm --filter @snaha/swarm-id format"
+    "format:check": "git ls-files -z ':(exclude)CLAUDE.md' ':(exclude)*/CLAUDE.md' | xargs -0 prettier --check --ignore-unknown"
   },
   "devDependencies": {
     "@snaha/bee-compose": "0.3.1",
-    "@trivago/prettier-plugin-sort-imports": "6.0.2",
     "concurrently": "9.2.5",
     "prettier": "3.8.1",
     "prettier-plugin-svelte": "3.4.0",
-    "serve": "14.2.6",
     "typescript": "6.0.3"
   },
   "keywords": [

@@ -25,16 +25,6 @@ allowBuilds:
   # warns about mismatched @reown/* versions; nothing is built.
   '@reown/appkit': false
 
-# pnpm holds new releases back for a cooling-off period as a supply-chain guard,
-# and 0.3.1 was published the same day this landed. It is ours (snaha/bee-compose)
-# and a devDependency that never ships. Delete once the release has aged out.
-minimumReleaseAgeExclude:
-  - '@snaha/bee-compose@0.3.1'
-
-  # Both published the day they were taken (#1118, #1192).
-  - '@ethersphere/bee-js@14.0.0'
-  - '@ethersphere/core-sdk@2.1.1'
-
 # Security fixes for transitive dependencies (`pnpm audit --prod`), each the
 # newest release at least a week old that clears the advisories. An exact target
 # also holds back every later release, security ones included, so each audit
@@ -66,10 +56,8 @@ overrides:
   # Dev tooling only (`pnpm audit`, not --prod), same rule. Not overridden:
   # minimatch 10 (fix only in the next major).
   '@humanfs/node@^0.16': 0.16.8
-  brace-expansion@^1: 1.1.21
   brace-expansion@^2: 2.1.7
   brace-expansion@^5: 5.0.12
-  compression@^1: 1.8.2
   # No fix in 7.x. 8 has the same API and is ESM only, which Node 24 can
   # require(). Under svgo, which astro loads when it builds the docs site.
   css-what@^7: 8.1.0
@@ -95,7 +83,6 @@ overrides:
   rollup@^4: 4.67.4
   smol-toml@^1: 1.9.1
   source-map-js@^1: 1.2.2
-  tar@^7: 7.5.22
   yaml@^1: 1.10.3
 
 # What `pnpm audit` still reports once the overrides above are applied, each
