@@ -95,6 +95,12 @@ expect fail handover-three-devices handover HThree HIndInit AckNext Covered 1
 expect pass Live tlc Live BusLeaseLive
 expect fail LiveWeak tlc LiveWeak BusLeaseLive
 
+# The room on a Bee pub-sub broker (BusLeasePubSub.tla): a device is removed
+# by another one, and a claimant that removes a stopped peer gets the lane.
+if [ "${FULL:-}" = 1 ]; then expect pass PubSub tlc PubSub BusLeasePubSub; fi
+expect pass PubSubLive tlc PubSubLive BusLeasePubSub
+expect fail PubSubLiveNoEvict tlc PubSubLiveNoEvict BusLeasePubSub
+
 # One tab per browser leads (LeaderTabs.tla): the design, and each variant that
 # drops one of its rules.
 expect pass Tabs tlc Tabs LeaderTabs
