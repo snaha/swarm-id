@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { Rule } from 'eslint'
 
 const HEADER_TEMPLATE = `// Copyright 2026 The Swarm Authors. All rights reserved.\n// SPDX-License-Identifier: Apache-2.0\n\n`

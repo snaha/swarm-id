@@ -1,29 +1,28 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * A folder is one manifest with a fork per file (#750). The Swarm-specific
  * part — leaf references, fork metadata, the index document, the encryption
  * defaults — lives here so a dApp only has to produce `{ path, data }` pairs.
  */
-
-import { describe, it, expect, vi, afterEach } from "vitest"
 import { MantarayNode as BeeMantarayNode } from "@ethersphere/bee-js"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { LANE_YIELD_AFTER_MS } from "../utils/constants"
 import {
-  uploadCollection,
+  type WriteSession,
   listCollection,
   manifestEncryption,
-  type WriteSession,
+  uploadCollection,
 } from "./collection"
-import { loadMantarayTreeWithChunkAPI } from "./mantaray"
 import { downloadDataWithChunkAPI } from "./download-data"
-import type { UploadTarget } from "./upload"
-import { LANE_YIELD_AFTER_MS } from "../utils/constants"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { loadMantarayTreeWithChunkAPI } from "./mantaray"
+import type { UploadTarget } from "./upload"
 
 const PLAIN_REF_HEX = 64
 const ENCRYPTED_REF_HEX = 128

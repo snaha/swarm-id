@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What the client's feed readers and writers post and return, method by
  * method: the epoch and sequential reader/writer pairs, with an iframe that
  * answers every request. Each writer carries its own copy of its reader's
  * methods, so the reads are pinned on both.
  */
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PrivateKey } from "@ethersphere/bee-js"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { SwarmIdClient } from "./swarm-id-client"
 import type { IframeToParentMessage } from "./types"
 

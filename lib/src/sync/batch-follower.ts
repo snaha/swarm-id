@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The side of a context that does not lead its batch (#1178): it asks the
  * leader for slots, then signs and uploads by itself.
@@ -9,7 +8,6 @@
  * leader asks for the slots it used, if it may go on with it, and assigns
  * others from above them; otherwise the upload fails.
  */
-
 import { PartitionLeaseLostError } from "../utils/batch-utilization"
 import { LEASE_WAIT_MS } from "./bus-lease"
 import type { FailureReason, SlotMessage, SlotReport } from "./slot-messages"

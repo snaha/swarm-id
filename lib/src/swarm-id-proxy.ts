@@ -1,217 +1,57 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { SwarmIdError, abortedError } from "./errors"
-import { toWireError } from "./proxy/errors"
-import type {
-  ParentToIframeMessage,
-  ParentIdentifyMessage,
-  RequestOptions,
-  IframeToParentMessage,
-  ButtonConfig,
-  UploadDataMessage,
-  DownloadDataMessage,
-  DownloadDataStreamMessage,
-  PulledSource,
-  DeriveAppSecretMessage,
-  UploadFileMessage,
-  DownloadFileMessage,
-  DownloadFileStreamMessage,
-  UploadFilesMessage,
-  ListFilesMessage,
-  UploadChunkMessage,
-  DownloadChunkMessage,
-  IsConnectedMessage,
-  GetNodeInfoMessage,
-  GsocMineMessage,
-  GsocSendMessage,
-  SocUploadMessage,
-  SocRawUploadMessage,
-  SocDownloadMessage,
-  SocRawDownloadMessage,
-  SocGetOwnerMessage,
-  EpochFeedDownloadReferenceMessage,
-  EpochFeedUploadReferenceMessage,
-  FeedGetOwnerMessage,
-  SequentialFeedGetOwnerMessage,
-  SequentialFeedDownloadPayloadMessage,
-  SequentialFeedDownloadRawPayloadMessage,
-  SequentialFeedDownloadReferenceMessage,
-  SequentialFeedUploadPayloadMessage,
-  SequentialFeedUploadRawPayloadMessage,
-  SequentialFeedUploadReferenceMessage,
-  ActUploadDataMessage,
-  ActDownloadDataMessage,
-  ActDownloadDataStreamMessage,
-  ActAddGranteesMessage,
-  ActRevokeGranteesMessage,
-  ActGetGranteesMessage,
-  GetPostageBatchMessage,
-  GetDrivesMessage,
-  GetPermissionsMessage,
-  FitProbabilityMessage,
-  GetDriveCapacityMessage,
-  PermissionName,
-  RequestPermissionsMessage,
-  Drive,
-  DriveCapacity,
-  Permissions,
-  CreateFeedManifestMessage,
-  AppMetadata,
-  PostageStamp,
-  PostageBatch,
-  ConnectedApp,
-  ConnectionInfo,
-  UploadUnavailableReason,
-  AuthData,
-  PartitionSession,
-  PopupToIframeMessage,
-} from "./types"
 import {
-  type BatchTTLSource,
-  ParentToIframeMessageSchema,
-  ParentIdentifyMessageSchema,
-  PopupToIframeMessageSchema,
-  STORAGE_CHALLENGE_KEY,
-  STORAGE_KEY_NETWORK_SETTINGS,
-  partitionSessionStorageKey,
-  PartitionSessionSchemaV1,
-} from "./types"
-import {
-  Bee,
   BatchId,
-  EthAddress,
-  PrivateKey,
-  Identifier,
-  Topic,
-  NULL_ADDRESS,
+  Bee,
   MantarayNode as BeeMantarayNode,
+  EthAddress,
+  Identifier,
+  NULL_ADDRESS,
+  PrivateKey,
+  Topic,
 } from "@ethersphere/bee-js"
-import { MantarayNode, Bytes } from "@ethersphere/core-sdk"
-import { makeContentAddressedChunk } from "./chunk"
-import { AccountBus, BroadcastChannelTransport } from "./bus/account-bus"
-import { SignalingTransport } from "./bus/signaling-transport"
-import { deriveBusContext } from "./bus/bus-context"
-import type { BusContext } from "./bus/bus-context"
-import { PRESENCE_INTERVAL_MS } from "./bus/presence"
 import type { BeeRequestOptions } from "@ethersphere/bee-js"
-import {
-  uploadData,
-  uploadDataStream,
-  type UploadDataResult,
-  type UploadDataStreamOptions,
-  uploadSOC,
-  uploadChunk,
-  uploadReplicas,
-  refuseChunkStreamConflicts,
-  stamperUploadTag,
-  type ChunkCounter,
-  type UploadTarget,
-} from "./proxy/upload"
-import {
-  downloadDataWithChunkAPI,
-  openDataStream,
-  downloadSOC,
-  downloadEncryptedSOC,
-} from "./proxy/download-data"
-import type { UploadProgress } from "./proxy/types"
-import { DriveWritePath } from "./proxy/drive-write-path"
-import {
-  loadMantarayTreeWithChunkAPI,
-  saveMantarayTree,
-} from "./proxy/mantaray"
-import {
-  uploadCollection,
-  listCollection,
-  manifestEncryption,
-  type WriteSession,
-} from "./proxy/collection"
-import { createFeedManifestDirect } from "./proxy/feed-manifest"
-import {
-  isScratchDrive,
-  resolveStampForApp,
-  stampsReachableByApp,
-} from "./utils/postage-stamp-association"
-import {
-  nextRemeasureMs,
-  REMEASURE_MIN_MS,
-  sameStampLifetime,
-  stampRefusal,
-  type StampLifetimeFields,
-  type StampRefusal,
-} from "./utils/stamp-lifespan"
-import {
-  accountStateToDeviceView,
-  foldAccount,
-  foldedToSyncedAccount,
-  publishDeviceState,
-  readRoster,
-} from "./sync"
-import type { DeviceStateSnapshot } from "./sync"
-import {
-  RosterScanInconclusiveError,
-  rosterRetryDelayMs,
-} from "./sync/device-roster"
-import { mergeDevicesList } from "./sync/merge-snapshot"
-import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
+import { Bytes, MantarayNode } from "@ethersphere/core-sdk"
+
+import { AccountBus, BroadcastChannelTransport } from "./bus/account-bus"
 import {
   accountDeltaFromSnapshot,
   restoreLocalSessionFields,
 } from "./bus/account-delta"
+import { deriveBusContext } from "./bus/bus-context"
+import type { BusContext } from "./bus/bus-context"
+import { PRESENCE_INTERVAL_MS } from "./bus/presence"
+import { SignalingTransport } from "./bus/signaling-transport"
+import { makeContentAddressedChunk } from "./chunk"
+import { SwarmIdError, abortedError } from "./errors"
+import { effectivePermissions } from "./permissions"
+import type { ActKeyCandidate } from "./proxy/act"
 import {
-  UtilizationAwareStamper,
-  calculateUtilization,
-  loadUtilizationState,
-  utilizationAtDepth,
-} from "./utils/batch-utilization"
-import {
-  chunksForBytes,
-  estimateDriveCapacity,
-  fitProbability,
-  headroomHistogram,
-} from "./utils/drive-capacity"
-import {
-  PUBLISHED_COUNTER_READ_TIMEOUT_MS,
-  readPublishedCounter,
-  type PublishedCounter,
-} from "./sync/published-counter"
-import { TimeoutError, withTimeout } from "./utils/promise"
-import {
-  downloadReaderIdleTimeout,
-  uploadSourceIdleTimeout,
-} from "./utils/stream-deadline"
-import { Inbox } from "./utils/inbox"
+  addGranteesToAct,
+  compressPublicKey,
+  createActForContent,
+  decryptActReference,
+  getGranteesFromAct,
+  parseCompressedPublicKey,
+  publicKeyFromPrivate,
+  revokeGranteesFromAct,
+} from "./proxy/act"
 import { STREAM_PIECE_SIZE, rechunk } from "./proxy/chunking"
-import { UtilizationStoreDB } from "./storage/utilization-store"
 import {
-  BatchWriteCoordinator,
-  deviceHomePartition,
-} from "./sync/batch-write-coordinator"
-import { BusLanes } from "./sync/bus-lease"
+  type WriteSession,
+  listCollection,
+  manifestEncryption,
+  uploadCollection,
+} from "./proxy/collection"
 import {
-  getOrCreateDeviceId,
-  deviceRegistryChanged,
-  mergeDevices,
-  detectDeviceName,
-  partitionDeviceName,
-} from "./utils/device-id"
-import {
-  createNetworkSettingsStorageManager,
-  createAccountsStorageManager,
-  serializeSyncedAccount,
-} from "./utils/storage-managers"
-import { isStorageShared } from "./utils/storage-probe"
-import {
-  deriveSecret,
-  deriveSecretSync,
-  deriveSharingKey,
-  derivePostageSignerKeySync,
-  deriveSwarmEncryptionKey,
-  BACKUP_KEY_LABEL,
-} from "./utils/key-derivation"
-import { hexToUint8Array, uint8ArrayToHex, webBytes } from "./utils/hex"
-import { generatedAvatar } from "./utils/avatar"
-import { connectionInfoEqual } from "./utils/connection-info"
+  downloadDataWithChunkAPI,
+  downloadEncryptedSOC,
+  downloadSOC,
+  openDataStream,
+} from "./proxy/download-data"
+import { DriveWritePath } from "./proxy/drive-write-path"
+import { toWireError } from "./proxy/errors"
+import { createFeedManifestDirect } from "./proxy/feed-manifest"
 import {
   createAsyncEpochFinder,
   createEpochUpdater,
@@ -221,50 +61,210 @@ import {
   sequentialFeedIdentifier,
 } from "./proxy/feeds/sequence"
 import {
-  GNOSIS_BLOCK_TIME,
-  calculateTTLSeconds,
-  fetchBatchDetails,
-  fetchSwarmPrice,
-} from "./utils/ttl"
+  loadMantarayTreeWithChunkAPI,
+  saveMantarayTree,
+} from "./proxy/mantaray"
+import type { UploadProgress } from "./proxy/types"
 import {
-  BATCH_USABLE_BLOCKS,
-  type BatchTTLReading,
-  blocksUntilUsable,
-  fetchAuthoritativeBatchTTL,
-  fetchBlockNumber,
-  POSTAGE_STAMP_CONTRACT_ADDRESS,
-} from "./utils/postage-contract"
-import { tryCreateTag } from "./utils/tag"
-import { accountToStateSnapshot } from "./utils/account-state-snapshot"
+  type ChunkCounter,
+  type UploadDataResult,
+  type UploadDataStreamOptions,
+  type UploadTarget,
+  refuseChunkStreamConflicts,
+  stamperUploadTag,
+  uploadChunk,
+  uploadData,
+  uploadDataStream,
+  uploadReplicas,
+  uploadSOC,
+} from "./proxy/upload"
 import {
+  type AccountStateSnapshot,
   DEFAULT_BEE_NODE_URL,
   DEFAULT_GNOSIS_RPC_URL,
-  isSignedOutAccount,
-  type AccountStateSnapshot,
+  type NetworkSettings,
   type SignedInAccount,
   type SyncedAccount,
-  type NetworkSettings,
+  isSignedOutAccount,
 } from "./schemas"
+import { UtilizationStoreDB } from "./storage/utilization-store"
+import {
+  accountStateToDeviceView,
+  foldAccount,
+  foldedToSyncedAccount,
+  publishDeviceState,
+  readRoster,
+} from "./sync"
+import type { DeviceStateSnapshot } from "./sync"
+import {
+  BatchWriteCoordinator,
+  deviceHomePartition,
+} from "./sync/batch-write-coordinator"
+import { BusLanes } from "./sync/bus-lease"
+import {
+  RosterScanInconclusiveError,
+  rosterRetryDelayMs,
+} from "./sync/device-roster"
+import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
+import { mergeDevicesList } from "./sync/merge-snapshot"
+import {
+  PUBLISHED_COUNTER_READ_TIMEOUT_MS,
+  type PublishedCounter,
+  readPublishedCounter,
+} from "./sync/published-counter"
+import type {
+  ActAddGranteesMessage,
+  ActDownloadDataMessage,
+  ActDownloadDataStreamMessage,
+  ActGetGranteesMessage,
+  ActRevokeGranteesMessage,
+  ActUploadDataMessage,
+  AppMetadata,
+  AuthData,
+  ButtonConfig,
+  ConnectedApp,
+  ConnectionInfo,
+  CreateFeedManifestMessage,
+  DeriveAppSecretMessage,
+  DownloadChunkMessage,
+  DownloadDataMessage,
+  DownloadDataStreamMessage,
+  DownloadFileMessage,
+  DownloadFileStreamMessage,
+  Drive,
+  DriveCapacity,
+  EpochFeedDownloadReferenceMessage,
+  EpochFeedUploadReferenceMessage,
+  FeedGetOwnerMessage,
+  FitProbabilityMessage,
+  GetDriveCapacityMessage,
+  GetDrivesMessage,
+  GetNodeInfoMessage,
+  GetPermissionsMessage,
+  GetPostageBatchMessage,
+  GsocMineMessage,
+  GsocSendMessage,
+  IframeToParentMessage,
+  IsConnectedMessage,
+  ListFilesMessage,
+  ParentIdentifyMessage,
+  ParentToIframeMessage,
+  PartitionSession,
+  PermissionName,
+  Permissions,
+  PopupToIframeMessage,
+  PostageBatch,
+  PostageStamp,
+  PulledSource,
+  RequestOptions,
+  RequestPermissionsMessage,
+  SequentialFeedDownloadPayloadMessage,
+  SequentialFeedDownloadRawPayloadMessage,
+  SequentialFeedDownloadReferenceMessage,
+  SequentialFeedGetOwnerMessage,
+  SequentialFeedUploadPayloadMessage,
+  SequentialFeedUploadRawPayloadMessage,
+  SequentialFeedUploadReferenceMessage,
+  SocDownloadMessage,
+  SocGetOwnerMessage,
+  SocRawDownloadMessage,
+  SocRawUploadMessage,
+  SocUploadMessage,
+  UploadChunkMessage,
+  UploadDataMessage,
+  UploadFileMessage,
+  UploadFilesMessage,
+  UploadUnavailableReason,
+} from "./types"
+import {
+  type BatchTTLSource,
+  ParentIdentifyMessageSchema,
+  ParentToIframeMessageSchema,
+  PartitionSessionSchemaV1,
+  PopupToIframeMessageSchema,
+  STORAGE_CHALLENGE_KEY,
+  STORAGE_KEY_NETWORK_SETTINGS,
+  partitionSessionStorageKey,
+} from "./types"
+import { accountToStateSnapshot } from "./utils/account-state-snapshot"
+import { generatedAvatar } from "./utils/avatar"
+import {
+  UtilizationAwareStamper,
+  calculateUtilization,
+  loadUtilizationState,
+  utilizationAtDepth,
+} from "./utils/batch-utilization"
+import { connectionInfoEqual } from "./utils/connection-info"
 import {
   PROGRESS_INTERVAL_MS,
   REQUEST_QUEUED_ANNOUNCE_DELAY_MS,
   REQUEST_QUEUED_INTERVAL_MS,
   appSessionDuration,
 } from "./utils/constants"
-import { PERMISSIONS_POPUP_MAX_MS, untilPopupClosed } from "./utils/popup"
-import { effectivePermissions } from "./permissions"
-import type { ActKeyCandidate } from "./proxy/act"
-import { buildAuthUrl } from "./utils/url"
 import {
-  createActForContent,
-  decryptActReference,
-  addGranteesToAct,
-  revokeGranteesFromAct,
-  getGranteesFromAct,
-  parseCompressedPublicKey,
-  publicKeyFromPrivate,
-  compressPublicKey,
-} from "./proxy/act"
+  detectDeviceName,
+  deviceRegistryChanged,
+  getOrCreateDeviceId,
+  mergeDevices,
+  partitionDeviceName,
+} from "./utils/device-id"
+import {
+  chunksForBytes,
+  estimateDriveCapacity,
+  fitProbability,
+  headroomHistogram,
+} from "./utils/drive-capacity"
+import { hexToUint8Array, uint8ArrayToHex, webBytes } from "./utils/hex"
+import { Inbox } from "./utils/inbox"
+import {
+  BACKUP_KEY_LABEL,
+  derivePostageSignerKeySync,
+  deriveSecret,
+  deriveSecretSync,
+  deriveSharingKey,
+  deriveSwarmEncryptionKey,
+} from "./utils/key-derivation"
+import { PERMISSIONS_POPUP_MAX_MS, untilPopupClosed } from "./utils/popup"
+import {
+  BATCH_USABLE_BLOCKS,
+  type BatchTTLReading,
+  POSTAGE_STAMP_CONTRACT_ADDRESS,
+  blocksUntilUsable,
+  fetchAuthoritativeBatchTTL,
+  fetchBlockNumber,
+} from "./utils/postage-contract"
+import {
+  isScratchDrive,
+  resolveStampForApp,
+  stampsReachableByApp,
+} from "./utils/postage-stamp-association"
+import { TimeoutError, withTimeout } from "./utils/promise"
+import {
+  REMEASURE_MIN_MS,
+  type StampLifetimeFields,
+  type StampRefusal,
+  nextRemeasureMs,
+  sameStampLifetime,
+  stampRefusal,
+} from "./utils/stamp-lifespan"
+import {
+  createAccountsStorageManager,
+  createNetworkSettingsStorageManager,
+  serializeSyncedAccount,
+} from "./utils/storage-managers"
+import { isStorageShared } from "./utils/storage-probe"
+import {
+  downloadReaderIdleTimeout,
+  uploadSourceIdleTimeout,
+} from "./utils/stream-deadline"
+import { tryCreateTag } from "./utils/tag"
+import {
+  GNOSIS_BLOCK_TIME,
+  calculateTTLSeconds,
+  fetchBatchDetails,
+  fetchSwarmPrice,
+} from "./utils/ttl"
+import { buildAuthUrl } from "./utils/url"
 
 /**
  * Debounce window for proxy-side account-state publishing. Coalesces a burst of

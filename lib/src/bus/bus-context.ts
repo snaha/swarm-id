@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Account-derived bus context for off-origin transports.
  *
@@ -10,7 +9,6 @@
  * ciphertext. Both are derivable by exactly the contexts that hold the
  * account's `derivationKey`.
  */
-
 import { deriveAesGcmKey, deriveSecret } from "../utils/key-derivation"
 
 /**

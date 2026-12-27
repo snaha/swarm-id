@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { Identifier, type Topic } from "@ethersphere/bee-js"
 import { Bytes, keccak256, numberToUint64 } from "@ethersphere/core-sdk"
 

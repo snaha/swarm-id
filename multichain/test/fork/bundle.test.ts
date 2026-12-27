@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The atomic EIP-7702 path, against REAL mainnet contracts on a Gnosis fork.
  *
@@ -16,14 +15,14 @@
  *   pnpm dev:chain:detach    # repo root; the baked chain on :9545
  *   pnpm --filter @swarm-id/multichain test:fork
  */
-
-import { beforeAll, describe, expect, it, vi } from "vitest"
-import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
 import { createPublicClient, createWalletClient, http } from "viem"
-import { MultichainClient, gnosisMainnetSettings } from "../../src/index"
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { beforeAll, describe, expect, it, vi } from "vitest"
+
 import { POSTAGE_STAMP_ABI } from "../../src/abi"
 import { chainFromSettings } from "../../src/chain"
 import { devRpc, ensureBundlingDelegate, fundLocalAccount } from "../../src/dev"
+import { MultichainClient, gnosisMainnetSettings } from "../../src/index"
 import {
   FORK_RPC_URL,
   pauseMining,

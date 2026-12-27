@@ -1,12 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * How long the proxy waits on the dApp's side of a streaming transfer, from
  * the call's `requestOptions.timeout`. The client reads the same functions,
  * so its own deadlines sit just past the proxy's.
  */
-
 import { STREAM_IDLE_TIMEOUT_MS, STREAM_SOURCE_IDLE_MAX_MS } from "./constants"
 import { MAX_TIMER_DELAY_MS } from "./promise"
 

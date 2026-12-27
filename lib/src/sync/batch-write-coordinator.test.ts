@@ -1,8 +1,37 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PrivateKey } from "@ethersphere/bee-js"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { createTestSigner } from "../proxy/feeds/epochs/test-utils"
+import type { UploadTarget } from "../proxy/upload"
+import { PartitionLeaseLostError } from "../utils/batch-utilization"
+import { CONTINUE_WITHIN_MS } from "./batch-follower"
+import type { BrowserLocks } from "./batch-leadership"
+import {
+  AccountBusUnavailableError,
+  BatchWriteCoordinator,
+  type BatchWriteCoordinatorDeps,
+  LANE_RESUME_ATTEMPTS,
+  LANE_RESUME_RETRY_MS,
+  LANE_RESUME_TIMEOUT_MS,
+  NEXT_LANE_AFTER_MS,
+  PEER_YIELD_MIN_IDLE_MS,
+  PartitionContendedError,
+  REPORT_WAIT_MS,
+  ROOM_CONFIRM_TIMEOUT_MS,
+  SLOT_WAIT_TIMEOUT_MS,
+  type WithWriteOptions,
+  deviceHomePartition,
+} from "./batch-write-coordinator"
+import { BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
+import {
+  type FakeLiveness,
+  makeBrowser,
+  makeRoom,
+} from "./bus-lease-test-utils"
+import { UPLOAD_SILENT_MS } from "./slot-grants"
+import type { SlotChannel, SlotMessage } from "./slot-messages"
 
 /** What each context's `LaneState` does, set by the test. */
 const laneState = vi.hoisted(() => ({
@@ -65,36 +94,6 @@ vi.mock("./lane-state", () => ({
     }
   },
 }))
-
-import {
-  AccountBusUnavailableError,
-  BatchWriteCoordinator,
-  LANE_RESUME_ATTEMPTS,
-  LANE_RESUME_RETRY_MS,
-  REPORT_WAIT_MS,
-  ROOM_CONFIRM_TIMEOUT_MS,
-  LANE_RESUME_TIMEOUT_MS,
-  NEXT_LANE_AFTER_MS,
-  PEER_YIELD_MIN_IDLE_MS,
-  PartitionContendedError,
-  SLOT_WAIT_TIMEOUT_MS,
-  deviceHomePartition,
-  type BatchWriteCoordinatorDeps,
-  type WithWriteOptions,
-} from "./batch-write-coordinator"
-import { BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
-import {
-  makeBrowser,
-  makeRoom,
-  type FakeLiveness,
-} from "./bus-lease-test-utils"
-import type { UploadTarget } from "../proxy/upload"
-import { PartitionLeaseLostError } from "../utils/batch-utilization"
-import { CONTINUE_WITHIN_MS } from "./batch-follower"
-import { UPLOAD_SILENT_MS } from "./slot-grants"
-import type { SlotChannel, SlotMessage } from "./slot-messages"
-import type { BrowserLocks } from "./batch-leadership"
-import { createTestSigner } from "../proxy/feeds/epochs/test-utils"
 
 // Each context of these tests stands for a browser of its own, unless it is
 // given another's. Chosen so the home lane at two partitions is lane 0.

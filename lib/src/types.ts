@@ -1,34 +1,35 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { z } from "zod"
-import { AccountDeltaMessageSchema } from "./bus/messages"
 import type {
   PrivateKey as BeePrivateKey,
   Topic as BeeTopic,
 } from "@ethersphere/bee-js"
+import { z } from "zod"
+
+import { AccountDeltaMessageSchema } from "./bus/messages"
 import {
-  NetworkSettingsSchemaV1,
-  SyncedAccountSchemaV1,
-  ReferenceSchema,
-  BatchIdSchema,
   AddressSchema,
-  PrivateKeySchema,
+  BatchIdSchema,
   CompressedPublicKeySchema,
   EncryptionKeySchema,
-  IdentifierSchema,
-  SignatureSchema,
-  TimestampSchema,
   FeedIndexSchema,
+  IdentifierSchema,
+  NetworkSettingsSchemaV1,
+  PrivateKeySchema,
+  ReferenceSchema,
+  SignatureSchema,
+  SyncedAccountSchemaV1,
+  TimestampSchema,
 } from "./schemas"
 import type {
-  Reference,
   Address,
+  FeedIndex,
   Identifier,
+  Reference,
   Signature,
   Timestamp,
-  FeedIndex,
 } from "./schemas"
+
 export type {
   Reference,
   BatchId,

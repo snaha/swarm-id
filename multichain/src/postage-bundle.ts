@@ -19,9 +19,6 @@
  * BEFORE any compensation, so a bundle that dilutes before topping up reverts
  * exactly as the sequential version did — verified on chain, not assumed.
  */
-
-import { sleepMillis } from "./poll"
-import { RollingValueProvider } from "./rolling-value-provider"
 import {
   BaseError,
   ExecutionRevertedError,
@@ -30,9 +27,16 @@ import {
 } from "viem"
 import type { SignedAuthorization } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
+
 import { ACCOUNT_7702_ABI, ERC20_ABI, POSTAGE_STAMP_ABI } from "./abi"
+import { publicClientFor, walletClientFor } from "./chain"
+import { bundleFeeFields } from "./fees"
+import type { FeeFields } from "./fees"
 import { jsonRpc } from "./fetch"
 import { withGasMargin } from "./gas"
+import { sleepMillis } from "./poll"
+import type { CreateBatchResult } from "./postage-write"
+import { RollingValueProvider } from "./rolling-value-provider"
 import {
   getGasPrice,
   getMaxPriorityFeePerGas,
@@ -40,12 +44,8 @@ import {
   getTransactionCount,
   getTransactionReceipt,
 } from "./rpc"
-import type { CreateBatchResult } from "./postage-write"
 import type { MultichainSettings } from "./settings"
-import { publicClientFor, walletClientFor } from "./chain"
 import { TransactionAlreadyKnownError, withFeeTooLowRetry } from "./write-retry"
-import { bundleFeeFields } from "./fees"
-import type { FeeFields } from "./fees"
 
 /** One call inside the bundle. */
 interface BundledCall {

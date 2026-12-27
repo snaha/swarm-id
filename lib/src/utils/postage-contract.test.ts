@@ -1,21 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { MockInstance } from "vitest"
+
 import {
+  BATCH_USABLE_BLOCKS,
+  type OnChainBatchState,
+  POSTAGE_STAMP_CONTRACT_ADDRESS,
+  blocksUntilUsable,
   calculateContractTTLSeconds,
   decodeBatches,
   decodeUint,
-  BATCH_USABLE_BLOCKS,
-  blocksUntilUsable,
   fetchAuthoritativeBatchTTL,
   fetchBlockNumber,
   fetchOnChainBatchState,
   fetchOnChainBatchStateResult,
-  POSTAGE_STAMP_CONTRACT_ADDRESS,
   resolvePostageStampContractAddress,
-  type OnChainBatchState,
 } from "./postage-contract"
 
 // Real on-chain data captured for batch

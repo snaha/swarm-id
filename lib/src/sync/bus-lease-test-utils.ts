@@ -1,17 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /** Stand-ins for the account bus in lane tests. */
-
 import {
-  BusMessageSchema,
   type BusMessage,
   type BusMessageInput,
+  BusMessageSchema,
 } from "../bus/messages"
 import { FakeLockManager } from "../utils/fake-web-locks"
 import type { BrowserLocks } from "./batch-leadership"
-import type { SlotChannel, SlotMessage } from "./slot-messages"
 import { BusLanes, type LaneBus, type LaneLiveness } from "./bus-lease"
+import type { SlotChannel, SlotMessage } from "./slot-messages"
 
 /** Liveness answers set by the test, standing in for the signaling room. */
 export class FakeLiveness implements LaneLiveness {

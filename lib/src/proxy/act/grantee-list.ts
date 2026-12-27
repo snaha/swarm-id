@@ -1,9 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { Bytes, keccak256 } from "@ethersphere/core-sdk"
-import { counterModeEncrypt, counterModeDecrypt } from "./crypto"
+
 import { publicKeysEqual } from "./act"
+import { counterModeDecrypt, counterModeEncrypt } from "./crypto"
 
 // Grantee list format constants
 const UNCOMPRESSED_PUBLIC_KEY_SIZE = 65 // 0x04 prefix + 32 byte X + 32 byte Y

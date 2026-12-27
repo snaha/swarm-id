@@ -1,6 +1,6 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
+import type { Reference } from "../schemas"
 import type { SwarmIdClient } from "../swarm-id-client"
 import type {
   CollectionEntry,
@@ -9,7 +9,6 @@ import type {
   UploadFilesOptions,
   UploadResult,
 } from "../types"
-import type { Reference } from "../schemas"
 
 /** The client methods `Collection` delegates to */
 type ClientSlice = Pick<SwarmIdClient, "uploadFiles" | "listFiles">

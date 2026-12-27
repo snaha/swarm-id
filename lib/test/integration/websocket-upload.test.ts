@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Uploads over Bee's `/chunks/stream`, opened the way a browser opens it: with
  * no request headers, so the batch id travels in each chunk's stamp.
@@ -8,11 +7,11 @@
  * Node's global `WebSocket` cannot set headers either, which is what makes this
  * a faithful stand-in. Bee speaks this stream's protocol from 2.8.4 on.
  */
-
-import { describe, it, expect, beforeAll, afterEach, inject, vi } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
-import { uploadData, type UploadTarget } from "../../src/proxy/upload"
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest"
+
 import { downloadDataWithChunkAPI } from "../../src/proxy/download-data"
+import { type UploadTarget, uploadData } from "../../src/proxy/upload"
 import { createClusterContext } from "./cluster"
 
 const PAYLOAD_SIZE = 10_000

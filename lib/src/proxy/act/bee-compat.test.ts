@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Bee Compatibility Test Vectors
  *
@@ -11,19 +10,19 @@
  * - bee/pkg/accesscontrol/access_test.go (private keys, lookup keys)
  * - bee/pkg/crypto/dh_test.go (ECDH shared secret)
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
+import { type ActEntry, findEntryByLookupKey } from "./act"
 import {
-  publicKeyFromPrivate,
-  ecdhSharedSecret,
-  deriveKeys,
-  publicKeyFromCompressed,
   compressPublicKey,
-  counterModeEncrypt,
   counterModeDecrypt,
+  counterModeEncrypt,
+  deriveKeys,
+  ecdhSharedSecret,
   generateRandomKey,
+  publicKeyFromCompressed,
+  publicKeyFromPrivate,
 } from "./crypto"
-import { findEntryByLookupKey, type ActEntry } from "./act"
 
 // =============================================================================
 // Test Vectors from Bee

@@ -4,9 +4,9 @@
 -->
 
 <script lang="ts">
-  import ActUploadSection from '$lib/components/act-upload-section.svelte'
   import ActDownloadSection from '$lib/components/act-download-section.svelte'
   import ActGranteesSection from '$lib/components/act-grantees-section.svelte'
+  import ActUploadSection from '$lib/components/act-upload-section.svelte'
 
   let actEncryptedRef = $state('')
   let actHistoryRef = $state('')

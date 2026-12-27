@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The bundle's gas limit: estimated where the RPC can, capped where it
  * cannot, and never sent when the simulation reverts.
  */
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { parseTransaction } from "viem"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { bundleExtend, bundleGasLimit } from "./postage-bundle"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { gnosisMainnetSettings } from "./settings"
 
 const settings = gnosisMainnetSettings({ rpcUrls: ["https://rpc.example"] })

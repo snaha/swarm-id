@@ -18,9 +18,9 @@
 
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
+  import { resolveProxyOrigin } from '$lib/utils/environment'
   import { describeTransport, formatReport, runChecks } from '$lib/utils/safari-check'
   import type { CheckInput, TransportInput } from '$lib/utils/safari-check'
-  import { resolveProxyOrigin } from '$lib/utils/environment'
   import { probeBlobStream, probeStreamTransfer } from '$lib/utils/transport-probes'
 
   /** This page's own (first-party) record of what earlier loads saw. */

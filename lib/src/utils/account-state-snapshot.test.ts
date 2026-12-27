@@ -1,25 +1,25 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
-import {
-  accountToStateSnapshot,
-  serializeAccountStateSnapshot,
-} from "./account-state-snapshot"
+import { describe, expect, it } from "vitest"
+
 import { AccountStateSnapshotSchemaV1 } from "../schemas"
 import type { SignedInAccount } from "../schemas"
 import {
-  TEST_ETH_ADDRESS_HEX,
-  TEST_BATCH_ID_HEX,
   TEST_BATCH_ID_2_HEX,
+  TEST_BATCH_ID_HEX,
+  TEST_ETH_ADDRESS_HEX,
   TEST_PRIVATE_KEY_HEX,
   TEST_PUBLIC_KEY_HEX,
   createAccount,
   createConnectedApp,
-  createPostageStamp,
   createDevice,
+  createPostageStamp,
 } from "../test-fixtures"
+import {
+  accountToStateSnapshot,
+  serializeAccountStateSnapshot,
+} from "./account-state-snapshot"
 
 /**
  * Helper: build a snapshot from a nested account (apps + stamps are read off

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The pool re-implements the signing half of core-sdk's `stamp` — the 80-byte
  * signing message and the nanosecond timestamp on the main thread, ECDSA
@@ -19,20 +18,15 @@
  * message to the real worker handler in-process and echoes the response on
  * a microtask, the way a worker would.
  */
-
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { BatchId, Stamper } from "@ethersphere/bee-js"
 import type { EnvelopeWithBatchId } from "@ethersphere/bee-js"
 import {
-  stamp,
-  convertEnvelopeToMarshaledStamp,
   Bytes,
+  convertEnvelopeToMarshaledStamp,
+  stamp,
 } from "@ethersphere/core-sdk"
-import { uint8ArrayToHex } from "../utils/hex"
-import { StampWorkerPool } from "./stamp-worker-pool"
-import { uploadData } from "./upload"
-import { CHUNK_SIZE } from "./chunking"
-import { MockBee, MockChunkStore } from "./feeds/epochs/test-utils"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
   NUM_BUCKETS,
   PARTITION_COUNT,
@@ -41,11 +35,16 @@ import {
   dataSlot,
   partitionCapacity,
 } from "../utils/batch-utilization"
+import { uint8ArrayToHex } from "../utils/hex"
+import { CHUNK_SIZE } from "./chunking"
+import { MockBee, MockChunkStore } from "./feeds/epochs/test-utils"
 import {
-  handleMessage,
   type StampWorkerMessage,
   type StampWorkerResponse,
+  handleMessage,
 } from "./stamp-worker-handler"
+import { StampWorkerPool } from "./stamp-worker-pool"
+import { uploadData } from "./upload"
 
 vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
 

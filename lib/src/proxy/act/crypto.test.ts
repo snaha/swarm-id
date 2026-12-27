@@ -1,20 +1,19 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for ACT cryptographic primitives
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
 import {
-  publicKeyFromPrivate,
-  ecdhSharedSecret,
-  deriveKeys,
-  counterModeEncrypt,
-  counterModeDecrypt,
-  publicKeyFromCompressed,
   compressPublicKey,
+  counterModeDecrypt,
+  counterModeEncrypt,
+  deriveKeys,
+  ecdhSharedSecret,
   generateRandomKey,
+  publicKeyFromCompressed,
+  publicKeyFromPrivate,
 } from "./crypto"
 
 // Test vectors - known private key and expected public key

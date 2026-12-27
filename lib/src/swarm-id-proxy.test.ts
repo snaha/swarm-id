@@ -1,22 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { ChunkStream } from "@ethersphere/bee-js"
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { DriveWritePath } from "./proxy/drive-write-path"
+import { MockBee, createMockStamper } from "./proxy/feeds/epochs/test-utils"
+import type { UploadTarget } from "./proxy/upload"
+import { DEFAULT_BEE_NODE_URL } from "./schemas"
+import { PUBLISH_DEBOUNCE_MS, SwarmIdProxy } from "./swarm-id-proxy"
+import { STORAGE_KEY_NETWORK_SETTINGS } from "./types"
+import type { ButtonConfig } from "./types"
+import { uint8ArrayToHex } from "./utils/hex"
+import { deriveSecret } from "./utils/key-derivation"
+import type { StampLifetimeFields } from "./utils/stamp-lifespan"
 
 // Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
 vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
-
-import { DEFAULT_BEE_NODE_URL } from "./schemas"
-import { SwarmIdProxy, PUBLISH_DEBOUNCE_MS } from "./swarm-id-proxy"
-import { deriveSecret } from "./utils/key-derivation"
-import { uint8ArrayToHex } from "./utils/hex"
-import { STORAGE_KEY_NETWORK_SETTINGS } from "./types"
-import type { ButtonConfig } from "./types"
-import type { StampLifetimeFields } from "./utils/stamp-lifespan"
-import { DriveWritePath } from "./proxy/drive-write-path"
-import type { UploadTarget } from "./proxy/upload"
-import { MockBee, createMockStamper } from "./proxy/feeds/epochs/test-utils"
 
 /**
  * A view of the proxy that admits to the private members these tests drive.

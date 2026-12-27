@@ -1,12 +1,12 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, expectTypeOf, it } from "vitest"
 
-import { describe, it, expect, expectTypeOf } from "vitest"
 import {
-  LocalAccountSchemaV1,
-  isSignedOutAccount,
   type AccessMethod,
   type Account,
+  LocalAccountSchemaV1,
+  isSignedOutAccount,
 } from "./schemas"
 import {
   TEST_PUBLIC_KEY_HEX,

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Upload → download round-trips for payloads large enough to build a Merkle
  * tree with ≥2 levels (more leaf chunks than one intermediate holds:
@@ -15,16 +14,16 @@
  * In-memory only: `MockBee` persists every uploaded chunk by its address and
  * serves it back, so a stamper-mode upload needs no network / fetch mock.
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-import { uploadData, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI } from "./download-data"
 import { CHUNK_SIZE } from "./chunking"
+import { downloadDataWithChunkAPI } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "./upload"
 
 // References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
 const PLAIN_REFS_PER_CHUNK = 128

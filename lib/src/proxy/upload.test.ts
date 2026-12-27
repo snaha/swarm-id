@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Upload edge cases: zero-length content and explicit encryption keys.
  *
@@ -13,16 +12,16 @@
  * key with larger data must fail loudly instead of being silently replaced
  * by fresh random keys (which would break deterministic addressing/dedup).
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-import { uploadData, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI } from "./download-data"
 import { CHUNK_SIZE } from "./chunking"
+import { downloadDataWithChunkAPI } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "./upload"
 
 const ENCRYPTED_REF_HEX_LEN = 128 // 32-byte address + 32-byte key
 

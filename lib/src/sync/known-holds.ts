@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What a context knows of who held a lane, so that it can tell whether nobody
  * has since: only then may it go on with the uploads of that hold (#1178).
@@ -11,7 +10,6 @@
  * that context has been in the room throughout and no claim that it answered
  * "free" took it.
  */
-
 import type { LaneLiveness } from "./bus-lease"
 import { LEASE_STOP_MS, LEASE_WAIT_MS } from "./timing-constants"
 

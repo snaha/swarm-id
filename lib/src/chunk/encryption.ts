@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { keccak256 } from "@ethersphere/core-sdk"
+
 import { webBytes } from "../utils/hex"
 
 export const KEY_LENGTH = 32

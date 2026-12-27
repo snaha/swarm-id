@@ -1,13 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Device ID Utilities
  *
  * Manages a per-browser device identifier stored in localStorage and
  * provides helpers for merging device lists across sync/restore.
  */
-
 import type { Device } from "../schemas"
 
 const DEVICE_ID_KEY = "swarm-id-device-id"

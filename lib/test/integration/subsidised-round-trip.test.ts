@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Subsidised mode against a real gateway (`test/integration/gateway.ts`).
  *
@@ -14,18 +13,18 @@
  * separates "the gateway accepted it" from "it was stamped and reached the
  * network".
  */
+import { type Bee, Identifier, PrivateKey } from "@ethersphere/bee-js"
+import { beforeAll, describe, expect, it } from "vitest"
 
-import { describe, it, expect, beforeAll } from "vitest"
-import { Identifier, PrivateKey, type Bee } from "@ethersphere/bee-js"
-import {
-  uploadData,
-  uploadSOC,
-  type UploadTarget,
-} from "../../src/proxy/upload"
 import {
   downloadDataWithChunkAPI,
   downloadSOC,
 } from "../../src/proxy/download-data"
+import {
+  type UploadTarget,
+  uploadData,
+  uploadSOC,
+} from "../../src/proxy/upload"
 import { createQueenBee } from "./cluster"
 import { createSubsidisedTarget } from "./gateway"
 

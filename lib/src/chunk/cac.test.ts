@@ -1,12 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for content-addressed chunk (CAC) creation
  */
-
-import { describe, it, expect } from "vitest"
 import { Span } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
+
 import { makeContentAddressedChunk } from "./cac"
 import { calculateChunkAddress } from "./index"
 

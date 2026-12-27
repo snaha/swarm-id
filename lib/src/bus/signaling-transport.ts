@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Cross-partition/cross-device bus transport via the self-hosted signaling
  * server (docs/Account-Bus.md, phase 2; server: `signaling/`).
@@ -12,17 +11,16 @@
  * offer glare) and envelopes flow peer-to-peer; the relay remains the per-peer
  * fallback whenever no channel is open.
  */
-
-import { z } from "zod"
 import {
   ServerMessageSchema,
   WS_CLOSE_POLICY_VIOLATION,
 } from "@swarm-id/signaling/protocol"
 import type { ClientMessage } from "@swarm-id/signaling/protocol"
+import { z } from "zod"
 
 import type { BusTransport } from "./account-bus"
+import { decryptEnvelope, encryptEnvelope } from "./envelope"
 import type { BusMessageInput } from "./messages"
-import { encryptEnvelope, decryptEnvelope } from "./envelope"
 
 const SignalPayloadSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("offer"), sdp: z.string() }),

@@ -8,11 +8,12 @@
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
-  import ResultDisplay from './result-display.svelte'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
-  import type { ResultData } from './result-types'
   import { validateHex } from '$lib/utils/validation'
+
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   interface Props {
     topic: string

@@ -1,36 +1,34 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The published counter of a lane against an in-memory Swarm: the state
  * round trip (`partition-state.ts`) and a holder's resume and publish
  * (`lane-state.ts`).
  */
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
 import { Bytes } from "@ethersphere/core-sdk"
-import { uint8ArrayToHex } from "../utils/hex"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { LANE_RESUME_TIMEOUT_MS } from "./batch-write-coordinator"
-import { LaneState } from "./lane-state"
-import * as partitionState from "./partition-state"
+import { makeEncryptedContentAddressedChunk } from "../chunk"
 import * as downloadData from "../proxy/download-data"
+import {
+  MockBee,
+  MockChunkStore,
+  createMockStamper,
+  createTestSigner,
+  mockFetch,
+} from "../proxy/feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "../proxy/upload"
+import type { UtilizationStoreDB } from "../storage/utilization-store"
 import {
   NUM_BUCKETS,
   UtilizationAwareStamper,
 } from "../utils/batch-utilization"
-import type { UtilizationStoreDB } from "../storage/utilization-store"
+import { uint8ArrayToHex } from "../utils/hex"
+import { LANE_RESUME_TIMEOUT_MS } from "./batch-write-coordinator"
 import { leafCount } from "./counter-codec"
-import { makeEncryptedContentAddressedChunk } from "../chunk"
-import { uploadData, type UploadTarget } from "../proxy/upload"
-import {
-  MockBee,
-  MockChunkStore,
-  createTestSigner,
-  createMockStamper,
-  mockFetch,
-} from "../proxy/feeds/epochs/test-utils"
+import { LaneState } from "./lane-state"
+import * as partitionState from "./partition-state"
 
 const TEST_BATCH_ID = new BatchId("ab".repeat(32))
 const TEST_ENC_KEY = new Uint8Array(32).map((_, i) => (i * 7 + 3) & 0xff)

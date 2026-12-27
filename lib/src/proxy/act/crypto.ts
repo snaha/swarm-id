@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { secp256k1 } from "@noble/curves/secp256k1"
 import { encryptData, keccak256 } from "@ethersphere/core-sdk"
+import { secp256k1 } from "@noble/curves/secp256k1"
+
 // An ACT access key is the same 32 random bytes a chunk encryption key is.
 // Re-exported so ACT callers keep reaching for it beside the rest of the ACT crypto.
 import { generateRandomKey } from "../../chunk"

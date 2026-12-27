@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Fold-latency benchmark for #400: measures what `foldAccountFromSwarm` costs
  * against a real gateway for a small (2-device) account — wall-clock time AND
@@ -17,21 +16,21 @@
  *
  * Opt-in — skips unless a `.env` configures BATCH_ID/SIGNER_KEY (see README).
  */
-
-import { describe, it, expect, beforeAll } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
+import { beforeAll, describe, expect, it } from "vitest"
+
 import { publishDeviceState } from "../../src/sync/device-state"
 import { foldAccountFromSwarm } from "../../src/sync/fold-account-from-swarm"
 import {
-  liveEnv,
+  type LiveContext,
   createContext,
+  delay,
   deriveAgentKeys,
   deviceId,
+  foldUntil,
+  liveEnv,
   makeDevice,
   makeView,
-  foldUntil,
-  delay,
-  type LiveContext,
 } from "./env"
 
 const FOLD_RUNS = 10

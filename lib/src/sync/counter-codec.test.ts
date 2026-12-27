@@ -1,16 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The leaf encoding is Nectar's SBU1 (nxm-rs/nectar, docs/spec/sbu1.md §4, §6,
  * §12), so its golden vector pins ours: a different width choice, exception
  * rule, or bit order would change these bytes.
  */
-
-import { describe, expect, it } from "vitest"
 import { Bytes, keccak256 } from "@ethersphere/core-sdk"
-import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
+import { describe, expect, it } from "vitest"
+
 import { NUM_BUCKETS } from "../utils/batch-utilization"
+import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import {
   MAX_DELTA_WIDTH,
   MAX_EXCEPTIONS,

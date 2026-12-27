@@ -1,6 +1,6 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
+import type { Reference } from "../schemas"
 import type { SwarmIdClient } from "../swarm-id-client"
 import type {
   ChunkUploadOptions,
@@ -8,7 +8,6 @@ import type {
   RequestOptions,
   UploadResult,
 } from "../types"
-import type { Reference } from "../schemas"
 
 /** The client methods `ChunkNamespace` delegates to */
 type ClientSlice = Pick<SwarmIdClient, "uploadChunk" | "downloadChunk">

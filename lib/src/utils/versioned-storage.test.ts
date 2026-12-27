@@ -1,13 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { z } from "zod"
+
 import {
-  VersionedStorageManager,
   MemoryStorageAdapter,
   type StorageAdapter,
   type VersionParser,
+  VersionedStorageManager,
 } from "./versioned-storage"
 
 interface Item {

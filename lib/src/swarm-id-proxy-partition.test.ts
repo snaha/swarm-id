@@ -1,24 +1,91 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Storage-partitioning write enablement (docs/Account-Bus.md, phase 3): a
  * `setSecret` popup payload carrying the synced-account projection hydrates
  * the proxy into a first-class writer; a payload without one is refused.
  */
-
-import type { ChunkCacheEntry } from "./storage/utilization-store"
-import { derivePostageSignerKeySync } from "./utils/key-derivation"
-import type { ActKeyCandidates } from "./proxy/act"
+import { BatchId, EthAddress, PrivateKey } from "@ethersphere/bee-js"
 import {
-  describe,
-  it,
-  expect,
-  vi,
+  afterEach,
   beforeAll,
   beforeEach,
-  afterEach,
+  describe,
+  expect,
+  it,
+  vi,
 } from "vitest"
+
+import { busChannelName } from "./bus/account-bus"
+import { deriveBusContext } from "./bus/bus-context"
+import {
+  type BusMessage,
+  type BusMessageInput,
+  BusMessageSchema,
+} from "./bus/messages"
+import { PRESENCE_INTERVAL_MS } from "./bus/presence"
+import { SignalingTransport } from "./bus/signaling-transport"
+import type { ActKeyCandidates } from "./proxy/act"
+import { DriveWritePath } from "./proxy/drive-write-path"
+import { DEFAULT_BEE_NODE_URL } from "./schemas"
+import type {
+  ConnectedApp,
+  Device,
+  PostageStamp,
+  SignedInAccount,
+  SyncedAccount,
+} from "./schemas"
+import type { ChunkCacheEntry } from "./storage/utilization-store"
+import { PUBLISH_DEBOUNCE_MS, SwarmIdProxy } from "./swarm-id-proxy"
+import type { ProxyConfig } from "./swarm-id-proxy"
+import { publishDeviceState, readRoster } from "./sync"
+import {
+  BatchWriteCoordinator,
+  deviceHomePartition,
+} from "./sync/batch-write-coordinator"
+import {
+  RosterScanInconclusiveError,
+  rosterRetryDelayMs,
+} from "./sync/device-roster"
+import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
+import { mergeDevicesList } from "./sync/merge-snapshot"
+import { readPublishedCounter } from "./sync/published-counter"
+import {
+  type Drive,
+  IframeToParentMessageSchema,
+  STORAGE_CHALLENGE_KEY,
+  STORAGE_KEY_ACCOUNTS,
+  STORAGE_KEY_NETWORK_SETTINGS,
+  partitionSessionStorageKey,
+} from "./types"
+import type { DriveCapacity } from "./types"
+import {
+  accountToStateSnapshot,
+  serializeAccountStateSnapshot,
+} from "./utils/account-state-snapshot"
+import {
+  CHUNK_SIZE,
+  NUM_BUCKETS,
+  UtilizationAwareStamper,
+  extractChunk,
+  partitionCapacity,
+} from "./utils/batch-utilization"
+import {
+  chunksForBytes,
+  fitProbability,
+  headroomHistogram,
+} from "./utils/drive-capacity"
+import { derivePostageSignerKeySync } from "./utils/key-derivation"
+import {
+  fetchAuthoritativeBatchTTL,
+  fetchBlockNumber,
+} from "./utils/postage-contract"
+import {
+  createAccountsStorageManager,
+  serializeAccount,
+  serializeSyncedAccount,
+} from "./utils/storage-managers"
+import { fetchBatchDetails } from "./utils/ttl"
 
 // Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
 vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
@@ -124,11 +191,7 @@ vi.mock("./utils/ttl", async (importActual) => ({
     throw new Error("offline")
   }),
 }))
-import { fetchBatchDetails } from "./utils/ttl"
-import {
-  fetchAuthoritativeBatchTTL,
-  fetchBlockNumber,
-} from "./utils/postage-contract"
+
 vi.mock("./utils/postage-contract", async (importActual) => ({
   ...(await importActual<typeof import("./utils/postage-contract")>()),
   fetchAuthoritativeBatchTTL: vi.fn(async () => ({
@@ -263,71 +326,6 @@ vi.mock("./sync/batch-write-coordinator", async (importActual) => {
     }),
   }
 })
-
-import { BatchId, EthAddress, PrivateKey } from "@ethersphere/bee-js"
-
-import { SwarmIdProxy, PUBLISH_DEBOUNCE_MS } from "./swarm-id-proxy"
-import type { ProxyConfig } from "./swarm-id-proxy"
-import { SignalingTransport } from "./bus/signaling-transport"
-import { busChannelName } from "./bus/account-bus"
-import {
-  BusMessageSchema,
-  type BusMessage,
-  type BusMessageInput,
-} from "./bus/messages"
-import { deriveBusContext } from "./bus/bus-context"
-import {
-  BatchWriteCoordinator,
-  deviceHomePartition,
-} from "./sync/batch-write-coordinator"
-import { publishDeviceState, readRoster } from "./sync"
-import {
-  RosterScanInconclusiveError,
-  rosterRetryDelayMs,
-} from "./sync/device-roster"
-import {
-  CHUNK_SIZE,
-  NUM_BUCKETS,
-  extractChunk,
-  UtilizationAwareStamper,
-  partitionCapacity,
-} from "./utils/batch-utilization"
-import {
-  chunksForBytes,
-  fitProbability,
-  headroomHistogram,
-} from "./utils/drive-capacity"
-import { readPublishedCounter } from "./sync/published-counter"
-import { DriveWritePath } from "./proxy/drive-write-path"
-import {
-  createAccountsStorageManager,
-  serializeAccount,
-  serializeSyncedAccount,
-} from "./utils/storage-managers"
-import {
-  accountToStateSnapshot,
-  serializeAccountStateSnapshot,
-} from "./utils/account-state-snapshot"
-import {
-  type Drive,
-  IframeToParentMessageSchema,
-  STORAGE_CHALLENGE_KEY,
-  STORAGE_KEY_ACCOUNTS,
-  STORAGE_KEY_NETWORK_SETTINGS,
-  partitionSessionStorageKey,
-} from "./types"
-import type { DriveCapacity } from "./types"
-import { PRESENCE_INTERVAL_MS } from "./bus/presence"
-import { mergeDevicesList } from "./sync/merge-snapshot"
-import { foldAccountFromSwarm } from "./sync/fold-account-from-swarm"
-import { DEFAULT_BEE_NODE_URL } from "./schemas"
-import type {
-  ConnectedApp,
-  Device,
-  PostageStamp,
-  SignedInAccount,
-  SyncedAccount,
-} from "./schemas"
 
 const PARENT_ORIGIN = "https://dapp.example.com"
 /** A second dApp on the SAME SITE as `PARENT_ORIGIN`. A browser that

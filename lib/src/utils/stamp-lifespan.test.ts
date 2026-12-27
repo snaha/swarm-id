@@ -1,15 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
 import {
-  stampRefusal,
+  REMEASURE_MAX_MS,
+  REMEASURE_MIN_MS,
   isStampExpired,
   nextRemeasureMs,
   remainingLifespanSeconds,
-  REMEASURE_MAX_MS,
-  REMEASURE_MIN_MS,
   sameStampLifetime,
+  stampRefusal,
 } from "./stamp-lifespan"
 
 const NOW = 2_000_000_000_000

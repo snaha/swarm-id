@@ -5,14 +5,16 @@
 
 <script lang="ts">
   import '../app.css'
-  import { onMount, onDestroy } from 'svelte'
+
+  import { onDestroy, onMount } from 'svelte'
+
+  import ConsolePanel from '$lib/components/layout/console-panel.svelte'
+  import MobileMenuButton from '$lib/components/layout/mobile-menu-button.svelte'
+  import Sidebar from '$lib/components/layout/sidebar.svelte'
+  import StoragePartitionedBanner from '$lib/components/storage-partitioned-banner.svelte'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
   import { sidebarStore } from '$lib/stores/sidebar.svelte'
-  import Sidebar from '$lib/components/layout/sidebar.svelte'
-  import MobileMenuButton from '$lib/components/layout/mobile-menu-button.svelte'
-  import ConsolePanel from '$lib/components/layout/console-panel.svelte'
-  import StoragePartitionedBanner from '$lib/components/storage-partitioned-banner.svelte'
 
   let { children } = $props()
 

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration test (#302): exercise the library's real Swarm operations
  * against a live local Bee node started with `@snaha/bee-compose`.
@@ -17,11 +16,11 @@
  * every test file via inject("clusterBatchId"); each test uploads a freshly
  * randomised payload, so tests are independent.
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
-import { uploadData, type UploadTarget } from "../../src/proxy/upload"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
 import { downloadDataWithChunkAPI } from "../../src/proxy/download-data"
+import { type UploadTarget, uploadData } from "../../src/proxy/upload"
 import { createClusterContext } from "./cluster"
 
 /** Generate a unique random payload so each test is independent. */

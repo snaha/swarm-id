@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * A SOC written again at its address reads back as the newest write, through
  * the node that uploaded it and through every other node of the cluster.
@@ -12,11 +11,11 @@
  * upload as deferred unless `Swarm-Deferred-Upload` says otherwise, so
  * `uploadSOC` sends it, direct unless the caller asks for deferred.
  */
-
-import { describe, it, expect, inject } from "vitest"
 import { Bee, Identifier, PrivateKey } from "@ethersphere/bee-js"
-import { uploadSOC } from "../../src/proxy/upload"
+import { describe, expect, inject, it } from "vitest"
+
 import { downloadSOC } from "../../src/proxy/download-data"
+import { uploadSOC } from "../../src/proxy/upload"
 import { WORKER_URLS, createQueenBee, createQueenStamper } from "./cluster"
 
 const KEY_BYTES = 32

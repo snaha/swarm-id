@@ -1,28 +1,28 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, afterEach, vi } from "vitest"
 import { BatchId, EthAddress, PrivateKey } from "@ethersphere/bee-js"
-import {
-  createAccountsStorageManager,
-  serializeAccount,
-  serializeSyncedAccount,
-} from "./storage-managers"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
 import {
   LocalAccountSchemaV1,
   SyncedAccountSchemaV1,
   isSignedOutAccount,
 } from "../schemas"
-import { STORAGE_KEY_ACCOUNTS } from "../types"
 import {
   TEST_BATCH_ID_HEX,
   TEST_ETH_ADDRESS_2_HEX,
   TEST_PRIVATE_KEY_HEX,
   createAccount,
-  createSignedOutAccount,
-  createPostageStamp,
   createConnectedApp,
+  createPostageStamp,
+  createSignedOutAccount,
 } from "../test-fixtures"
+import { STORAGE_KEY_ACCOUNTS } from "../types"
+import {
+  createAccountsStorageManager,
+  serializeAccount,
+  serializeSyncedAccount,
+} from "./storage-managers"
 
 describe("deletion marker", () => {
   it("round-trips through local storage and the synced projection", () => {

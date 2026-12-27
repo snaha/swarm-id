@@ -1,3 +1,14 @@
+// Convenience factory functions
+import { AsyncEpochFinder } from "./async-finder"
+import { SyncEpochFinder } from "./finder"
+import type {
+  EpochFeedOptions,
+  EpochFeedWriterOptions,
+  EpochFinder,
+  EpochUpdater,
+} from "./types"
+import { BasicEpochUpdater } from "./updater"
+
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -25,17 +36,6 @@ export { SyncEpochFinder } from "./finder"
 export { AsyncEpochFinder } from "./async-finder"
 export { BasicEpochUpdater, epochSocAddress } from "./updater"
 export { makeEpochIdentifier } from "./epoch"
-
-// Convenience factory functions
-import { SyncEpochFinder } from "./finder"
-import { AsyncEpochFinder } from "./async-finder"
-import { BasicEpochUpdater } from "./updater"
-import type {
-  EpochFinder,
-  EpochUpdater,
-  EpochFeedOptions,
-  EpochFeedWriterOptions,
-} from "./types"
 
 /**
  * Create a synchronous epoch feed finder (non-concurrent)

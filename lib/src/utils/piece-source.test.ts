@@ -1,9 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, afterEach } from "vitest"
 import { STREAM_PIECE_SIZE } from "../proxy/chunking"
-import { openPieceSource, type PieceSource } from "./piece-source"
+import { type PieceSource, openPieceSource } from "./piece-source"
 
 async function drain(source: PieceSource): Promise<Uint8Array[]> {
   const pieces: Uint8Array[] = []

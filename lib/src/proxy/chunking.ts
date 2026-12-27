@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { getMaxShards, getParities } from "@ethersphere/core-sdk"
+
 import type { RedundancyLevel } from "../types"
 
 // Constants

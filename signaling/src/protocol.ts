@@ -1,13 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The signaling wire protocol, shared by both ends (#700): the server parses
  * `ClientMessageSchema` and composes `ServerMessage`, the client transport in
  * `lib/src/bus/signaling-transport.ts` does the reverse. Zod only — no `ws`,
  * no `node:*` — so the browser bundle can inline it.
  */
-
 import { z } from 'zod'
 
 export const ClientMessageSchema = z.discriminatedUnion('type', [

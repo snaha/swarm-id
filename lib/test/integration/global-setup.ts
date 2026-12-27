@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Vitest globalSetup for the cluster integration suite.
  *
@@ -14,9 +13,9 @@
  * that runs without services, so a run of THIS one that checked nothing must
  * not be able to report the same colour as a run that did.
  */
-
 import type { TestProject } from "vitest/node"
-import { QUEEN_URL, isClusterReachable, buyUsableStamp } from "./cluster"
+
+import { QUEEN_URL, buyUsableStamp, isClusterReachable } from "./cluster"
 import { GATEWAY_URL, startGatewayProxy } from "./gateway"
 
 export default async function setup({ provide }: TestProject) {

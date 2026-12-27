@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { privateKeyToAccount } from "viem/accounts"
+
 import { ERC20_ABI } from "./abi"
 import { chainFromSettings, publicClientFor, walletClientFor } from "./chain"
+import { RollingValueProvider } from "./rolling-value-provider"
 import {
   estimateTransferGas,
   getTransactionCount,

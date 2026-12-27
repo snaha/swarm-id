@@ -1,15 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { describe, expect, it } from "vitest"
+
 import { createFeedManifestDirect } from "./feed-manifest"
-import { loadMantarayTreeWithChunkAPI } from "./mantaray"
-import type { UploadTarget } from "./upload"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { loadMantarayTreeWithChunkAPI } from "./mantaray"
+import type { UploadTarget } from "./upload"
 
 const TOPIC = "ab".repeat(32)
 const OWNER = "cd".repeat(20)

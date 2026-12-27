@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The one place a caught failure becomes what the bridge carries (#761). The
  * proxy's own refusals are thrown as `SwarmIdError` and pass through; every
  * other class the proxy can meet is named here, and the rest is `internal`
  * with its message kept.
  */
-
 import { BeeResponseError } from "@ethersphere/bee-js"
 import { ZodError } from "zod"
+
 import { SwarmIdError } from "../errors"
 import type { WireError } from "../types"
 

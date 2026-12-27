@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Device roster (Phase 3a hardening) — append-only discovery log.
  *
@@ -20,7 +19,6 @@
  * Each entry is an encrypted blob
  * referenced by the sequential SOC, reusing `uploadData`/`downloadDataWithChunkAPI`.
  */
-
 import {
   Bee,
   EthAddress,
@@ -29,24 +27,25 @@ import {
   Reference,
   Topic,
 } from "@ethersphere/bee-js"
-import { DeviceSchemaV1, type Device } from "../schemas"
-import { hexToUint8Array } from "../utils/hex"
-import {
-  BasicSequentialUpdater,
-  SyncSequentialFinder,
-  sequentialFeedIdentifier,
-} from "../proxy/feeds/sequence"
-import { isStamperTarget, uploadData, type UploadTarget } from "../proxy/upload"
+
+import { ENCRYPTED_REF_SIZE } from "../chunk"
 import {
   downloadDataWithChunkAPI,
   downloadEncryptedSOC,
   encryptedSOCFromParts,
 } from "../proxy/download-data"
-import { withTimeout } from "../utils/promise"
+import {
+  BasicSequentialUpdater,
+  SyncSequentialFinder,
+  sequentialFeedIdentifier,
+} from "../proxy/feeds/sequence"
+import { type UploadTarget, isStamperTarget, uploadData } from "../proxy/upload"
+import { type Device, DeviceSchemaV1 } from "../schemas"
 import { isNotFoundError } from "../utils/bee-error"
-import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
+import { hexToUint8Array } from "../utils/hex"
+import { withTimeout } from "../utils/promise"
 import { mergeDevicesList } from "./merge-snapshot"
-import { ENCRYPTED_REF_SIZE } from "../chunk"
+import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 export const ROSTER_TOPIC_PREFIX = "swarm-id-roster-v1"
 

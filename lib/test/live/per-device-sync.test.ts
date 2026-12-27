@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Multi-device, 2 devices: each publishes its OWN device-state feed (+ appends
  * to the append-only roster); a reader folds the roster + all device feeds and
@@ -9,22 +8,22 @@
  *
  * Opt-in — skips unless a `.env` configures BATCH_ID/SIGNER_KEY (see README).
  */
+import { beforeAll, describe, expect, it } from "vitest"
 
-import { describe, it, expect, beforeAll } from "vitest"
-import { publishDeviceState } from "../../src/sync/device-state"
 import { ensureInRoster } from "../../src/sync/device-roster"
+import { publishDeviceState } from "../../src/sync/device-state"
 import {
-  liveEnv,
+  type LiveContext,
   createContext,
+  delay,
   deriveAgentKeys,
   deviceId,
+  foldUntil,
+  liveEnv,
+  makeApp,
   makeDevice,
   makeStamp,
   makeView,
-  makeApp,
-  foldUntil,
-  delay,
-  type LiveContext,
 } from "./env"
 
 const APP_URL = "https://app-b.example"

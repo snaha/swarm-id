@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 // Fails a pull request only on what it adds to the dependency audit: an advisory reported
 // and not on `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, or an entry there that
 // nothing reports, which its base does not have as well. A pull request is judged by what
@@ -11,7 +10,6 @@
 //   node .github/scripts/check-audit-diff.ts origin/main
 //
 // The head is the working tree, or the second argument when one is given.
-
 // Node's type stripping resolves no extensionless import.
 import { type AuditState, introduced } from './dependency-audit.ts'
 import { auditFilesAt, auditFilesInWorkingTree, auditStateOf } from './read-audit-state.ts'

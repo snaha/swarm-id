@@ -1,26 +1,30 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * A real `SwarmIdClient` wired to a real `SwarmIdProxy` over the two
  * `postMessage` seams, each message run through `structuredClone` with its
  * transfer list and validated by the receiving side's schema, as the browser
  * would. Only the Bee node is a stand-in.
  */
-
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-
-// Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
-vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   BRIDGE_GATEWAY_URL,
-  openBridge,
   type BridgeGateway,
+  openBridge,
 } from "./bridge-test-utils"
-import { SwarmIdClient } from "./swarm-id-client"
-import type { IframeToParentMessage, RequestOptions } from "./types"
 import { CHUNK_SIZE, STREAM_PIECE_SIZE } from "./proxy/chunking"
+import { uploadCollection } from "./proxy/collection"
+import { DriveWritePath } from "./proxy/drive-write-path"
+import type { MockBee } from "./proxy/feeds/epochs/test-utils"
+import type { UploadTarget } from "./proxy/upload"
+import { SwarmIdClient } from "./swarm-id-client"
+import type {
+  BatchWriteCoordinator,
+  WithWriteOptions,
+} from "./sync/batch-write-coordinator"
+import type { IframeToParentMessage, RequestOptions } from "./types"
+import type { UtilizationAwareStamper } from "./utils/batch-utilization"
 import {
   HOUR,
   LANE_YIELD_AFTER_MS,
@@ -29,18 +33,12 @@ import {
   STREAM_SOURCE_DEADLINE_SLACK_MS,
   STREAM_SOURCE_IDLE_MAX_MS,
 } from "./utils/constants"
-import { uploadSourceIdleTimeout } from "./utils/stream-deadline"
-import type { MockBee } from "./proxy/feeds/epochs/test-utils"
-import { DriveWritePath } from "./proxy/drive-write-path"
-import { uploadCollection } from "./proxy/collection"
-import type { UploadTarget } from "./proxy/upload"
-import type {
-  BatchWriteCoordinator,
-  WithWriteOptions,
-} from "./sync/batch-write-coordinator"
-import type { UtilizationAwareStamper } from "./utils/batch-utilization"
 import { FakeWriteQueue } from "./utils/fake-write-queue"
 import { Inbox } from "./utils/inbox"
+import { uploadSourceIdleTimeout } from "./utils/stream-deadline"
+
+// Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
+vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
 
 const IFRAME_ORIGIN = "https://id.example.com"
 const text = new TextEncoder()

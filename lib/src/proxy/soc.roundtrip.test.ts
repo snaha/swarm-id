@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration tests for encrypted SOC round-trip.
  *
@@ -9,12 +8,11 @@
  * 2. Download retrieves and decrypts to match original data
  * 3. The encryption key returned from upload works for decryption
  */
-
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { Identifier, PrivateKey, EthAddress } from "@ethersphere/bee-js"
+import { EthAddress, Identifier, PrivateKey } from "@ethersphere/bee-js"
 import { keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import { uploadSOC, type UploadTarget } from "./upload"
 import { downloadEncryptedSOC, downloadSOC } from "./download-data"
 import {
   MockBee,
@@ -22,6 +20,7 @@ import {
   createTestSigner,
   mockFetch,
 } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadSOC } from "./upload"
 
 // ============================================================================
 // Test Utilities

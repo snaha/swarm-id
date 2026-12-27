@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for encrypted content-addressed chunk (CAC) creation and decryption
  */
-
-import { describe, it, expect } from "vitest"
 import { Reference } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
+
 import {
-  makeEncryptedContentAddressedChunk,
   decryptEncryptedChunk,
-  extractEncryptionKey,
   extractChunkAddress,
+  extractEncryptionKey,
+  makeEncryptedContentAddressedChunk,
 } from "./encrypted-cac"
 import { generateRandomKey } from "./encryption"
 

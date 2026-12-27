@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * User-stamp mode through a real gateway (`test/integration/gateway.ts`).
  *
@@ -21,28 +20,28 @@
  * hands that refusal back only if it forwarded the user's stamp; had it put
  * its own batch in the stamp's place, the same upload would succeed.
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import {
   BatchId,
+  type Bee,
   BeeResponseError,
   Identifier,
   PrivateKey,
   Stamper,
-  type Bee,
 } from "@ethersphere/bee-js"
-import {
-  SocUploadError,
-  uploadChunk,
-  uploadData,
-  uploadSOC,
-  type UploadTarget,
-} from "../../src/proxy/upload"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
+import { makeContentAddressedChunk } from "../../src/chunk"
 import {
   downloadDataWithChunkAPI,
   downloadSOC,
 } from "../../src/proxy/download-data"
-import { makeContentAddressedChunk } from "../../src/chunk"
+import {
+  SocUploadError,
+  type UploadTarget,
+  uploadChunk,
+  uploadData,
+  uploadSOC,
+} from "../../src/proxy/upload"
 import {
   TEST_STAMP_DEPTH,
   createClusterContext,

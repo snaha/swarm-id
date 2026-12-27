@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The epoch-feed SOC address. A reader that derives a different address than
  * the writer stamped never finds the entry, so it is pinned to bytes.
  */
-
-import { describe, it, expect } from "vitest"
 import { Topic } from "@ethersphere/bee-js"
-import { EpochIndex } from "./epoch"
-import { epochSocAddress } from "./updater"
-import { createTestSigner } from "./test-utils"
+import { describe, expect, it } from "vitest"
+
 import { uint8ArrayToHex } from "../../../utils/hex"
+import { EpochIndex } from "./epoch"
+import { createTestSigner } from "./test-utils"
+import { epochSocAddress } from "./updater"
 
 const TOPIC = Topic.fromString("epoch-vector")
 const OWNER = createTestSigner().publicKey().address()

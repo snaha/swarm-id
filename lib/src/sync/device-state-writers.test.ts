@@ -1,22 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * One device, two contexts publishing its device-state feed: the identity UI
  * through the account's default drive, and a same-site app's proxy (same
  * storage, so the same device id) through the app's own drive. Each holds the
  * Web Lock of its own batch (#1113).
  */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import {
-  DEVICE_STATE_LOCK_WAIT_MS,
-  writeDeviceState,
-  type DeviceStateView,
-} from "./device-state"
-import { FakeLockManager } from "../utils/fake-web-locks"
-import { TimeoutError } from "../utils/promise"
-import { uint8ArrayToHex } from "../utils/hex"
+
 import {
   MockBee,
   MockChunkStore,
@@ -24,6 +15,14 @@ import {
   createTestSigner,
   mockFetch,
 } from "../proxy/feeds/epochs/test-utils"
+import { FakeLockManager } from "../utils/fake-web-locks"
+import { uint8ArrayToHex } from "../utils/hex"
+import { TimeoutError } from "../utils/promise"
+import {
+  DEVICE_STATE_LOCK_WAIT_MS,
+  type DeviceStateView,
+  writeDeviceState,
+} from "./device-state"
 
 const ACCOUNT_ID = "aa".repeat(20)
 const DEVICE_ID = "device-d"

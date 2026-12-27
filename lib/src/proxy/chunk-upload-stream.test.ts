@@ -1,12 +1,12 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { Reference } from "@ethersphere/bee-js"
 import type { ChunkStream } from "@ethersphere/bee-js"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
 import { openChunkUploadStream } from "./chunk-upload-stream"
-import { uploadData, type UploadTarget } from "./upload"
 import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "./upload"
 
 const TAG_UID = 7
 /** Splits into three leaves under one parent, plain or encrypted */

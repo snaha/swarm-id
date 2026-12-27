@@ -4,12 +4,12 @@
 -->
 
 <script lang="ts">
-  import UploadSection from '$lib/components/upload-section.svelte'
   import DownloadSection from '$lib/components/download-section.svelte'
-  import FileUploadSection from '$lib/components/file-upload-section.svelte'
   import FileDownloadSection from '$lib/components/file-download-section.svelte'
-  import FolderUploadSection from '$lib/components/folder-upload-section.svelte'
+  import FileUploadSection from '$lib/components/file-upload-section.svelte'
   import FolderListSection from '$lib/components/folder-list-section.svelte'
+  import FolderUploadSection from '$lib/components/folder-upload-section.svelte'
+  import UploadSection from '$lib/components/upload-section.svelte'
 
   let downloadReference = $state('')
   let fileDownloadReference = $state('')

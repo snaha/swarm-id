@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Vitest globalSetup for the fork suite.
  *
@@ -10,7 +9,6 @@
  * must not be able to report the same colour as a run that did. Nothing in
  * `test/fork` skips.
  */
-
 import { FORK_RPC_URL, isGnosisForkReachable } from "./fork"
 
 export default async function setup(): Promise<void> {

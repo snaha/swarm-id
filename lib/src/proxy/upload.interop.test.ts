@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Interop tests pinning the plain (unencrypted) upload path to Bee's
  * canonical Merkle layout, with core-sdk's `ChunkSplitter` as the oracle.
@@ -17,19 +16,19 @@
  * reference for the same payload; the download direction seeds the store with
  * a bee-js-built tree and reads it back through `downloadDataWithChunkAPI`.
  */
-
-import { describe, it, expect } from "vitest"
 import { ChunkSplitter } from "@ethersphere/bee-js"
-import { uploadData, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI } from "./download-data"
+import { describe, expect, it } from "vitest"
+
 import { SPAN_SIZE, UNENCRYPTED_REF_SIZE } from "../chunk"
 import { uint8ArrayToHex } from "../utils/hex"
-import type { UploadProgress } from "./types"
+import { downloadDataWithChunkAPI } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import type { UploadProgress } from "./types"
+import { type UploadTarget, uploadData } from "./upload"
 
 const CHUNK_SIZE = 4096
 // Canonical Swarm fanout for plain trees: 4096-byte payload / 32-byte refs.

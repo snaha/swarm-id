@@ -1,10 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { createServer } from 'node:http'
 import type { IncomingHttpHeaders, Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RELAY_QUOTE_PATH } from '../src/relay-quote'

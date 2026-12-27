@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Reserved-slot bucket-collision regression for `writePartitionState`.
  *
@@ -17,9 +16,24 @@
  * is steered into a chosen reserved-slot bucket, and we assert the publish does
  * NOT place a chunk there (it must re-pick a clear bucket).
  */
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BatchId, PrivateKey, Reference } from "@ethersphere/bee-js"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  MockBee,
+  MockChunkStore,
+  createTestSigner,
+  mockFetch,
+} from "../proxy/feeds/epochs/test-utils"
+import { uploadChunk, uploadSOC } from "../proxy/upload"
+import {
+  NUM_BUCKETS,
+  PARTITION_COUNT,
+  UtilizationAwareStamper,
+  toBucket,
+} from "../utils/batch-utilization"
+import { hexToUint8Array } from "../utils/hex"
+import { writePartitionState } from "./partition-state"
 
 // Steers the NEXT generated chunk address into `bucket` (consumed once), so a
 // test can force a collision with a specific reserved-slot bucket. `vi.hoisted`
@@ -69,22 +83,6 @@ vi.mock("../proxy/upload", async (importOriginal) => {
     uploadSOC: vi.fn(actual.uploadSOC),
   }
 })
-
-import { writePartitionState } from "./partition-state"
-import { uploadChunk, uploadSOC } from "../proxy/upload"
-import { hexToUint8Array } from "../utils/hex"
-import {
-  NUM_BUCKETS,
-  PARTITION_COUNT,
-  toBucket,
-  UtilizationAwareStamper,
-} from "../utils/batch-utilization"
-import {
-  MockBee,
-  MockChunkStore,
-  createTestSigner,
-  mockFetch,
-} from "../proxy/feeds/epochs/test-utils"
 
 const TEST_BATCH_ID = new BatchId("ab".repeat(32))
 const TEST_BATCH_DEPTH = 24

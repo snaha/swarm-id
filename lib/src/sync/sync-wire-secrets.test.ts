@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What the account writes on the wire (GHSA-6fh9-7572-rmf9): every chunk the
  * device-state feed, the roster and the partition lease send to Bee, scanned
@@ -10,9 +9,9 @@
  * not as the hex text a JSON payload carries — and no payload goes out
  * unencrypted.
  */
-
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
 import {
   MockBee,
   MockChunkStore,
@@ -27,14 +26,14 @@ import {
   deriveSecret,
   deriveSwarmEncryptionKey,
 } from "../utils/key-derivation"
-import { readRoster, resetRosterScanCache } from "./device-roster"
 import { chooseFrame, encodeCounters } from "./counter-codec"
-import { writePartitionState } from "./partition-state"
+import { readRoster, resetRosterScanCache } from "./device-roster"
 import {
+  type DeviceStateView,
   publishDeviceState,
   readLatestDeviceState,
-  type DeviceStateView,
 } from "./device-state"
+import { writePartitionState } from "./partition-state"
 
 const ACCOUNT_ID = "aa".repeat(20)
 const DERIVATION_KEY = "d1".repeat(32)

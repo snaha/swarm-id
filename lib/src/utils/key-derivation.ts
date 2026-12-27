@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Swarm Identity - Key Derivation Utilities
  *
@@ -13,10 +12,10 @@
  * published the Swarm encryption key, and the account state it decrypted
  * carried the app secrets and the postage signer.
  */
-
 import { PrivateKey } from "@ethersphere/bee-js"
 import { hmac } from "@noble/hashes/hmac"
 import { sha256 } from "@noble/hashes/sha256"
+
 import { hexToUint8Array, uint8ArrayToHex } from "./hex"
 
 /** Master key → the stored derivation key */

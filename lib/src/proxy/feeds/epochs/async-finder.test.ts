@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * `AsyncEpochFinder.findAt` probing behaviour (#400): the exact-timestamp
  * fast-path probe must not run in SERIES before the tree traversal — on a
@@ -9,14 +8,14 @@
  * preference is unchanged: an exact hit wins even when the traversal finds
  * nothing (poisoned-ancestor recovery, the reason the fast path exists).
  */
-
-import { describe, it, expect, vi } from "vitest"
 import { PrivateKey, Topic } from "@ethersphere/bee-js"
 import { makeContentAddressedChunk } from "@ethersphere/core-sdk"
+import { describe, expect, it, vi } from "vitest"
+
+import { uint8ArrayToHex } from "../../../utils/hex"
 import { AsyncEpochFinder } from "./async-finder"
 import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
 import { epochSocAddress } from "./updater"
-import { uint8ArrayToHex } from "../../../utils/hex"
 
 const TOPIC = Topic.fromString("async-finder-test")
 const SIGNER = new PrivateKey("22".repeat(32))

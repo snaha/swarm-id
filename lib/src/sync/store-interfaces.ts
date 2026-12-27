@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Store Interfaces for Sync Coordinator
  *
@@ -8,9 +7,9 @@
  * to be used with the sync coordinator. This allows the coordinator to be
  * used with different store implementations (Svelte stores, plain objects, etc.)
  */
+import type { BatchId, EthAddress, Stamper } from "@ethersphere/bee-js"
 
-import type { EthAddress, BatchId, Stamper } from "@ethersphere/bee-js"
-import type { SyncedAccount, PostageStamp } from "../schemas"
+import type { PostageStamp, SyncedAccount } from "../schemas"
 
 /**
  * Extended stamper interface with optional flush capability

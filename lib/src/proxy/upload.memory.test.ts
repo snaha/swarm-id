@@ -1,15 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * An upload of any length holds no more than what is on its way to the node:
  * a block it has sent must be collectable while the upload is still running.
  * Proven by collection, so the blocks `rechunk` hands out are watched through
  * weak references and `globalThis.gc` (vitest runs with `--expose-gc`).
  */
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, afterEach } from "vitest"
 import type * as Chunking from "./chunking"
+import { CHUNK_SIZE } from "./chunking"
+import { type UploadTarget, uploadDataStream } from "./upload"
 
 const { watched } = vi.hoisted(() => ({
   watched: [] as WeakRef<Uint8Array>[],
@@ -28,9 +29,6 @@ vi.mock("./chunking", async (importOriginal) => {
   }
   return { ...actual, rechunk: watchedRechunk }
 })
-
-import { uploadDataStream, type UploadTarget } from "./upload"
-import { CHUNK_SIZE } from "./chunking"
 
 const GATEWAY = "https://gateway.example"
 const REFERENCE = "ab".repeat(32)

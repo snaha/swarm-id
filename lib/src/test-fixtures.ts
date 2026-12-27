@@ -1,17 +1,17 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Shared test fixtures for envelope, account-state-snapshot, and sync tests.
  */
-import { EthAddress, BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { BatchId, EthAddress, PrivateKey } from "@ethersphere/bee-js"
+
 import type {
-  SyncedAccount,
+  ConnectedApp,
+  Device,
+  PostageStamp,
   SignedInAccount,
   SignedOutAccount,
-  Device,
-  ConnectedApp,
-  PostageStamp,
+  SyncedAccount,
 } from "./schemas"
 
 export const TEST_ETH_ADDRESS_HEX = "a".repeat(40)

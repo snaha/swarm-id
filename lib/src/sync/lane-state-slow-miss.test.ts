@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
   MockBee,
   MockChunkStore,
@@ -11,11 +11,11 @@ import {
   mockFetch,
 } from "../proxy/feeds/epochs/test-utils"
 import { NUM_BUCKETS } from "../utils/batch-utilization"
+import { TimeoutError } from "../utils/promise"
 import { LANE_RESUME_TIMEOUT_MS } from "./batch-write-coordinator"
 import { LaneState } from "./lane-state"
 import { writePartitionState } from "./partition-state"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
-import { TimeoutError } from "../utils/promise"
 
 const BATCH_ID = new BatchId("ab".repeat(32))
 const ENCRYPTION_KEY = new Uint8Array(32).fill(7)

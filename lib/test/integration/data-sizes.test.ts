@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration test for data round-trips at chunk-boundary sizes.
  *
@@ -8,11 +7,11 @@
  * acquired in global setup is shared across files: this file does NOT buy its
  * own stamp — it reuses inject("clusterBatchId").
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
-import { uploadData, type UploadTarget } from "../../src/proxy/upload"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
 import { downloadDataWithChunkAPI } from "../../src/proxy/download-data"
+import { type UploadTarget, uploadData } from "../../src/proxy/upload"
 import { createClusterContext } from "./cluster"
 
 function sequentialPayload(size: number): Uint8Array {

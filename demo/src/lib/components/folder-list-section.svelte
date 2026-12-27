@@ -4,14 +4,16 @@
 -->
 
 <script lang="ts">
+  import type { CollectionEntry } from '@snaha/swarm-id'
+
+  import { Button } from '$lib/components/ui/button'
   import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card'
   import { Input } from '$lib/components/ui/input'
-  import { Button } from '$lib/components/ui/button'
-  import ResultDisplay from './result-display.svelte'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
   import { formatBytes } from '$lib/utils/format'
-  import type { CollectionEntry } from '@snaha/swarm-id'
+
+  import ResultDisplay from './result-display.svelte'
 
   interface Props {
     reference?: string

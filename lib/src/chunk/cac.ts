@@ -1,10 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 // Content-addressed chunk (CAC) utilities
-
 import { Bytes, Reference, Span } from "@ethersphere/bee-js"
 import { calculateChunkAddress } from "@ethersphere/core-sdk"
+
 import { MAX_PAYLOAD_SIZE, MIN_PAYLOAD_SIZE } from "./constants"
 
 const ENCODER = new TextEncoder()

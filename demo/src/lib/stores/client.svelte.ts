@@ -1,20 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import {
   type AppPermissions,
-  SwarmIdClient,
-  formatTTL,
-  DEFAULT_BEE_NODE_URL,
   type Avatar,
   type ConnectionInfo,
+  DEFAULT_BEE_NODE_URL,
   type Drive,
   type DriveRequest,
   type Permissions,
+  SwarmIdClient,
   type SwitchRequest,
   type UploadUnavailableReason,
+  formatTTL,
 } from '@snaha/swarm-id'
+
 import { resolveProxyOrigin } from '$lib/utils/environment'
+
 import { logStore } from './log.svelte'
 
 const PROXY_PATH = '/proxy'

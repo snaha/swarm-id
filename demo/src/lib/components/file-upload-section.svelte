@@ -4,18 +4,19 @@
 -->
 
 <script lang="ts">
-  import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card'
-  import { Input } from '$lib/components/ui/input'
   import { Button } from '$lib/components/ui/button'
+  import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card'
   import Checkbox from '$lib/components/ui/checkbox/checkbox.svelte'
+  import { Input } from '$lib/components/ui/input'
   import Label from '$lib/components/ui/label/label.svelte'
-  import ResultDisplay from './result-display.svelte'
-  import type { ResultData } from './result-types'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
-  import { formatBytes } from '$lib/utils/format'
   import { describeUpload, watchBridgeTraffic } from '$lib/utils/bridge-traffic'
   import { resolveProxyOrigin } from '$lib/utils/environment'
+  import { formatBytes } from '$lib/utils/format'
+
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   interface Props {
     onUploadResult?: (reference: string) => void

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * A scratch drive's lane wraps onto its oldest slot (#862, #881). The cluster
  * test proves Bee accepts the re-used stamp index and serves the newest
@@ -19,15 +18,16 @@
  * will do: Bee takes the re-used index on an immutable batch too, and storers
  * replace a same-index chunk with a newer one regardless of batch type.
  */
-import { describe, it, expect } from "vitest"
 import {
   Bee,
   EthAddress,
   type Identifier,
   PrivateKey,
 } from "@ethersphere/bee-js"
-import { uploadSOC } from "../../src/proxy/upload"
+import { describe, expect, it } from "vitest"
+
 import { downloadSOC } from "../../src/proxy/download-data"
+import { uploadSOC } from "../../src/proxy/upload"
 import {
   NUM_BUCKETS,
   PARTITION_COUNT,

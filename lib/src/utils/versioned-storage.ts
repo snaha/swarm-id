@@ -1,13 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Generic Versioned Storage Utility
  *
  * Provides a framework-agnostic way to store and retrieve versioned data
  * with automatic migration support.
  */
-
 import { z } from "zod"
 
 // ============================================================================

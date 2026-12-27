@@ -78,7 +78,8 @@ every pull request touching `lib/**`, so these tests gate merges like any other.
 Reuse the shared stamp — do not buy your own:
 
 ```ts
-import { inject, beforeAll } from "vitest"
+import { beforeAll, inject } from "vitest"
+
 import { createClusterContext } from "./cluster"
 
 describe("my feature", () => {

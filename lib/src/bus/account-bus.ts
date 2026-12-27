@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The account bus: a real-time message channel between the live contexts of an
  * account. Two contexts construct one: the proxy iframes, and — since the
@@ -14,7 +13,6 @@
  * Durable truth stays in storage; the bus only carries deltas and coordination
  * between live peers. Publishers never receive their own messages back.
  */
-
 import { BusMessageSchema } from "./messages"
 import type { BusMessage, BusMessageInput } from "./messages"
 

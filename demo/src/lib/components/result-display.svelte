@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import { Alert, AlertDescription } from '$lib/components/ui/alert'
+
   import type { ResultData } from './result-types'
 
   interface Props {

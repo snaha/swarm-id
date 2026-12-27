@@ -1,14 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest"
 import { createSignalingServer } from "@swarm-id/signaling"
 import type { SignalingServer } from "@swarm-id/signaling"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
-import { SignalingTransport } from "./signaling-transport"
 import { deriveBusContext } from "./bus-context"
 import type { BusContext } from "./bus-context"
 import type { BusMessageInput } from "./messages"
+import { SignalingTransport } from "./signaling-transport"
 
 const DERIVATION_KEY = "11".repeat(32)
 const OTHER_DERIVATION_KEY = "99".repeat(32)

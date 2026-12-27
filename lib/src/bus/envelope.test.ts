@@ -1,13 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-import { encryptEnvelope, decryptEnvelope } from "./envelope"
-import { deriveAesGcmKey } from "../utils/key-derivation"
 import {
-  TEST_DERIVATION_KEY_HEX,
   DIFFERENT_DERIVATION_KEY_HEX,
+  TEST_DERIVATION_KEY_HEX,
 } from "../test-fixtures"
+import { deriveAesGcmKey } from "../utils/key-derivation"
+import { decryptEnvelope, encryptEnvelope } from "./envelope"
 
 const CONTEXT = "envelope-test"
 

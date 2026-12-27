@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The published counter of one lane, as the context that holds the lane sees
  * it: what it resumed from, and what it has published since.
@@ -10,23 +9,23 @@
  * upload is acknowledged. Who may do either is decided elsewhere
  * (`bus-lease.ts`); nothing here asks.
  */
-
 import type { BatchId, Bee, PrivateKey, Stamper } from "@ethersphere/bee-js"
-import type { CounterFrame } from "./counter-codec"
+
 import {
   NUM_BUCKETS,
   PartitionLeaseLostError,
   UtilizationAwareStamper,
 } from "../utils/batch-utilization"
+import { withTimeout } from "../utils/promise"
+import type { CounterFrame } from "./counter-codec"
 import {
+  type StatePointer,
+  type StatePointerLookup,
   readPartitionState,
   readStatePointer,
   writePartitionState,
-  type StatePointer,
-  type StatePointerLookup,
 } from "./partition-state"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
-import { withTimeout } from "../utils/promise"
 
 /** Read limits a publish may spend looking for the lane's newest entry. */
 const PUBLISH_LOOKUP_READ_LIMITS = 10

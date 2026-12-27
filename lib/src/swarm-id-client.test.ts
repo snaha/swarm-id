@@ -1,27 +1,27 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Mock, MockInstance } from "vitest"
 import { ZodError } from "zod"
-import { SwarmIdClient } from "./swarm-id-client"
+
 import { SwarmIdError } from "./errors"
+import { SwarmIdClient } from "./swarm-id-client"
 import {
-  IframeToParentMessageSchema,
   type ConnectionInfo,
   type IframeToParentMessage,
+  IframeToParentMessageSchema,
   type RequestOptions,
   type UploadOptions,
 } from "./types"
 import { generatedAvatar } from "./utils/avatar"
-import { TimeoutError } from "./utils/promise"
 import {
   HOUR,
   MINUTE,
-  SECOND,
   QUEUED_SILENCE_TIMEOUT_MS,
   REQUEST_QUEUED_INTERVAL_MS,
+  SECOND,
 } from "./utils/constants"
+import { TimeoutError } from "./utils/promise"
 
 /**
  * A view of the client that admits to the private members these tests drive.

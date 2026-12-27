@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { MockInstance } from "vitest"
+
 import { jsonRpcBatch, jsonRpcCall } from "./json-rpc"
 import { TimeoutError } from "./promise"
 

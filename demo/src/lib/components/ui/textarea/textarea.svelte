@@ -4,8 +4,9 @@
 -->
 
 <script lang="ts">
-  import { cn } from '$lib/utils'
   import type { HTMLTextareaAttributes } from 'svelte/elements'
+
+  import { cn } from '$lib/utils'
 
   interface Props extends HTMLTextareaAttributes {
     class?: string

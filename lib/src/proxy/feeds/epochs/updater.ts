@@ -1,19 +1,18 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Basic Epoch Feed Updater
  *
  * Handles writing updates to epoch-based feeds by calculating the next
  * epoch and uploading chunks.
  */
+import { EthAddress, PrivateKey, Topic } from "@ethersphere/bee-js"
+import { Bytes, makeSOCAddress } from "@ethersphere/core-sdk"
 
-import { EthAddress, Topic, PrivateKey } from "@ethersphere/bee-js"
-import { makeSOCAddress, Bytes } from "@ethersphere/core-sdk"
-import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
-import { uploadSOC, isStamperTarget, type UploadTarget } from "../../upload"
-import type { EpochUpdater, EpochUpdateHints, EpochUpdateResult } from "./types"
+import { type UploadTarget, isStamperTarget, uploadSOC } from "../../upload"
 import { AsyncEpochFinder } from "./async-finder"
+import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
+import type { EpochUpdateHints, EpochUpdateResult, EpochUpdater } from "./types"
 
 /**
  * 32-byte SOC chunk address of one epoch-feed entry:

@@ -1,10 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Shared utilities for epoch feed finders
  */
-
 import { EpochIndex } from "./epoch"
 
 const MAX_LEAF_BACKSCAN = 128n

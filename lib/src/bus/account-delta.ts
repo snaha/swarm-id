@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What an `account-delta` carries, and what it deliberately does not.
  *
@@ -8,14 +7,13 @@
  * backwards: the publisher omits the per-context session fields, so every
  * receiver has to put its own back after the merge.
  */
-
+import type { ConnectedApp, SyncedAccount } from "../schemas"
 import {
   accountToStateSnapshot,
   serializeAccountStateSnapshot,
 } from "../utils/account-state-snapshot"
 import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import { portableConnectedApp } from "../utils/storage-managers"
-import type { ConnectedApp, SyncedAccount } from "../schemas"
 import type { AccountDeltaInput } from "./messages"
 
 /**

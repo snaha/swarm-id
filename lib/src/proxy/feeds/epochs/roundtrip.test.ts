@@ -1,31 +1,30 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration tests for epoch feeds
  *
  * Based on the Go implementation tests from bee/pkg/feeds/epochs
  */
-
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
-import { uint8ArrayToHex } from "../../../utils/hex"
 import { PrivateKey } from "@ethersphere/bee-js"
-import { makeContentAddressedChunk, Bytes } from "@ethersphere/core-sdk"
-import { SyncEpochFinder } from "./finder"
-import { AsyncEpochFinder } from "./async-finder"
-import { BasicEpochUpdater, epochSocAddress } from "./updater"
-import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
-import type { EpochUpdateHints, EpochUpdateResult } from "./types"
+import { Bytes, makeContentAddressedChunk } from "@ethersphere/core-sdk"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import { uint8ArrayToHex } from "../../../utils/hex"
 import type { UploadTarget } from "../../upload"
+import { AsyncEpochFinder } from "./async-finder"
+import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
+import { SyncEpochFinder } from "./finder"
 import {
   MockBee,
   MockChunkStore,
+  createMockStamper,
+  createTestReference,
   createTestSigner,
   createTestTopic,
-  createTestReference,
-  createMockStamper,
   mockFetch,
 } from "./test-utils"
+import type { EpochUpdateHints, EpochUpdateResult } from "./types"
+import { BasicEpochUpdater, epochSocAddress } from "./updater"
 
 function createTestReference64(seed: number): Uint8Array {
   const ref = new Uint8Array(64)

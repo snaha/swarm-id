@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Epoch-based Feed Indexing
  *
@@ -9,9 +8,8 @@
  *
  * Based on the Swarm Book of Feeds and Bee's epochs implementation.
  */
-
-import { Bytes, keccak256 } from "@ethersphere/core-sdk"
 import { Identifier, type Topic } from "@ethersphere/bee-js"
+import { Bytes, keccak256 } from "@ethersphere/core-sdk"
 
 /** Maximum epoch level (2^32 seconds ≈ 136 years) */
 export const MAX_LEVEL = 32

@@ -1,10 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { Bytes, Reference, Span } from "@ethersphere/bee-js"
 import { calculateChunkAddress, keccak256 } from "@ethersphere/core-sdk"
+
 import { MAX_PAYLOAD_SIZE, MIN_PAYLOAD_SIZE } from "./constants"
-import { newChunkEncrypter, decryptChunkData, type Key } from "./encryption"
+import { type Key, decryptChunkData, newChunkEncrypter } from "./encryption"
 
 const ENCODER = new TextEncoder()
 

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Patched frame-of-reference encoding of the 65,536-bucket counter table —
  * the leaf encoding of Nectar's SBU1 usage snapshot (nxm-rs/nectar,
@@ -19,7 +18,6 @@
  * The SBU1 root is not shared: our reference chunk carries the frame, the
  * exceptions and *encrypted* references to the leaves (`partition-state.ts`).
  */
-
 import { NUM_BUCKETS } from "../utils/batch-utilization"
 
 /** Payload size of a full leaf, in bits (SBU1 §6). */

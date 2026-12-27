@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * ACT History Management
  *
@@ -21,8 +20,8 @@
  * content addresses (selfAddress). To read entries, all child nodes must be
  * loaded recursively.
  */
-
 import { MantarayNode } from "@ethersphere/core-sdk"
+
 import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
 import { marshalManifestNode } from "../mantaray"
 

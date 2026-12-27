@@ -4,19 +4,20 @@
 -->
 
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button'
   import {
     Card,
     CardContent,
+    CardDescription,
     CardHeader,
     CardTitle,
-    CardDescription,
   } from '$lib/components/ui/card'
   import { Input } from '$lib/components/ui/input'
-  import { Button } from '$lib/components/ui/button'
-  import ResultDisplay from './result-display.svelte'
-  import type { ResultData } from './result-types'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
+
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   interface Props {
     encryptedRef?: string

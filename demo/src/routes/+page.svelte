@@ -6,7 +6,8 @@
 <script lang="ts">
   import { resolve } from '$app/paths'
   import type { RouteId } from '$app/types'
-  import { Card, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card'
+
+  import { Card, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card'
 
   const features: { href: RouteId; title: string; description: string }[] = [
     {

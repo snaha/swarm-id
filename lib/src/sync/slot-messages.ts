@@ -1,13 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What the contexts of one browser say to each other about a batch: the
  * leader assigns the slots, the others ask it for theirs (#1178). They travel
  * on a `BroadcastChannel` of the batch, which reaches exactly the contexts
  * that share the leader's Web Lock, and never leave the browser.
  */
-
 import { z } from "zod"
 
 const IdSchema = z.string().min(1)

@@ -1,10 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { PartitionLeaseLostError } from "../utils/batch-utilization"
 import { BatchFollower, CONTINUE_WITHIN_MS } from "./batch-follower"
 import type { SlotMessage } from "./slot-messages"
-import { PartitionLeaseLostError } from "../utils/batch-utilization"
 
 const CHECK_MS = 1000
 const VALID_MS = 5000

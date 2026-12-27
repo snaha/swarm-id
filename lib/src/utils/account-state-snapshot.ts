@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Account State Snapshot Module
  *
@@ -9,12 +8,11 @@
  * `serializeAccountStateSnapshot` is the delta's wire form; the receiver
  * validates it with `AccountStateSnapshotSchemaV1` (`bus/messages.ts`).
  */
-
 import type {
-  ConnectedApp,
-  PostageStamp,
   AccountMetadata,
   AccountStateSnapshot,
+  ConnectedApp,
+  PostageStamp,
   SyncedAccount,
 } from "../schemas"
 import {

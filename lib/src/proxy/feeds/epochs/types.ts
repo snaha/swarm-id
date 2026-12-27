@@ -1,11 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Types for Epoch-Based Feeds
  */
+import type { EthAddress, PrivateKey, Topic } from "@ethersphere/bee-js"
 
-import type { EthAddress, Topic, PrivateKey } from "@ethersphere/bee-js"
 import type { ChunkDownloader } from "../../download-data"
 import type { UploadTarget } from "../../upload"
 import type { EpochIndex } from "./epoch"

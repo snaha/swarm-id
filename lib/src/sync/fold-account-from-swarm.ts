@@ -1,27 +1,26 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Read entry point for Phase 3a: reconstruct account state from Swarm by
  * scanning the append-only device roster (discovery) and folding every device's
  * latest state feed. Used by restore, refresh and the proxy.
  */
-
 import { Bee, EthAddress, PrivateKey } from "@ethersphere/bee-js"
+
+import type { Device, SyncedAccount } from "../schemas"
 import {
-  deriveSwarmEncryptionKey,
-  deriveSecret,
   BACKUP_KEY_LABEL,
+  deriveSecret,
+  deriveSwarmEncryptionKey,
 } from "../utils/key-derivation"
 import { readRoster } from "./device-roster"
-import { ROSTER_EMPTY_CONFIRM_TIMEOUT_MS } from "./timing-constants"
 import {
-  readLatestDeviceState,
-  foldAccount,
   type DeviceStateSnapshot,
   type FoldedAccount,
+  foldAccount,
+  readLatestDeviceState,
 } from "./device-state"
-import type { SyncedAccount, Device } from "../schemas"
+import { ROSTER_EMPTY_CONFIRM_TIMEOUT_MS } from "./timing-constants"
 
 export interface FoldAccountResult {
   account: FoldedAccount

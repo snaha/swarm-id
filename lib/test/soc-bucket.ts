@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Shared by the scratch-drive tests (integration and live): writes that must
  * land in ONE postage bucket, so a lane fills and wraps within a test's budget.

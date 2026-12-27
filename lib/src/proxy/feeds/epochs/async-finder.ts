@@ -1,19 +1,18 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Async Epoch Feed Finder (Concurrent)
  *
  * Concurrent implementation for finding feed updates at specific timestamps
  * using epoch-based indexing with parallel chunk fetching.
  */
-
 import type { BeeRequestOptions } from "@ethersphere/bee-js"
 import { EthAddress, Topic } from "@ethersphere/bee-js"
+
 import type { ChunkDownloader } from "../../download-data"
+import { downloadEncryptedSOC, downloadSOC } from "../../download-data"
 import { EpochIndex, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
 import type { EpochFinder, EpochLookupResult } from "./types"
-import { downloadEncryptedSOC, downloadSOC } from "../../download-data"
 import { findPreviousLeaf } from "./utils"
 
 const EPOCH_LOOKUP_TIMEOUT_MS = 2000

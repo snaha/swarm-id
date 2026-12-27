@@ -1,34 +1,33 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * `uploadDataStream`: the bytes arrive piece by piece and only as fast as the
  * upload can take them. The reference must not depend on how they were cut
  * up, and a large source must never be held whole.
  */
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, afterEach } from "vitest"
 import { SwarmIdError } from "../errors"
-import { downloadDataWithChunkAPI } from "./download-data"
-import {
-  SendWindow,
-  uploadData,
-  uploadDataStream,
-  type ChunkCounter,
-  type UploadTarget,
-} from "./upload"
+import { withTimeout } from "../utils/promise"
 import { CHUNK_SIZE } from "./chunking"
+import { downloadDataWithChunkAPI } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
 import type { UploadProgress } from "./types"
+import {
+  type ChunkCounter,
+  SendWindow,
+  type UploadTarget,
+  uploadData,
+  uploadDataStream,
+} from "./upload"
 
 // References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
 const PLAIN_REFS_PER_CHUNK = 128
 const ENCRYPTED_REFS_PER_CHUNK = 64
-import { withTimeout } from "../utils/promise"
 
 const GATEWAY = "https://gateway.example"
 const REFERENCE = "ab".repeat(32)

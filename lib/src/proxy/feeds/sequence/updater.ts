@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Basic Sequential Feed Updater
  *
  * Handles writing updates to sequential feeds by incrementing the index.
  */
-
 import type { Bee } from "@ethersphere/bee-js"
-import { EthAddress, Topic, PrivateKey } from "@ethersphere/bee-js"
-import { uploadSOC, type ChunkStamper, type UploadTarget } from "../../upload"
+import { EthAddress, PrivateKey, Topic } from "@ethersphere/bee-js"
+
+import { type ChunkStamper, type UploadTarget, uploadSOC } from "../../upload"
 import { sequentialFeedIdentifier } from "./identifier"
 import type { SequentialUpdater } from "./types"
 

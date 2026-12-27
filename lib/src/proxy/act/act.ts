@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * ACT (Access Control Tries) Data Structure
  *
@@ -20,7 +19,6 @@
  * All other data (publisher public key, encrypted reference, grantee list)
  * is stored separately and passed out-of-band.
  */
-
 import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
 
 /**

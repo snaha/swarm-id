@@ -1,13 +1,12 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import {
+  type Probe,
   entrySalt,
   findLatestSeq,
   searchPath,
-  type Probe,
 } from "./state-pointer-search"
 
 const SAMPLES = [0, 1, 2, 7, 8, 9, 63, 64, 65, 100, 511, 512, 4095, 4096, 9999]

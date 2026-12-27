@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The whole production Gnosis path, against REAL mainnet contracts.
  *
@@ -20,9 +19,9 @@
  *   pnpm dev:chain:detach    # repo root; the baked chain on :9545
  *   pnpm --filter @swarm-id/multichain test:fork
  */
-
-import { beforeAll, describe, expect, it } from "vitest"
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts"
+import { beforeAll, describe, expect, it } from "vitest"
+
 import { MultichainClient, gnosisMainnetSettings } from "../../src/index"
 import { FORK_RPC_URL, randomNonce, setNativeBalance } from "./fork"
 

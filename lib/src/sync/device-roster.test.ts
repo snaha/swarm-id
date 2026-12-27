@@ -1,12 +1,22 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { EthAddress, PrivateKey } from "@ethersphere/bee-js"
 import { makeSOCAddress } from "@ethersphere/core-sdk"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { makeEncryptedContentAddressedChunk, socChunkKey } from "../chunk"
-import { hexToUint8Array } from "../utils/hex"
 import type { Device } from "../schemas"
+import { hexToUint8Array } from "../utils/hex"
+import {
+  RosterScanInconclusiveError,
+  ensureInRoster,
+  readRoster,
+  resetRosterScanCache,
+  rosterIdentifier,
+  rosterRetryDelayMs,
+  rosterTopic,
+} from "./device-roster"
+import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 // readRosterEntry downloads the device blob via downloadDataWithChunkAPI; mock it
 // to decode the index we encode into the SOC reference (see fakeBee below).
@@ -36,17 +46,6 @@ vi.mock("../proxy/download-data", async (importOriginal) => ({
     ).payload.toUint8Array(),
   }),
 }))
-
-import {
-  readRoster,
-  ensureInRoster,
-  resetRosterScanCache,
-  rosterRetryDelayMs,
-  RosterScanInconclusiveError,
-  rosterTopic,
-  rosterIdentifier,
-} from "./device-roster"
-import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 const OWNER = new EthAddress("a".repeat(40))
 const ACCOUNT_ID = "b".repeat(40)

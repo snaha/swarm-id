@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The keyed half of the bridged payment rail (`ui/src/lib/payment/relay.ts`).
  *
@@ -17,7 +16,6 @@
  * Temporary here: the goal is a payment service separate from Swarm ID, which
  * takes this endpoint and the key with it (docs/decisions.md, 2026-12-14).
  */
-
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 

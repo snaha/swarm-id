@@ -4,8 +4,9 @@
 -->
 
 <script lang="ts">
-  import { cn } from '$lib/utils'
   import type { HTMLAttributes } from 'svelte/elements'
+
+  import { cn } from '$lib/utils'
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     orientation?: 'horizontal' | 'vertical'

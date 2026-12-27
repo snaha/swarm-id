@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Empirically breaks down a held-lease SOC upload into its phases, to verify
  * WHERE the browser's multi-second upload time actually goes (op vs publish) and
@@ -18,24 +17,24 @@
  * `op` vs `post` shows whether the SOC write or the added publish dominates.
  * Opt-in; skips without a `.env`.
  */
-
-import { randomBytes } from "node:crypto"
-import { describe, it, expect, beforeAll } from "vitest"
 import { Identifier, PrivateKey } from "@ethersphere/bee-js"
+import { randomBytes } from "node:crypto"
+import { beforeAll, describe, expect, it } from "vitest"
+
+import { type UploadTarget, uploadSOC } from "../../src/proxy/upload"
 import { BatchWriteCoordinator } from "../../src/sync/batch-write-coordinator"
 import { soloLanes } from "../../src/sync/bus-lease-test-utils"
 import {
-  UtilizationAwareStamper,
   PARTITION_COUNT,
+  UtilizationAwareStamper,
 } from "../../src/utils/batch-utilization"
-import { uploadSOC, type UploadTarget } from "../../src/proxy/upload"
 import { hexToUint8Array } from "../../src/utils/hex"
 import {
-  liveEnv,
+  type LiveContext,
   createContext,
   deriveAgentKeys,
   deviceId,
-  type LiveContext,
+  liveEnv,
   makeInMemoryCache,
 } from "./env"
 

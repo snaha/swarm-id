@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import {
   type CreateBundleOptions,
   type ExtendBundleOptions,
@@ -14,50 +12,51 @@ import {
   supportsBundling,
 } from "./postage-bundle"
 import {
-  getBzzAllowance,
-  getBzzBalance,
-  getTokenBalance,
-  approveBzz,
-  transferBzz,
-  transferNative,
-  type ApproveBzzOptions,
-  type TransferBzzOptions,
-  type TransferNativeOptions,
-} from "./tokens"
+  type PostageBatch,
+  type PostageWriteConstraints,
+  getPostageBatch,
+  getPostageWriteConstraints,
+  getRemainingBalance,
+} from "./postage-read"
 import {
-  getChainId,
-  getGasPrice,
-  getNativeBalance,
-  getTransactionReceipt,
-  type TransactionReceipt,
-} from "./rpc"
-import {
-  createBatch,
-  increaseDepth,
-  topUpBatch,
   type CreateBatchOptions,
   type CreateBatchResult,
   type IncreaseDepthOptions,
   type TopUpBatchOptions,
+  createBatch,
+  increaseDepth,
+  topUpBatch,
 } from "./postage-write"
+import { RollingValueProvider } from "./rolling-value-provider"
 import {
-  getPostageBatch,
-  getPostageWriteConstraints,
-  getRemainingBalance,
-  type PostageBatch,
-  type PostageWriteConstraints,
-} from "./postage-read"
+  type TransactionReceipt,
+  getChainId,
+  getGasPrice,
+  getNativeBalance,
+  getTransactionReceipt,
+} from "./rpc"
+import type { MultichainSettings } from "./settings"
 import {
+  type SwapTokenToBzzOptions,
+  type SwapXdaiToBzzOptions,
   type SwappableInput,
   bestExactOutput,
   quoteBzzOutForXdaiIn,
   quoteXdaiInForBzzOut,
   swapTokenToBzz,
   swapXdaiToBzz,
-  type SwapTokenToBzzOptions,
-  type SwapXdaiToBzzOptions,
 } from "./sushi"
-import type { MultichainSettings } from "./settings"
+import {
+  type ApproveBzzOptions,
+  type TransferBzzOptions,
+  type TransferNativeOptions,
+  approveBzz,
+  getBzzAllowance,
+  getBzzBalance,
+  getTokenBalance,
+  transferBzz,
+  transferNative,
+} from "./tokens"
 import {
   waitForBzzBalanceAtLeast,
   waitForNativeBalanceAtLeast,

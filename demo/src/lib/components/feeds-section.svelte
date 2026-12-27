@@ -4,22 +4,24 @@
 -->
 
 <script lang="ts">
+  import { uint8ArrayToHex } from '@snaha/swarm-id'
+
   import {
     Card,
     CardContent,
+    CardDescription,
     CardHeader,
     CardTitle,
-    CardDescription,
   } from '$lib/components/ui/card'
-  import { Input } from '$lib/components/ui/input'
   import { Checkbox } from '$lib/components/ui/checkbox'
+  import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
   import { Switch } from '$lib/components/ui/switch'
-  import { uint8ArrayToHex } from '@snaha/swarm-id'
-  import FeedUpload from './feed-upload.svelte'
+
   import FeedDownload from './feed-download.svelte'
   import FeedManifest from './feed-manifest.svelte'
+  import FeedUpload from './feed-upload.svelte'
 
   function generateRandomTopic(): string {
     const bytes = new Uint8Array(32)

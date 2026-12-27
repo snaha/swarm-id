@@ -4,17 +4,19 @@
 -->
 
 <script lang="ts">
-  import { Input } from '$lib/components/ui/input'
-  import { Button } from '$lib/components/ui/button'
-  import ResultDisplay from './result-display.svelte'
-  import { clientStore } from '$lib/stores/client.svelte'
-  import { logStore } from '$lib/stores/log.svelte'
-  import { validateHex } from '$lib/utils/validation'
   import {
     extractContentFromFlatManifest,
     extractEntryFromManifest,
     uint8ArrayToHex,
   } from '@snaha/swarm-id'
+
+  import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
+  import { clientStore } from '$lib/stores/client.svelte'
+  import { logStore } from '$lib/stores/log.svelte'
+  import { validateHex } from '$lib/utils/validation'
+
+  import ResultDisplay from './result-display.svelte'
   import type { ResultData } from './result-types'
 
   interface Props {

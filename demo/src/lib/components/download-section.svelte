@@ -4,17 +4,18 @@
 -->
 
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button'
   import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card'
   import { Input } from '$lib/components/ui/input'
-  import { Button } from '$lib/components/ui/button'
-  import ResultDisplay from './result-display.svelte'
-  import type { ResultData } from './result-types'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
   import { describeDownload, watchBridgeTraffic } from '$lib/utils/bridge-traffic'
   import { resolveProxyOrigin } from '$lib/utils/environment'
   import { formatBytes } from '$lib/utils/format'
   import { describeSave, saveStream } from '$lib/utils/save-stream'
+
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   interface Props {
     reference?: string

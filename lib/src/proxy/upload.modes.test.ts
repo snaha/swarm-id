@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What each upload mode forwards to Bee.
  *
@@ -13,12 +12,12 @@
  * half is asserted too, or a header dropped from the wrong branch stays green.
  * Stamper mode also honours the caller's `deferred` on every data and chunk upload (#784).
  */
-
-import { describe, it, expect, vi, afterEach } from "vitest"
-import { Bee, PrivateKey, Identifier } from "@ethersphere/bee-js"
+import { Bee, Identifier, PrivateKey } from "@ethersphere/bee-js"
 import { convertEnvelopeToMarshaledStamp } from "@ethersphere/core-sdk"
-import { uploadChunk, uploadData, uploadSOC, type UploadTarget } from "./upload"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
 import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadChunk, uploadData, uploadSOC } from "./upload"
 
 const GATEWAY = "https://gateway.example"
 const TARGET: UploadTarget = { mode: "subsidised", gatewayUrl: GATEWAY }
