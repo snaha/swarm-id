@@ -823,7 +823,7 @@
 <tr>
 <td><code dir="auto">utilization</code></td>
 <td><code dir="auto">number</code></td>
-<td>How full the fullest bucket is, from 0 to 1, of what one partition may write into it; <strong>not</strong> Bee’s fill count. Kept from the last write, in the partition it went to, so it can trail another device’s writes. A batch stops accepting uploads when one bucket fills, before the nominal <code dir="auto">2^depth × 4096</code> bytes</td>
+<td>How full the fullest bucket is, from 0 to 1, of what one partition may write into it; <strong>not</strong> Bee’s fill count. The highest Swarm ID has seen: from the writes of this browser as they are saved, and from another device’s once the account syncs, so it can trail those. A batch stops accepting uploads when one bucket fills, before the nominal <code dir="auto">2^depth × 4096</code> bytes</td>
 </tr>
 <tr>
 <td><code dir="auto">usable</code></td>
