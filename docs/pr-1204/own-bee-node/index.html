@@ -78,8 +78,8 @@ node you run yourself, open the settings menu in the identity site, choose <stro
 put your node’s API URL in <strong>Bee address</strong>.
 An application that embeds the identity site and runs the node itself can write that setting
 directly; <a href="../storage-layout/">Storage Layout</a> has the key and the shape.</p>
-<p><strong>The node must run Bee 2.8.4 or newer</strong>, the version Swarm ID is built and tested against. On an
-older node <code dir="auto">useWebSocket</code> uploads fail, and the rest is untested.</p>
+<p><strong>The node must run Bee 2.8.5 or newer</strong>, the version Swarm ID is built and tested against. An older
+node is untested, and on one before 2.8.4 <code dir="auto">useWebSocket</code> uploads fail.</p>
 <p>One thing has to be configured on the node itself: <strong>CORS</strong>. Requests reach Bee from a browser, and
 a node that does not allow the origin they come from rejects every one of them.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="why-the-iframes-origin-is-the-one-that-matters">Why the iframe’s origin is the one that matters</h2><a class="sl-anchor-link" href="#why-the-iframes-origin-is-the-one-that-matters"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Why the iframe’s origin is the one that matters”</span></a></div>
