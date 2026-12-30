@@ -25,7 +25,7 @@ import { PARTITIONED_ENV } from './tests/webkit-partitioned'
  *   DEVICE_BROWSERS=webkit-partitioned pnpm test:devices   # as Safari partitions
  *
  * CI runs `chromium` on every occasion, `webkit-partitioned` and `firefox`
- * nightly.
+ * nightly and on the release PR.
  * `tests/webkit-partitioned.test.ts` checks that the project is partitioned at
  * all, and runs in no other one.
  *

@@ -5,12 +5,13 @@ name: Release & Publish
 # would cause the OIDC token to reference the *caller* (release.yml), failing auth.
 #
 # Triggers (all go through this single workflow):
-#   1. Push to main (regular commit) → release-please creates/updates a release PR,
+#   1. Push to main (regular commit) → release-please creates/updates a release PR
+#      and starts its checks, the three-device and streaming suites among them,
 #      publish is skipped
 #   2. Push to main (release PR merged) → release-please detects the merged PR,
-#      creates a GitHub release + tag → the three-device and streaming suites
-#      run against a real cluster and the dependency audit runs → publish runs
-#      and publishes to npm only if all three passed → the sites deploy
+#      creates a GitHub release + tag → the dependency audit runs, and each of
+#      the two suites unless it passed on the release PR with this very code →
+#      publish runs and publishes to npm only if all three passed → the sites deploy
 #      (deploy-main-pages.yml, deploy-do.yml): nothing else deploys them. A
 #      release of only the `sites` package skips the suites and the publish:
 #      the audit runs, and the sites deploy once it passed
@@ -48,17 +49,78 @@ jobs:
       # changelog lists only library commits.
       release_created: ${{ steps.release.outputs['lib--release_created'] }}
       any_release_created: ${{ steps.release.outputs.releases_created }}
+      # The release PR's branch, when this push opened or updated one.
+      pr_branch: ${{ steps.release.outputs.pr && fromJSON(steps.release.outputs.pr).headBranchName }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
 
-  # The device scenarios in real browsers against a real cluster
-  # (`three-devices.yml`), once a release exists and before it is published.
-  # The tag is already cut by now; what a red run stops is the npm publish,
-  # the step that cannot be taken back.
-  three-devices:
+  # The checks of any pull request and the whole of both suites on the release
+  # PR, so that a failure shows before anything is tagged. Dispatched, because a
+  # pull request opened with GITHUB_TOKEN runs its own workflows only once
+  # someone approves them.
+  test-release-pr:
+    needs: release-please
+    if: needs.release-please.outputs.pr_branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # start the workflows
+    steps:
+      - name: Start the checks on the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ needs.release-please.outputs.pr_branch }}
+        run: |
+          for workflow in ci.yml playwright.yaml integration-tests.yml audit.yml \
+            three-devices.yml streaming-transfer.yml; do
+            gh workflow run "$workflow" --ref "$BRANCH"
+          done
+
+  # Which suites passed on the release PR with exactly the files released: the
+  # same git tree, not merely the same pull request. A lookup that fails says
+  # neither did, and the suites run.
+  tested:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      three-devices: ${{ steps.runs.outputs.three-devices }}
+      streaming-transfer: ${{ steps.runs.outputs.streaming-transfer }}
+    steps:
+      - name: Look for passed runs of the same code
+        id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tree() { gh api "repos/$REPO/git/commits/$1" --jq .tree.sha; }
+          head=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].head.sha // empty') || head=
+          if [ -z "$head" ] || ! released=$(tree "$GITHUB_SHA") || ! proposed=$(tree "$head") ||
+            [ "$released" != "$proposed" ]; then
+            echo 'The release PR did not have this code: the suites run.'
+            exit 0
+          fi
+          for suite in three-devices streaming-transfer; do
+            passed=$(gh api "repos/$REPO/actions/workflows/$suite.yml/runs?event=workflow_dispatch&status=success&head_sha=$head" \
+              --jq '.workflow_runs[0].html_url // empty') || passed=
+            echo "$suite: ${passed:-no passed run, it runs now}"
+            if [ -n "$passed" ]; then echo "$suite=true" >> "$GITHUB_OUTPUT"; fi
+          done
+
+  # The device scenarios in real browsers against a real cluster
+  # (`three-devices.yml`), once a release exists and before it is published,
+  # unless they passed on the release PR. The tag is already cut by now; what a
+  # red run stops is the npm publish, the step that cannot be taken back.
+  three-devices:
+    needs: [release-please, tested]
+    if: |
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.tested.outputs.three-devices != 'true'
     uses: ./.github/workflows/three-devices.yml
     permissions:
       contents: read
@@ -66,8 +128,10 @@ jobs:
   # The streaming transfers through the demo (`streaming-transfer.yml`), on
   # the same terms.
   streaming-transfer:
-    needs: release-please
-    if: needs.release-please.outputs.release_created == 'true'
+    needs: [release-please, tested]
+    if: |
+      needs.release-please.outputs.release_created == 'true' &&
+      needs.tested.outputs.streaming-transfer != 'true'
     uses: ./.github/workflows/streaming-transfer.yml
     permissions:
       contents: read
@@ -87,9 +151,9 @@ jobs:
       contents: read
 
   build:
-    needs: [release-please, three-devices, streaming-transfer, audit]
+    needs: [release-please, tested, three-devices, streaming-transfer, audit]
     # Runs once the audit passed, on manual dispatch OR when release-please
-    # created a release and both suites passed. !failure() is required because GitHub Actions skips
+    # created a release and both suites passed, here or on the release PR. !failure() is required because GitHub Actions skips
     # dependent jobs when their dependency is skipped — without it,
     # workflow_dispatch would never reach this job's condition. Unlike
     # always(), !failure() still respects workflow cancellation and won't run
@@ -99,8 +163,8 @@ jobs:
       needs.audit.result == 'success' &&
       (github.event_name == 'workflow_dispatch' ||
       (needs.release-please.outputs.release_created == 'true' &&
-      needs.three-devices.result == 'success' &&
-      needs.streaming-transfer.result == 'success'))
+      (needs.three-devices.result == 'success' || needs.tested.outputs.three-devices == 'true') &&
+      (needs.streaming-transfer.result == 'success' || needs.tested.outputs.streaming-transfer == 'true')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -134,6 +198,8 @@ jobs:
 
   publish:
     needs: build
+    # Spelled out: the default condition is false when a suite above was skipped.
+    if: ${{ !failure() && !cancelled() && needs.build.result == 'success' }}
     # Protection lives in the environment's settings, not here: it allows only
     # main, requires a reviewer and admits no admin bypass, and npm's trusted
     # publisher names it, so no other branch or workflow can publish.
