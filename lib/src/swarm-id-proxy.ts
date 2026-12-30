@@ -381,6 +381,8 @@ function nextWithin<T>(
 export class SwarmIdProxy {
   private parentOrigin: string | undefined
   private parentIdentified: boolean = false
+  /** `proxyReady` is out: the client refuses calls, so hears nothing, before. */
+  private readySent = false
   private authenticated: boolean = false
   private authLoading: boolean = true // Start in loading state
   private appSecret: string | undefined
@@ -2558,6 +2560,8 @@ export class SwarmIdProxy {
       storageShared: isStorageShared(),
     })
 
+    this.readySent = true
+
     // Send the initial ConnectionInfo snapshot. The client awaits this before
     // resolving `initialize()`, so `client.connectionInfo` is populated by then.
     this.emitConnectionInfoIfChanged()
@@ -3928,9 +3932,12 @@ export class SwarmIdProxy {
    * if it actually differs from the last value we sent, or its drives changed.
    * Used both on auth transitions and on storage events that affect derived
    * fields.
+   *
+   * Nothing goes out before `proxyReady`; `handleParentIdentify` sends the
+   * first one right after it.
    */
   private emitConnectionInfoIfChanged(): void {
-    if (!this.parentOrigin) {
+    if (!this.readySent) {
       return
     }
     const info = this.buildConnectionInfo()
