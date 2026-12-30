@@ -216,13 +216,13 @@ export class Device {
   }
 
   private async connectThroughPopup(page: Page): Promise<void> {
-    await page.getByRole('button', { name: 'Connect Swarm ID' }).click({ timeout: 5_000 })
+    await page.getByRole('button', { name: 'Connect Swarm ID' }).click()
     // Rendered once the client is up; before that, Connect is a silent no-op.
     await expect(page.locator('#swarm-id-button iframe')).toBeVisible({ timeout: 10_000 })
     // Settled either way, so a click that misses (the label flipped under
     // it) leaves no stray rejection behind to fail the test from outside.
     const popupPromise = page.waitForEvent('popup', { timeout: 10_000 }).catch(() => undefined)
-    await page.getByRole('button', { name: 'Connect', exact: true }).click({ timeout: 5_000 })
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
     const popup = await popupPromise
     if (!popup) throw new Error('the connect popup did not open')
     await popup.waitForLoadState()
@@ -294,7 +294,15 @@ export class Device {
     // Padded when the upload should span many chunks, so it has a middle.
     const padding = padBytes > 0 ? ` ${randomBytes(padBytes / 2).toString('hex')}` : ''
     const payload = `${this.label} ${Date.now()} ${Math.random()}${padding}`
-    await page.getByPlaceholder('Enter data to upload...').fill(payload)
+    // Entered into a hidden box: WebKit takes seconds to lay out megabytes
+    // without a line break, on the thread the proxy shares (#1223).
+    await page
+      .getByPlaceholder('Enter data to upload...')
+      .evaluate((box: HTMLTextAreaElement, text) => {
+        box.style.display = 'none'
+        box.value = text
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      }, payload)
     await onEntered?.()
     // The upload has started once a write leaves for the node (from the proxy
     // iframe — the page-level wait covers frames).
@@ -411,7 +419,11 @@ export class Device {
 
   /** Download `reference` through the demo and return what it shows. */
   async download(reference: string, page: Page = this.page): Promise<string> {
-    await page.getByPlaceholder('Reference (64 hex chars)').first().fill(reference)
+    // The box takes no input while a scenario stalls the thread it shares.
+    await page
+      .getByPlaceholder('Reference (64 hex chars)')
+      .first()
+      .fill(reference, { timeout: UPLOAD_TIMEOUT_MS })
     await page.getByRole('button', { name: 'Download Data' }).click()
     const main = page.getByRole('main')
     await expect(main.getByText('Downloaded Data:')).toBeVisible({ timeout: UPLOAD_TIMEOUT_MS })

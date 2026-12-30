@@ -14,6 +14,9 @@
 #     cut the release; a red run stops the publish),
 #   - on demand from the Actions tab.
 #
+# The nightly and manual runs take Chromium, Firefox and WebKit with
+# its storage partitioned as Safari's is; the others take Chromium only.
+#
 # The job log carries every verdict and every skip's reason; the HTML report
 # and the traces are uploaded when something fails.
 name: Three Devices
@@ -64,9 +67,19 @@ concurrency:
 
 jobs:
   three-devices:
-    name: Three devices on two partitions
+    name: Three devices on two partitions (${{ matrix.browser }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # A called workflow sees its caller's event, which for a release is `push`.
+        browser: >-
+          ${{ fromJSON(
+            contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name)
+              && '["chromium", "firefox", "webkit-partitioned"]'
+            || '["chromium"]'
+          ) }}
 
     steps:
       - name: Checkout repository
@@ -90,15 +103,22 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
         working-directory: ./ui
         timeout-minutes: 10
-        # Without `--with-deps`: the runner image already carries the system
-        # libraries Chromium needs, and installing them again goes through
-        # Ubuntu's mirror, which the runner at times cannot resolve.
-        run: pnpm exec playwright install chromium
+        env:
+          BROWSER: ${{ matrix.browser }}
+        # `--with-deps` for the others only: the runner image already carries
+        # the system libraries Chromium needs, and installing them again goes
+        # through Ubuntu's mirror, which the runner at times cannot resolve.
+        run: |
+          if [ "$BROWSER" = chromium ]; then
+            pnpm exec playwright install chromium
+          else
+            pnpm exec playwright install --with-deps "${BROWSER%-partitioned}"
+          fi
 
       - name: Build lib dependency
         working-directory: ./lib
@@ -162,6 +182,7 @@ jobs:
         run: pnpm test:devices
         env:
           CHAIN_RPC_URL: http://localhost:9545
+          DEVICE_BROWSERS: ${{ matrix.browser }}
 
       - name: Dump cluster logs on failure
         if: failure()
@@ -182,7 +203,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()
         with:
-          name: three-devices-report
+          name: three-devices-report-${{ matrix.browser }}
           path: |
             ui/playwright-report/
             ui/test-results/

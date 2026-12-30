@@ -301,13 +301,14 @@ test.describe('three devices on two partitions', () => {
       await A.upload(sibling)
       await expect(A.page.getByText(PARTITION_LINE)).toBeVisible({ timeout: CONNECT_TIMEOUT_MS })
       const held = await A.partition(sibling)
-      // Long enough for the first tab to count as known, and to hear the
-      // sibling say that it holds the partition.
-      await sleep(LEASE_WAIT_MS + TICK_MS * 2)
 
       const since = Date.now()
       const underWay = A.page.waitForRequest(isDataWrite, { timeout: UPLOAD_TIMEOUT_MS })
-      const upload = A.upload(undefined, undefined, PAUSE_PROBE_BYTES)
+      // Long enough for the first tab to count as known, and to hear the
+      // sibling say that it holds the partition.
+      const upload = A.upload(undefined, undefined, PAUSE_PROBE_BYTES, async () => {
+        await sleep(LEASE_WAIT_MS + TICK_MS * 2)
+      })
       upload.catch(() => undefined)
       await underWay
       await sibling.close()
@@ -454,9 +455,8 @@ test.describe('three devices on two partitions', () => {
     for (const device of all()) await device.ensureConnected()
     await A.uploadAndHoldOrSkip()
 
-    // Watched from the moment the payload is entered: the demo's text box
-    // shares the proxy's thread, and megabytes of text typed into it hold
-    // that thread for longer than the upload does.
+    // Watched from the moment the payload is entered: entering it is the
+    // demo's work, not the upload's.
     let stop: (() => Promise<number>) | undefined
     await A.upload(undefined, undefined, PAUSE_PROBE_BYTES, async () => {
       stop = await A.watchPauses()
@@ -464,10 +464,14 @@ test.describe('three devices on two partitions', () => {
     const uploading = await stop?.()
     expect(uploading, 'the upload held the thread').toBeLessThan(MAX_PAUSE_MS)
 
-    // A smaller payload to read back: what the download returns is shown on
-    // the page, and megabytes of it hold the shared thread as the text box did.
+    // What the download returns goes undrawn: WebKit on Linux takes a second to
+    // lay out this much text without a line break, on the shared thread (#1223).
     const shown = await A.upload(undefined, undefined, MANY_CHUNKS_BYTES)
+    const undrawn = await A.page.addStyleTag({
+      content: 'main .break-all > div { display: none }',
+    })
     const downloading = await A.longestPause(() => A.download(shown))
+    await undrawn.evaluate((style) => (style as Element).remove())
     expect(downloading, 'the download held the thread').toBeLessThan(MAX_PAUSE_MS)
   })
 
