@@ -17,6 +17,7 @@ import {
   test,
 } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
+import { keccak256, toBytes } from 'viem'
 
 import { DEVICES_RUN_BZZ_PLUR, stockedSlot } from './global-setup-devices'
 import {
@@ -54,6 +55,10 @@ export const PEER_YIELD_MIN_IDLE_MS = 3_000
 export const NEXT_LANE_AFTER_MS = 1_500
 /** The signaling server's tick: a pending claim is sent again at each. */
 export const TICK_MS = 2_000
+/** How many partitions the drive has. */
+const PARTITION_COUNT = 2
+/** `lib/src/utils/device-id.ts`. */
+const DEVICE_ID_KEY = 'swarm-id-device-id'
 /** Tries at getting two devices to hold both partitions. */
 const HOLD_BOTH_ROUNDS = 3
 /** How often `longestPause` looks. */
@@ -260,6 +265,15 @@ export class Device {
     // The sidebar shows the partition line only once the stamp is known, i.e.
     // once the proxy built its write path from the shared store.
     await expect(page.getByText(PARTITION_LINE)).toBeVisible({ timeout: 30_000 })
+  }
+
+  /** The partition this device asks for first, and whose holder it asks to
+   *  move first: `deviceHomePartition` of `lib/src/sync/batch-write-coordinator.ts`. */
+  async homePartition(): Promise<number> {
+    const id = await this.proxyFrame().evaluate((key) => localStorage.getItem(key), DEVICE_ID_KEY)
+    if (!id) throw new Error(`${this.label}: no device id`)
+    const hash = keccak256(toBytes(id), 'bytes')
+    return new DataView(hash.buffer, hash.byteOffset).getUint32(0) % PARTITION_COUNT
   }
 
   /** The partition this tab's session holds; undefined for "Inactive", and

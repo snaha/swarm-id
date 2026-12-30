@@ -668,6 +668,23 @@ describe("BusLane — a gentle claim", () => {
     expect(b.lane.holds()).toBe(true)
   })
 
+  it("does not count a holder that has left the room", () => {
+    const a = makeDevice("a")
+    const b = makeDevice("b")
+    holdAlone(a)
+    a.liveness.present.add("b")
+    b.liveness.present.add("a").add("c")
+
+    b.lane.claim({ gentle: true })
+    deliver(b, a)
+    deliver(a, b)
+    expect(b.lane.knownHeld).toBe(true)
+
+    // "c" has not answered yet, and may be the next holder or none.
+    b.liveness.present.delete("a")
+    expect(b.lane.knownHeld).toBe(false)
+  })
+
   it("takes a lane nobody holds at once", () => {
     const a = makeDevice("a")
     const b = makeDevice("b")
