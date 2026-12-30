@@ -7,21 +7,28 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
-## 2026-12-27 The device suite runs in Firefox and partitioned WebKit nightly
+## 2026-12-30 The device suite runs in three browsers nightly and on the release PR
 
 **Context.** CI ran the device suite in Chromium alone. #1204 had a bug that only a browser with
-apps' storage apart shows, found by running `webkit-partitioned` by hand.
+apps' storage apart shows, found by running `webkit-partitioned` by hand. Before a release the suite
+ran only once the release PR was merged and the tag cut, which was late to learn of a failure and
+held the publish up for its twenty minutes.
 
 **Decision.** The nightly run takes the whole suite in Chromium, Firefox and WebKit with its storage
-partitioned. A pull request adds `drive-usage` in partitioned WebKit. A release waits for Chromium
-only. Real Safari stays a check by hand. In CI a failed WebKit test runs once more, and a pass then
-is reported as flaky.
+partitioned, and so does the release PR, each time release-please updates it. `release.yml` starts
+that run, and the streaming suite's, on the release branch. After the merge a suite runs again, in
+Chromium, only if it did not pass there with the same git tree. release-please has `always-update`
+on, so that the branch follows `main`. Other pull requests run Chromium alone. In CI a failed WebKit
+test runs once more, and a pass then is reported as flaky. Real Safari stays a check by hand.
 
-**Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it.
-Firefox takes Chromium's, so once a night is enough. Playwright's WebKit on Linux at times
-crashes its network process in the middle of the run, which fails whichever test is loading a page.
-Playwright cannot drive Safari, and the Bee cluster needs Docker, which GitHub's Apple silicon
-runners do not support.
+**Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it. One
+WebKit test on every pull request was tried and dropped: it passed while the whole suite failed.
+`release.yml` starts the runs because those of a pull request opened with `GITHUB_TOKEN` wait for
+someone to approve them. Without `always-update` a commit that is not in the changelog leaves the
+release branch behind, and the run there would test other code than the release. Playwright's WebKit
+on Linux at times crashes its network process in the middle of the run, which fails whichever test is
+loading a page. Playwright cannot drive Safari, and the Bee cluster needs Docker, which GitHub's
+Apple silicon runners do not support.
 
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 
