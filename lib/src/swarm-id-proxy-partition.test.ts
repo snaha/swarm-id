@@ -3469,6 +3469,25 @@ describe("SwarmIdProxy partitioned write enablement", () => {
       expect(window.open).not.toHaveBeenCalled()
     })
 
+    // The client refuses every call until `proxyReady`, so a dApp that reads
+    // its drives in `onConnectionChange` would fail and hear nothing more.
+    it("reports the session only once the client can answer to it", async () => {
+      await connectPartitioned()
+      parentWindow.postMessage.mockClear()
+
+      await reload()
+
+      const types = parentWindow.postMessage.mock.calls
+        .map(([message]) => message.type)
+        .filter((type) =>
+          ["proxyReady", "connectionInfoChanged"].includes(type),
+        )
+      expect(types).toEqual(["proxyReady", "connectionInfoChanged"])
+      const [info] = messagesOfType("connectionInfoChanged")
+      expect(info.canUpload).toBe(true)
+      expect(info.drivesChanged).toBe(true)
+    })
+
     // Building the write path reads the network, and a page may reload or
     // move on while it does.
     it("is stored before the write path is built", async () => {
