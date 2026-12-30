@@ -464,10 +464,14 @@ test.describe('three devices on two partitions', () => {
     const uploading = await stop?.()
     expect(uploading, 'the upload held the thread').toBeLessThan(MAX_PAUSE_MS)
 
-    // A smaller payload to read back: what the download returns is shown on
-    // the page, and megabytes of it hold the shared thread as a text box would.
+    // What the download returns goes undrawn: WebKit on Linux takes a second to
+    // lay out this much text without a line break, on the shared thread (#1223).
     const shown = await A.upload(undefined, undefined, MANY_CHUNKS_BYTES)
+    const undrawn = await A.page.addStyleTag({
+      content: 'main .break-all > div { display: none }',
+    })
     const downloading = await A.longestPause(() => A.download(shown))
+    await undrawn.evaluate((style) => (style as Element).remove())
     expect(downloading, 'the download held the thread').toBeLessThan(MAX_PAUSE_MS)
   })
 
