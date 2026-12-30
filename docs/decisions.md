@@ -14,11 +14,14 @@ apps' storage apart shows, found by running `webkit-partitioned` by hand.
 
 **Decision.** The nightly run takes the whole suite in Chromium, Firefox and WebKit with its storage
 partitioned. A pull request adds `drive-usage` in partitioned WebKit. A release waits for Chromium
-only. Real Safari stays a check by hand.
+only. Real Safari stays a check by hand. In CI a failed WebKit test runs once more, and a pass then
+is reported as flaky.
 
 **Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it.
-Firefox takes Chromium's, so once a night is enough. Playwright cannot drive Safari, and the Bee
-cluster needs Docker, which GitHub's Apple silicon runners do not support.
+Firefox takes Chromium's, so once a night is enough. Playwright's WebKit on Linux at times
+crashes its network process in the middle of the run, which fails whichever test is loading a page.
+Playwright cannot drive Safari, and the Bee cluster needs Docker, which GitHub's Apple silicon
+runners do not support.
 
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 

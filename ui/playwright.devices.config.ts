@@ -36,6 +36,9 @@ const BROWSERS = (process.env.DEVICE_BROWSERS ?? 'chromium').split(',')
 /** The whole cycle, with the protocol's waits inside it. */
 const TEST_TIMEOUT_MS = 6 * 60 * 1000
 
+/** Playwright's WebKit on Linux at times crashes its network process in a run this long. */
+const WEBKIT_CI_RETRIES = 1
+
 export default defineConfig({
   testDir: './tests',
   testMatch: [
@@ -62,6 +65,7 @@ export default defineConfig({
   },
   projects: BROWSERS.map((name) => ({
     name,
+    retries: process.env.CI && name.startsWith('webkit') ? WEBKIT_CI_RETRIES : 0,
     use: {
       ...devices[
         name === 'firefox'

@@ -294,7 +294,10 @@ export class Device {
     // Padded when the upload should span many chunks, so it has a middle.
     const padding = padBytes > 0 ? ` ${randomBytes(padBytes / 2).toString('hex')}` : ''
     const payload = `${this.label} ${Date.now()} ${Math.random()}${padding}`
-    await page.getByPlaceholder('Enter data to upload...').fill(payload)
+    // WebKit takes over 10 s to enter megabytes on a busy machine (#1223).
+    await page
+      .getByPlaceholder('Enter data to upload...')
+      .fill(payload, { timeout: UPLOAD_TIMEOUT_MS })
     await onEntered?.()
     // The upload has started once a write leaves for the node (from the proxy
     // iframe — the page-level wait covers frames).
