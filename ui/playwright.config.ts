@@ -55,6 +55,11 @@ const DEVICES_SPEC = '**/three-devices.test.ts'
  * on the device rig, so they run only through `playwright.streaming.config.ts`.
  */
 const STREAMING_SPEC = '**/streaming-transfer.test.ts'
+/**
+ * That WebKit's partitioned project is partitioned, so it runs only through
+ * `playwright.devices.config.ts`.
+ */
+const WEBKIT_PARTITION_SPEC = '**/webkit-partitioned.test.ts'
 
 const CHROMIUM_ARGS = [
   '--disable-dev-shm-usage',
@@ -114,7 +119,14 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [SERIAL_SPEC, PARTITIONED_SPEC, DEVICES_SPEC, STREAMING_SPEC, POPUP_BLOCKER_SPEC],
+      testIgnore: [
+        SERIAL_SPEC,
+        PARTITIONED_SPEC,
+        DEVICES_SPEC,
+        STREAMING_SPEC,
+        POPUP_BLOCKER_SPEC,
+        WEBKIT_PARTITION_SPEC,
+      ],
       use: CHROMIUM,
     },
     {
