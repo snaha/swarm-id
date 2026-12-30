@@ -67,12 +67,13 @@ export async function installVirtualAuthenticator(page: Page, { hasPrf = true } 
  */
 export async function installFakePasskey(page: Page) {
   await page.addInitScript(() => {
-    // Playwright's WebKit on Linux may have none of WebAuthn.
-    window.PublicKeyCredential ??= class {} as unknown as typeof PublicKeyCredential
+    // Playwright's WebKit on Linux has one without a prototype.
+    class FakeCredential {}
+    Object.defineProperty(window, 'PublicKeyCredential', { value: FakeCredential })
     const answer = async (id: Uint8Array<ArrayBuffer>, extensions?: { prf?: unknown }) => {
       const salt = (extensions?.prf as { eval: { first: Uint8Array<ArrayBuffer> } }).eval.first
       const first = await crypto.subtle.digest('SHA-256', new Uint8Array([...id, ...salt]))
-      return Object.create(PublicKeyCredential.prototype, {
+      return Object.create(FakeCredential.prototype, {
         rawId: { value: id.buffer },
         getClientExtensionResults: {
           value: () => ({ prf: { enabled: true, results: { first } } }),
