@@ -59,6 +59,39 @@ export async function installVirtualAuthenticator(page: Page, { hasPrf = true } 
   }
 }
 
+/**
+ * A passkey in a browser without Chromium's virtual authenticator: the page's
+ * own `navigator.credentials` answers with a made-up credential. It covers what
+ * the app does with a passkey, not the browser's WebAuthn. The PRF output
+ * follows from the credential id and the salt, so it is the same on every page.
+ */
+export async function installFakePasskey(page: Page) {
+  await page.addInitScript(() => {
+    // Playwright's WebKit on Linux may have none of WebAuthn.
+    window.PublicKeyCredential ??= class {} as unknown as typeof PublicKeyCredential
+    const answer = async (id: Uint8Array<ArrayBuffer>, extensions?: { prf?: unknown }) => {
+      const salt = (extensions?.prf as { eval: { first: Uint8Array<ArrayBuffer> } }).eval.first
+      const first = await crypto.subtle.digest('SHA-256', new Uint8Array([...id, ...salt]))
+      return Object.create(PublicKeyCredential.prototype, {
+        rawId: { value: id.buffer },
+        getClientExtensionResults: {
+          value: () => ({ prf: { enabled: true, results: { first } } }),
+        },
+      }) as PublicKeyCredential
+    }
+    const container = {
+      create: ({ publicKey }: CredentialCreationOptions) =>
+        answer(crypto.getRandomValues(new Uint8Array(16)), publicKey?.extensions),
+      get: ({ publicKey }: CredentialRequestOptions) =>
+        answer(
+          new Uint8Array(publicKey?.allowCredentials?.[0].id as Uint8Array<ArrayBuffer>),
+          publicKey?.extensions,
+        ),
+    }
+    Object.defineProperty(navigator, 'credentials', { value: container })
+  })
+}
+
 // Walks the create wizard from the home page to the access step.
 export async function gotoAccessStep(page: Page) {
   await page.goto('/')

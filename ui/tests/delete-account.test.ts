@@ -25,6 +25,7 @@ import {
   completeCreateFlow,
   fundPostageSigner,
   gotoAccessStep,
+  installFakePasskey,
   installVirtualAuthenticator,
   postageSignerAddress,
   seedLocalChain,
@@ -139,9 +140,9 @@ test('deletes a passkey-protected local account and shows the outcome', async ({
   page,
   browserName,
 }) => {
-  test.skip(browserName !== 'chromium', 'the virtual authenticator needs Chromium')
   await seedNoChain(page)
-  await installVirtualAuthenticator(page)
+  if (browserName === 'chromium') await installVirtualAuthenticator(page)
+  else await installFakePasskey(page)
   await gotoAccessStep(page)
   await page.getByRole('button', { name: 'Confirm with passkey' }).click()
   await page.getByRole('button', { name: 'Stay local for now' }).click()
