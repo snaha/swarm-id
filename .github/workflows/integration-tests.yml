@@ -12,6 +12,7 @@ on:
       - 'package.json' # pins the cluster's Bee version
       - 'pnpm-lock.yaml'
       - '.github/workflows/integration-tests.yml'
+  workflow_dispatch: # `release.yml` starts it on the release PR
 
 # Cancel superseded runs on the same ref.
 concurrency:

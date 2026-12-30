@@ -16,10 +16,11 @@ held the publish up for its twenty minutes.
 
 **Decision.** The nightly run takes the whole suite in Chromium, Firefox and WebKit with its storage
 partitioned, and so does the release PR, each time release-please updates it. `release.yml` starts
-that run, and the streaming suite's, on the release branch. After the merge a suite runs again, in
-Chromium, only if it did not pass there with the same git tree. release-please has `always-update`
-on, so that the branch follows `main`. Other pull requests run Chromium alone. In CI a failed WebKit
-test runs once more, and a pass then is reported as flaky. Real Safari stays a check by hand.
+that run on the release branch, along with the streaming suite and the checks other pull requests
+get. After the merge a suite runs again, in Chromium, only if it did not pass there with the same
+git tree. release-please has `always-update` on, so that the branch follows `main`. Other pull
+requests run Chromium alone. In CI a failed WebKit test runs once more, and a pass then is reported
+as flaky. Real Safari stays a check by hand.
 
 **Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it. One
 WebKit test on every pull request was tried and dropped: it passed while the whole suite failed.

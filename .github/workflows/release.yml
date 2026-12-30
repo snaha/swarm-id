@@ -6,8 +6,8 @@ name: Release & Publish
 #
 # Triggers (all go through this single workflow):
 #   1. Push to main (regular commit) → release-please creates/updates a release PR
-#      and the three-device and streaming suites start on its branch, publish is
-#      skipped
+#      and starts its checks, the three-device and streaming suites among them,
+#      publish is skipped
 #   2. Push to main (release PR merged) → release-please detects the merged PR,
 #      creates a GitHub release + tag → the dependency audit runs, and each of
 #      the two suites unless it passed on the release PR with this very code →
@@ -55,24 +55,27 @@ jobs:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         id: release
 
-  # Both suites on the release PR, so that a failure shows before anything is
-  # tagged. Dispatched, because a pull request opened with GITHUB_TOKEN runs its
-  # own workflows only once someone approves them.
+  # The checks of any pull request and the whole of both suites on the release
+  # PR, so that a failure shows before anything is tagged. Dispatched, because a
+  # pull request opened with GITHUB_TOKEN runs its own workflows only once
+  # someone approves them.
   test-release-pr:
     needs: release-please
     if: needs.release-please.outputs.pr_branch != ''
     runs-on: ubuntu-latest
     permissions:
-      actions: write # start the suites
+      actions: write # start the workflows
     steps:
-      - name: Start the suites on the release branch
+      - name: Start the checks on the release branch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ needs.release-please.outputs.pr_branch }}
         run: |
-          gh workflow run three-devices.yml --ref "$BRANCH"
-          gh workflow run streaming-transfer.yml --ref "$BRANCH"
+          for workflow in ci.yml playwright.yaml integration-tests.yml audit.yml \
+            three-devices.yml streaming-transfer.yml; do
+            gh workflow run "$workflow" --ref "$BRANCH"
+          done
 
   # Which suites passed on the release PR with exactly the files released: the
   # same git tree, not merely the same pull request. A lookup that fails says
