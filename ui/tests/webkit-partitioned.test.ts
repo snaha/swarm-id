@@ -19,11 +19,7 @@ const KEY = 'swarm-id-partition-check'
 test('an identity iframe under the app reads nothing an identity page stored', async ({
   page,
   context,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== 'webkit-partitioned',
-    'only the partitioned project keeps the two stores apart',
-  )
+}) => {
   await page.goto(`${ID_ORIGIN}/`)
   await page.evaluate((key) => localStorage.setItem(key, 'stored'), KEY)
 
