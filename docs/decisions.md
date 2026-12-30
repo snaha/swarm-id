@@ -7,6 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-30 A release is tested on its pull request
+
+**Context.** Before a release the device and streaming suites ran only once the release PR was merged
+and the tag cut, which was late to learn of a failure and held the publish up for twenty minutes. The
+release PR itself had no checks until someone approved them.
+
+**Decision.** Each time release-please updates the release PR, `release.yml` starts the device suite
+in all three browsers, the streaming suite and the checks other pull requests get on its branch.
+After the merge a suite runs again, the device suite in Chromium, only if it did not pass there with
+the same git tree. release-please has `always-update` on, so that the branch follows `main`.
+
+**Why.** `release.yml` starts the runs because those of a pull request opened with `GITHUB_TOKEN`
+wait for someone to approve them. Without `always-update` a commit that is not in the changelog
+leaves the release branch behind, and the run there would test other code than the release.
+
 ## 2026-12-30 The device suite runs in three browsers every night
 
 **Context.** CI ran the device suite in Chromium alone. #1204 had a bug that only a browser with

@@ -8,8 +8,9 @@
 #     half of a transfer, the demo cards the suite clicks, or the suite and
 #     its rig,
 #   - nightly on main, so a regression is dated to a day,
-#   - before every npm publish (`release.yml` calls it beside the device
-#     suites; a red run stops the publish),
+#   - on the release PR, each time it is updated (`release.yml` starts it),
+#   - before an npm publish whose code did not pass there (`release.yml` calls
+#     it beside the device suites; a red run stops the publish),
 #   - on demand from the Actions tab.
 #
 # The job log carries every verdict and every skip's reason; the HTML report
@@ -49,11 +50,11 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# Only a superseded PR run is cancelled; a release, nightly or manual run never
-# is, so a release run always reaches its verdict.
+# Only a superseded run on a PR or on the release PR's branch is cancelled; a
+# release, nightly or manual run never is, so it always reaches its verdict.
 concurrency:
   group: streaming-transfer-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release-please--') }}
 
 jobs:
   streaming-transfer:
