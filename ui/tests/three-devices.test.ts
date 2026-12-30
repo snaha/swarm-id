@@ -305,8 +305,7 @@ test.describe('three devices on two partitions', () => {
       const since = Date.now()
       const underWay = A.page.waitForRequest(isDataWrite, { timeout: UPLOAD_TIMEOUT_MS })
       // Long enough for the first tab to count as known, and to hear the
-      // sibling say that it holds the partition. Once the payload is in: a tab
-      // held up entering it can be dropped from the room (#1223).
+      // sibling say that it holds the partition.
       const upload = A.upload(undefined, undefined, PAUSE_PROBE_BYTES, async () => {
         await sleep(LEASE_WAIT_MS + TICK_MS * 2)
       })
@@ -452,15 +451,12 @@ test.describe('three devices on two partitions', () => {
 
   // The check that does not depend on what the work is: whatever an upload or
   // a download does, the proxy's thread has to come up for air.
-  test('neither an upload nor a download of many chunks holds the thread for long', async ({
-    browserName,
-  }) => {
+  test('neither an upload nor a download of many chunks holds the thread for long', async () => {
     for (const device of all()) await device.ensureConnected()
     await A.uploadAndHoldOrSkip()
 
-    // Watched from the moment the payload is entered: the demo's text box
-    // shares the proxy's thread, and megabytes of text typed into it hold
-    // that thread for longer than the upload does.
+    // Watched from the moment the payload is entered: entering it is the
+    // demo's work, not the upload's.
     let stop: (() => Promise<number>) | undefined
     await A.upload(undefined, undefined, PAUSE_PROBE_BYTES, async () => {
       stop = await A.watchPauses()
@@ -468,13 +464,8 @@ test.describe('three devices on two partitions', () => {
     const uploading = await stop?.()
     expect(uploading, 'the upload held the thread').toBeLessThan(MAX_PAUSE_MS)
 
-    test.skip(
-      browserName === 'webkit',
-      'the upload half passed; a download holds the thread for about 650 ms in WebKit (#1223)',
-    )
-
     // A smaller payload to read back: what the download returns is shown on
-    // the page, and megabytes of it hold the shared thread as the text box did.
+    // the page, and megabytes of it hold the shared thread as a text box would.
     const shown = await A.upload(undefined, undefined, MANY_CHUNKS_BYTES)
     const downloading = await A.longestPause(() => A.download(shown))
     expect(downloading, 'the download held the thread').toBeLessThan(MAX_PAUSE_MS)
