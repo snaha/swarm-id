@@ -51,7 +51,6 @@ import {
   isDataWrite,
   readFromBee,
   rigUp,
-  skipScenario,
   sleep,
 } from './devices-rig'
 import { THREE_DEVICES_SEED_FILE } from './global-setup-devices'
@@ -324,44 +323,42 @@ test.describe('three devices on two partitions', () => {
     }
   })
 
-  test('a disconnect gives the partition up at once, and a waiting device takes it', async () => {
-    for (const device of all()) await device.ensureConnected()
-    // Fill both partitions with B and C. Each upload may be handed its
-    // partition by whoever holds one, so check who holds afterwards: without
-    // B and C both holding, the scenario has no subject (#798).
-    await B.uploadAndHoldOrSkip()
-    await C.uploadAndHoldOrSkip()
-    if ((await B.partition()) === undefined) await B.uploadAndHoldOrSkip()
-    const before = await expectNoDualHold(all())
-    const pB = before.get('B')
-    if (pB === undefined || before.get('C') === undefined) {
-      skipScenario(
-        `B and C did not both hold before B's disconnect: ${JSON.stringify([...before])}`,
-      )
-    }
+  // A asks the holder of its home partition to move before it asks the other,
+  // so which of the two disconnects decides what A does meanwhile: both run.
+  for (const leaverHoldsHome of [true, false]) {
+    test(`a disconnect gives the partition up at once, and a waiting device takes it: ${
+      leaverHoldsHome ? 'the one it asks for first' : 'the other one'
+    }`, async () => {
+      for (const device of all()) await device.ensureConnected()
+      await holdBothPartitions(B, C)
+      const home = await A.homePartition()
+      const [leaver, stayer] =
+        ((await B.partition()) === home) === leaverHoldsHome ? [B, C] : [C, B]
+      const freed = await leaver.partition()
+      const kept = await stayer.partition()
 
-    // A waits for a partition while B disconnects. The mechanism under test
-    // is the teardown: B gives its partition up at once and answers A's next
-    // claim "free". The other way A could be served — C handing over — is
-    // kept out by C having just uploaded (inside the peer-yield window when A
-    // asks), and is detected if it happens anyway: a handover is the one way
-    // of losing a partition that logs, a disconnect does not.
-    const asked = Date.now()
-    const aUpload = A.upload()
-    await B.disconnect()
-    await aUpload
-    if (C.lostLaneSince(asked)) {
-      skipScenario('C handed over before B’s disconnect could be told apart')
-    }
-    expect(await A.partition(), 'A did not land on the partition B gave up').toBe(pB)
-    await expectNoDualHold([A, C])
+      // The stayer cannot answer while the leaver disconnects, so A never
+      // learns that every partition is held, and asks nobody to move: only the
+      // disconnect can serve it.
+      const asked = Date.now()
+      const stalled = stayer.stall(LEASE_STOP_MS)
+      const upload = A.upload()
+      await leaver.disconnect()
+      await Promise.all([upload, stalled])
 
-    // B reconnects and is served in turn: C or A hands over when asked.
-    await B.connect()
-    await sleep(PEER_YIELD_MIN_IDLE_MS)
-    await B.uploadAndHoldOrSkip()
-    await expectNoDualHold(all())
-  })
+      // A handover logs the partition it loses; a disconnect does not.
+      expect(leaver.lostLaneSince(asked), `${leaver.label} handed over instead`).toBe(false)
+      expect(stayer.lostLaneSince(asked), `${stayer.label} gave its partition up`).toBe(false)
+      expect(await A.partition(), 'A is not on the partition given up').toBe(freed)
+      expect(await stayer.partition()).toBe(kept)
+
+      // The leaver reconnects and is served in turn: an idle holder hands over.
+      await leaver.connect()
+      await sleep(PEER_YIELD_MIN_IDLE_MS)
+      await leaver.uploadAndHold()
+      await expectNoDualHold(all())
+    })
+  }
 
   test('a tab that could not answer for a while keeps its partition, and an upload asked for meanwhile completes', async () => {
     for (const device of all()) await device.ensureConnected()

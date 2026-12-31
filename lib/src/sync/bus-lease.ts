@@ -341,8 +341,7 @@ export class BusLane {
   get knownHeld(): boolean {
     return (
       this.mode === "claiming" &&
-      this.refusals.size > 0 &&
-      this.opts.liveness.absentExceptMs(this.acks) === 0
+      [...this.refusals].some((id) => this.opts.liveness.absentForMs(id) === 0)
     )
   }
 
