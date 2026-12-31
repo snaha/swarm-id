@@ -12,7 +12,7 @@ Cross-browser compatible authentication and identity management for Swarm dApps.
 - **[docs-site/](./docs-site/)** — Starlight (Astro) documentation website
 - **[signaling/](./signaling/README.md)** — `@swarm-id/signaling` account-bus signaling and relay server
 - **[multichain/](./multichain/README.md)** — `@swarm-id/multichain` postage contract writes, cross-chain funding, local solver
-- **[eslint-rules/](./eslint-rules/)** — `@swarm-id/eslint-rules` shared license-header lint rules
+- **[eslint-rules/](./eslint-rules/)** — `@swarm-id/eslint-rules` shared ESLint configs and license-header rules
 
 ## Architecture
 
@@ -352,7 +352,7 @@ tools would be spending real money.
 ├── demo/                 # Demo app (SvelteKit)
 ├── signaling/            # Account-bus signaling and relay server (ws)
 ├── multichain/           # Postage contract writes, cross-chain funding, local solver
-├── eslint-rules/         # Shared license-header lint rules
+├── eslint-rules/         # Shared ESLint configs and license-header rules
 ├── docs/                 # Design records
 └── docs-site/            # Documentation website (Starlight/Astro)
 ```

@@ -60,7 +60,7 @@ Master Key (from the account's BIP-39 seed entropy)
 - **docs-site/** ([AGENTS.md](docs-site/AGENTS.md)): Starlight (Astro) documentation website
 - **signaling/**: `@swarm-id/signaling` — account-bus signaling and relay server
 - **multichain/**: `@swarm-id/multichain` — postage contract writes, cross-chain funding, the local solver
-- **eslint-rules/**: `@swarm-id/eslint-rules` — the license-header lint rules every package shares
+- **eslint-rules/**: `@swarm-id/eslint-rules` — the ESLint configs and license-header rules every package shares
 
 Each package's own `AGENTS.md` holds what applies inside it, and is deliberately not repeated
 here: two copies of a rule is one copy that goes stale. `CLAUDE.md` imports them so they load
