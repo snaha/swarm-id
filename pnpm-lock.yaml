@@ -53,6 +53,9 @@ importers:
       concurrently:
         specifier: 9.2.5
         version: 9.2.5
+      knip:
+        specifier: 5.88.1
+        version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
       prettier:
         specifier: 3.8.1
         version: 3.8.1
@@ -133,13 +136,10 @@ importers:
         version: 0.35.5(@types/node@24.10.1)
 
   eslint-rules:
-    devDependencies:
+    dependencies:
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.6.1))
-      eslint:
-        specifier: 10.9.1
-        version: 10.9.1(jiti@2.6.1)
       eslint-config-prettier:
         specifier: 10.1.8
         version: 10.1.8(eslint@10.9.1(jiti@2.6.1))
@@ -149,18 +149,22 @@ importers:
       globals:
         specifier: 16.5.0
         version: 16.5.0
-      svelte:
-        specifier: 5.57.3
-        version: 5.57.3(@typescript-eslint/types@8.69.0)
       svelte-eslint-parser:
         specifier: 1.8.1
         version: 1.8.1(svelte@5.57.3(@typescript-eslint/types@8.69.0))
-      typescript:
-        specifier: 6.0.3
-        version: 6.0.3
       typescript-eslint:
         specifier: 8.69.0
         version: 8.69.0(eslint@10.9.1(jiti@2.6.1))(typescript@6.0.3)
+    devDependencies:
+      eslint:
+        specifier: 10.9.1
+        version: 10.9.1(jiti@2.6.1)
+      svelte:
+        specifier: 5.57.3
+        version: 5.57.3(@typescript-eslint/types@8.69.0)
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
 
   lib:
     dependencies:
@@ -6583,17 +6587,17 @@ snapshots:
       '@tybys/wasm-util': 0.10.3
     optional: true
 
-  '@napi-rs/wasm-runtime@1.1.6(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
-    dependencies:
-      '@emnapi/core': 1.11.2
-      '@emnapi/runtime': 1.11.2
-      '@tybys/wasm-util': 0.10.3
-    optional: true
-
   '@napi-rs/wasm-runtime@1.2.7(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
     dependencies:
       '@emnapi/core': 1.11.1
       '@emnapi/runtime': 1.11.1
+      '@tybys/wasm-util': 0.10.3
+    optional: true
+
+  '@napi-rs/wasm-runtime@1.2.7(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
+    dependencies:
+      '@emnapi/core': 1.11.2
+      '@emnapi/runtime': 1.11.2
       '@tybys/wasm-util': 0.10.3
     optional: true
 
@@ -6699,7 +6703,7 @@ snapshots:
     dependencies:
       '@emnapi/core': 1.11.2
       '@emnapi/runtime': 1.11.2
-      '@napi-rs/wasm-runtime': 1.1.6(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
+      '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
     optional: true
 
   '@oxc-resolver/binding-win32-arm64-msvc@11.24.2':

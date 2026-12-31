@@ -82,7 +82,7 @@ pnpm clean            # Clean build outputs
 ## IMPORTANT: Pre-commit Requirements
 
 Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format:check`,
-`check:versions` and `test:audit`, then each package's own `check:all` in order:
+`check:versions`, `check:dependencies` and `test:audit`, then each package's own `check:all` in order:
 
 - **`@swarm-id/eslint-rules`**: `typecheck`
 - **`@snaha/swarm-id`**, **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `test`
@@ -110,6 +110,10 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
   complies; a bump is a deliberate edit of the version plus `pnpm install`, with the lockfile diff
   read. A release younger than pnpm's `minimumReleaseAge` needs a `minimumReleaseAgeExclude`
   entry in the same PR. `pnpm check:versions` enforces it, in CI and in `check:all`
+- **`dependencies` or `devDependencies`**: what a package's shipped code imports goes in
+  `dependencies`, everything else in `devDependencies`. `pnpm check:dependencies` enforces it for
+  `lib`, `multichain`, `signaling` and `eslint-rules`; a new package that others load gets an entry
+  in the root `knip.ts`
 - **Advisories**: a pull request fails `audit-diff` on an advisory it introduces, or on an entry
   of `auditConfig.ignoreGhsas` it leaves with nothing reporting it, never on one its base has too
   (`node .github/scripts/check-audit-diff.ts origin/main` runs it locally). Override the package
