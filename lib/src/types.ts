@@ -190,11 +190,12 @@ export interface UploadOptions {
   encrypt?: boolean
   /**
    * Encrypt the manifest of a file or folder too, so that its reference carries
-   * the key. Defaults to `true`; without `encrypt` it is never encrypted.
+   * the key. With `encrypt: false` it is not encrypted either.
+   * @defaultValue `true`
    */
   encryptManifest?: boolean
   /**
-   * Erasure coding (#307), Bee's `swarm-redundancy-level`: 0 none (default),
+   * Erasure coding (#307), Bee's `swarm-redundancy-level`: 0 none,
    * 1 medium, 2 strong, 3 insane, 4 paranoid. Each level adds Reed-Solomon
    * parity chunks to every batch of the content's chunks and replicas of its
    * root, so the content can be read with some chunks gone. The parity takes
@@ -203,13 +204,15 @@ export interface UploadOptions {
    * An ACT upload erasure-codes its content only. SOC and feed writes,
    * `client.chunk.upload`, `client.messaging.gsocSend` and `client.feed.createManifest` take no level: they
    * accept the option and ignore it.
+   * @defaultValue `0`
    */
   redundancyLevel?: RedundancyLevel
   /** The Bee tag that counts this upload. Ignored on a subsidised gateway */
   tag?: number
   /**
    * Let the node answer once it has the chunks, and send them to the network
-   * afterwards. Defaults to `false`: the upload waits for the network.
+   * afterwards. Without it the upload waits for the network.
+   * @defaultValue `false`
    */
   deferred?: boolean
   /** Called as chunks are sent */
@@ -356,13 +359,15 @@ export type CollectionEntry = z.infer<typeof CollectionEntrySchema>
 export interface ActUploadOptions extends UploadOptions {
   /**
    * Store the ACT and its history unencrypted, so that a Bee node can read them.
-   * Their references are then 64 hex characters. Defaults to `false`.
+   * Their references are then 64 hex characters.
+   * @defaultValue `false`
    */
   beeCompatible?: boolean
   /**
-   * Which of the user's keys publishes the ACT (default `"app"`, the
-   * origin-bound app key). `"identity"` publishes with the account-wide
+   * Which of the user's keys publishes the ACT: `"app"` is the
+   * origin-bound app key. `"identity"` publishes with the account-wide
    * sharing key, so any of the user's apps can manage the grantees later.
+   * @defaultValue `"app"`
    */
   publisher?: ActPublisher
 }
@@ -788,7 +793,10 @@ export interface EpochFeedUploadOptions {
   batchID?: string
   /** Optional upload options for the payload upload. */
   uploadOptions?: UploadOptions
-  /** Whether to encrypt payload uploads (defaults to true). */
+  /**
+   * Whether to encrypt payload uploads.
+   * @defaultValue `true`
+   */
   encrypt?: boolean
   /** Optional encryption key for encrypted feed updates. */
   encryptionKey?: Uint8Array | string
@@ -921,9 +929,15 @@ export interface SequentialFeedUpdateOptions {
   index?: FeedIndex | bigint
   /** Timestamp (seconds) used for lookup or payload timestamp. */
   at?: Timestamp | bigint
-  /** Whether payload is prefixed with timestamp (default true). */
+  /**
+   * Whether payload is prefixed with timestamp.
+   * @defaultValue `true`
+   */
   hasTimestamp?: boolean
-  /** Timeout (ms) for sequential index lookups (default 2000). */
+  /**
+   * Timeout (ms) for sequential index lookups.
+   * @defaultValue `2000`
+   */
   lookupTimeoutMs?: number
 }
 
@@ -1286,17 +1300,32 @@ export const ButtonConfigSchema = z
  * iframe, where the page's own CSS cannot reach it.
  */
 export interface ButtonConfig {
-  /** Text of the connect button. Default: "🔐 Login with Swarm ID" */
+  /**
+   * Text of the connect button
+   * @defaultValue `"🔐 Login with Swarm ID"`
+   */
   connectText?: string
-  /** Text of the disconnect button. Default: "🔓 Disconnect from Swarm ID" */
+  /**
+   * Text of the disconnect button
+   * @defaultValue `"🔓 Disconnect from Swarm ID"`
+   */
   disconnectText?: string
-  /** Text while the state is not known yet. Default: "⏳ Loading..." */
+  /**
+   * Text while the state is not known yet
+   * @defaultValue `"⏳ Loading..."`
+   */
   loadingText?: string
   /** CSS background color. Default: "#dd7200" to connect, "#666" to disconnect */
   backgroundColor?: string
-  /** CSS text color. Default: "white" */
+  /**
+   * CSS text color
+   * @defaultValue `"white"`
+   */
   color?: string
-  /** CSS border-radius of the button and the iframe. Default: "0" */
+  /**
+   * CSS border-radius of the button and the iframe
+   * @defaultValue `"0"`
+   */
   borderRadius?: string
   /**
    * CSS font-family. The iframe resolves it, so a font only the page loads is
@@ -1305,13 +1334,17 @@ export interface ButtonConfig {
   fontFamily?: string
   /**
    * CSS font-size. Without `containerId` the iframe is 300×50 px and clips a
-   * larger button. Default: "14px"
+   * larger button.
+   * @defaultValue `"14px"`
    */
   fontSize?: string
   // A number too, since that is how a CSS weight is usually written. Without
   // it a plain-JS caller's `fontWeight: 500` fails outgoing validation at
   // `initialize()` as a bare "Invalid message format".
-  /** CSS font-weight. Default: "600" */
+  /**
+   * CSS font-weight
+   * @defaultValue `"600"`
+   */
   fontWeight?: string | number
 }
 
@@ -2760,14 +2793,21 @@ export type PopupToIframeMessage = z.infer<typeof PopupToIframeMessageSchema>
 export interface ClientOptions {
   /** The origin of the Swarm ID site, e.g. `https://swarm-id.snaha.net` */
   iframeOrigin: string
-  /** The path of the proxy page there. Defaults to `/proxy` */
+  /**
+   * The path of the proxy page there
+   * @defaultValue `"/proxy"`
+   */
   iframePath?: string
   /**
-   * How long a call may take, in milliseconds. Defaults to 30000. A call's own
+   * How long a call may take, in milliseconds. A call's own
    * `requestOptions.timeout` replaces it.
+   * @defaultValue `30000`
    */
   timeout?: number
-  /** How long `initialize()` may take, in milliseconds. Defaults to 30000 */
+  /**
+   * How long `initialize()` may take, in milliseconds
+   * @defaultValue `30000`
+   */
   initializationTimeout?: number
   /**
    * Invoked whenever the dApp-visible ConnectionInfo changes (identity rename,
@@ -2788,7 +2828,7 @@ export interface ClientOptions {
   onDrivesChange?: () => void
   /**
    * `"popup"` opens a sized window to connect in, `"window"` a full browser tab.
-   * Defaults to `"window"`.
+   * @defaultValue `"window"`
    */
   popupMode?: "popup" | "window"
   /** How the app introduces itself on the connect screen */

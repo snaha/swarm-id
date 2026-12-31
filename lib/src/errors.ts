@@ -80,7 +80,12 @@ export class SwarmIdError extends Error {
     }
   }
 
-  /** The error the fields that crossed the bridge describe */
+  /**
+   * Rebuilds the error on the client side
+   *
+   * @param wire - The fields that crossed the bridge
+   * @returns The error they describe
+   */
   static fromWire(wire: WireError): SwarmIdError {
     const { error, code, ...details } = wire
     return new SwarmIdError(code, error, details)
