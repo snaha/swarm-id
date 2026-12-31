@@ -110,9 +110,6 @@ importers:
       prettier:
         specifier: 3.7.3
         version: 3.7.3
-      prettier-plugin-svelte:
-        specifier: 3.4.0
-        version: 3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       svelte:
         specifier: 5.57.3
         version: 5.57.3(@typescript-eslint/types@8.69.0)
@@ -381,9 +378,6 @@ importers:
       '@tailwindcss/vite':
         specifier: 4.3.0
         version: 4.3.0(vite@8.3.8(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.3)(tsx@4.23.12)(yaml@2.9.1))
-      '@trivago/prettier-plugin-sort-imports':
-        specifier: 6.0.2
-        version: 6.0.2(prettier-plugin-svelte@3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0)))(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
@@ -411,9 +405,6 @@ importers:
       prettier:
         specifier: 3.7.3
         version: 3.7.3
-      prettier-plugin-svelte:
-        specifier: 3.4.0
-        version: 3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0))
       svelte:
         specifier: 5.57.3
         version: 5.57.3(@typescript-eslint/types@8.69.0)
@@ -8008,23 +7999,6 @@ snapshots:
       tailwindcss: 4.3.0
       vite: 8.3.8(@types/node@24.10.1)(esbuild@0.28.2)(jiti@2.6.1)(terser@5.51.3)(tsx@4.23.12)(yaml@2.9.1)
 
-  '@trivago/prettier-plugin-sort-imports@6.0.2(prettier-plugin-svelte@3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0)))(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0))':
-    dependencies:
-      '@babel/generator': 7.29.7
-      '@babel/parser': 7.29.7
-      '@babel/traverse': 7.29.7
-      '@babel/types': 7.29.7
-      javascript-natural-sort: 0.7.1
-      lodash-es: 4.18.1
-      minimatch: 9.0.9
-      parse-imports-exports: 0.2.4
-      prettier: 3.7.3
-    optionalDependencies:
-      prettier-plugin-svelte: 3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0))
-      svelte: 5.57.3(@typescript-eslint/types@8.69.0)
-    transitivePeerDependencies:
-      - supports-color
-
   '@trivago/prettier-plugin-sort-imports@6.0.2(prettier-plugin-svelte@3.4.0(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.69.0)))(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.69.0))':
     dependencies:
       '@babel/generator': 7.29.7
@@ -11222,11 +11196,6 @@ snapshots:
   preact@10.24.2: {}
 
   prelude-ls@1.2.1: {}
-
-  prettier-plugin-svelte@3.4.0(prettier@3.7.3)(svelte@5.57.3(@typescript-eslint/types@8.69.0)):
-    dependencies:
-      prettier: 3.7.3
-      svelte: 5.57.3(@typescript-eslint/types@8.69.0)
 
   prettier-plugin-svelte@3.4.0(prettier@3.8.1)(svelte@5.57.3(@typescript-eslint/types@8.69.0)):
     dependencies:
