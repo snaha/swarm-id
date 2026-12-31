@@ -82,10 +82,11 @@ pnpm clean            # Clean build outputs
 ## IMPORTANT: Pre-commit Requirements
 
 Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format:check`,
-`check:versions` and `test:audit`, then each package's own `check:all` in order:
+`check:versions`, `test:audit` and `test:api-breaks`, then each package's own `check:all` in order:
 
 - **`@swarm-id/eslint-rules`**: `typecheck`
-- **`@snaha/swarm-id`**, **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `test`
+- **`@snaha/swarm-id`**: `format:check`, `lint`, `typecheck`, `check:api`, `test`
+- **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `test`
 - **`@swarm-id/ui`**, **`@swarm-id/demo`**: `lint` (includes license headers), `check`, `knip`, `test`
 
 Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm test:fork` (needs
@@ -116,6 +117,10 @@ Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm 
   to a fixed release in `pnpm-workspace.yaml`, or accept the advisory there with the reason it
   does not reach what ships. What upstream publishes against `main` lands in one tracking issue
   (`audit-drift.yml`) and stops nothing but the next release
+- **Public API of `@snaha/swarm-id`**: `lib/api/swarm-id.api.md` lists it. After changing it, run
+  `pnpm --filter @snaha/swarm-id update:api` and commit the report. A pull request that removes or
+  changes a line there needs a `!` in its title (`feat(lib)!: …`), or a line
+  `API-compatible: <reason>` in its description if no app can break
 - **Monorepo version pinning**: toolchain versions are pinned across the monorepo (eslint 10,
   vite 8, svelte 5.57, vite-plugin-svelte 7, typescript 6) — do NOT bump these in one package independently
   of the rest of the monorepo

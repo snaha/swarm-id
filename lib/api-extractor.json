@@ -1,0 +1,27 @@
+{
+  "projectFolder": ".",
+  "newlineKind": "lf",
+  "mainEntryPointFilePath": "<projectFolder>/build/api/index.d.ts",
+  "compiler": { "tsconfigFilePath": "<projectFolder>/tsconfig.json" },
+  "apiReport": {
+    "enabled": true,
+    "includeForgottenExports": true,
+    "reportFolder": "<projectFolder>/api/",
+    "reportTempFolder": "<projectFolder>/build/"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "default": { "logLevel": "none" },
+      "ae-forgotten-export": { "logLevel": "none", "addToApiReportFile": false }
+    },
+    "tsdocMessageReporting": {
+      "default": { "logLevel": "none" }
+    },
+    "compilerMessageReporting": {
+      "default": { "logLevel": "error" }
+    }
+  }
+}

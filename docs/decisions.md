@@ -7,6 +7,20 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-31 A breaking API change is marked, and CI asks for the mark
+
+**Context.** release-please builds the changelog and the version from a `!` in the title, and nothing
+noticed when it was missing.
+
+**Decision.** API Extractor writes the public API of `@snaha/swarm-id` to `lib/api/swarm-id.api.md`,
+and CI fails when the file is out of date. A pull request that removes or changes a line there
+fails until its title has a `!`, or its description says `API-compatible: <reason>`.
+
+**Why.** The project is pre-production, so a break is allowed but has to be deliberate. The report
+includes the Zod schemas the types are inferred from: without them a field renamed in
+`ConnectionInfo` does not show. Not caught: a new required option, which only adds a line, and a
+change of behaviour or of the messages between an app and the iframe.
+
 ## 2026-12-31 A type the dApp API names is exported
 
 **Context.** `SwarmIdClient` and the types beside it named 24 types that `@snaha/swarm-id` did not
