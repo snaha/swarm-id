@@ -18,8 +18,12 @@ mistake would reach npm.
 fails both on an import missing from `dependencies` and on a dependency the shipped code does not
 import. `@swarm-id/signaling` is exempt in `lib`.
 
-**Why.** knip is already in use, in `ui/` and `demo/`. Those two and the docs are built into static
-files, so where they list a package changes nothing. `lib` inlines `@swarm-id/signaling`, which is
+One `knip.ts` in the root serves this and `pnpm knip`, which looks for unused code in `ui/` and
+`demo/`.
+
+**Why.** `ui/`, `demo/` and the docs are built into static files, so where they list a package changes
+nothing. From the root knip resolves the workspace's own packages; from inside `ui/` and `demo/` it
+did not, and needed them ignored. `lib` inlines `@swarm-id/signaling`, which is
 private: as a dependency it could not be installed from npm.
 
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it

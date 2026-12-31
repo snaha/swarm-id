@@ -2,10 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { KnipConfig } from 'knip'
 
+const SVELTE_KIT_PATHS = {
+  '$app/*': ['node_modules/@sveltejs/kit/src/runtime/app/*'],
+  '$lib/*': ['src/lib/*'],
+}
+
 /**
- * For `pnpm check:dependencies`: what a package's shipped code imports is in
- * its `dependencies`, and nothing else is. `ui/` and `demo/` have a config of
- * their own for the rest of what knip finds.
+ * For two checks, each over its own packages (`package.json`):
+ * - `pnpm knip`: `ui/` and `demo/` have no unused file, export or dependency.
+ * - `pnpm check:dependencies`: what the shipped code of the packages others
+ *   load imports is in their `dependencies`, and nothing else is.
  */
 const config: KnipConfig = {
   workspaces: {
@@ -29,9 +35,18 @@ const config: KnipConfig = {
       entry: ['src/library.ts!', 'src/svelte.ts!'],
       project: ['src/**/*.ts!'],
     },
+    ui: {
+      entry: ['src/app.html', 'src/env.ts', 'src/routes/**/*', 'src/**/*.{test,spec}.ts'],
+      paths: SVELTE_KIT_PATHS,
+    },
+    demo: {
+      entry: ['src/app.html', 'src/env.ts', 'src/routes/**/*'],
+      paths: SVELTE_KIT_PATHS,
+      ignore: ['src/lib/components/ui/**'],
+    },
   },
-  // Built into static files: nothing resolves their dependencies at run time.
-  ignoreWorkspaces: ['ui', 'demo', 'docs-site'],
+  ignoreWorkspaces: ['docs-site'],
+  ignoreExportsUsedInFile: true,
 }
 
 export default config

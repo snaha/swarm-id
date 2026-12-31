@@ -68,9 +68,6 @@ importers:
 
   demo:
     devDependencies:
-      '@ethersphere/bee-js':
-        specifier: 14.0.0
-        version: 14.0.0
       '@snaha/swarm-id':
         specifier: workspace:*
         version: link:../lib
@@ -95,9 +92,6 @@ importers:
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
-      knip:
-        specifier: 5.88.1
-        version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
       prettier:
         specifier: 3.7.3
         version: 3.7.3
@@ -370,9 +364,6 @@ importers:
       eslint:
         specifier: 10.9.1
         version: 10.9.1(jiti@2.6.1)
-      knip:
-        specifier: 5.88.1
-        version: 5.88.1(@types/node@24.10.1)(typescript@6.0.3)
       playwright-core:
         specifier: 1.57.0
         version: 1.57.0
