@@ -7,6 +7,19 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-31 A type the dApp API names is exported
+
+**Context.** `SwarmIdClient` and the types beside it named 24 types that `@snaha/swarm-id` did not
+export, `ConnectOptions` among them. An app could pass such a value and not name its type.
+
+**Decision.** `lib/src/index.test.ts` fails when an exported declaration names a type of the lib that
+`index.ts` does not export. The classes behind `client.data`, `client.feed` and the others are
+exempt, and `@snaha/swarm-id/internal` is not checked.
+
+**Why.** The namespaces are reached through the client, and only `ui/` imports `internal`. ESLint
+sees one file at a time and knip finds the opposite, an export nothing uses. API Extractor has this
+check too, but also reports the 28 Zod schemas the types are inferred from and the 12 namespaces.
+
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 
 **Context.** The share came from Swarm ID's own account sync: for the default drive alone, and only

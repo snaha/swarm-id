@@ -15,6 +15,7 @@ export { SwarmIdClient } from "./swarm-id-client"
 
 export type {
   ClientOptions,
+  ConnectOptions,
   AuthStatus,
   ConnectionInfo,
   Avatar,
@@ -39,6 +40,7 @@ export type {
   ButtonConfig,
   RequestOptions,
   UploadOptions,
+  UploadProgress,
   ChunkUploadOptions,
   DownloadOptions,
   UploadInput,
@@ -53,12 +55,26 @@ export type {
   SOCReader,
   SOCWriter,
   FeedReader,
+  FeedReaderOptions,
   FeedWriter,
+  FeedWriterOptions,
+  EpochFeedDownloadOptions,
+  EpochFeedDownloadPayloadResult,
+  EpochFeedDownloadReferenceResult,
+  EpochFeedUploadOptions,
+  EpochFeedUploadResult,
   SequentialFeedReader,
+  SequentialFeedReaderOptions,
   SequentialFeedWriter,
+  SequentialFeedWriterOptions,
+  SequentialFeedUpdateOptions,
+  SequentialFeedDownloadRawOptions,
+  SequentialFeedUploadOptions,
+  SequentialFeedUploadRawOptions,
   SequentialFeedPayloadResult,
   SequentialFeedReferenceResult,
   SequentialFeedUploadResult,
+  ActPublisher,
   ActUploadOptions,
   ActUploadResult,
   ActAddGranteesResult,
@@ -69,7 +85,14 @@ export type {
   CollectionFileInput,
   CollectionEntry,
 } from "./types"
-export type { Reference } from "./schemas"
+export type {
+  Address,
+  FeedIndex,
+  Identifier,
+  Reference,
+  Signature,
+  Timestamp,
+} from "./schemas"
 export { DEFAULT_BEE_NODE_URL } from "./schemas"
 
 // Account avatars — `SwarmIdClient.getAvatar()` resolves the one to render;
@@ -83,6 +106,7 @@ export {
   extractContentFromFlatManifest,
   extractEntryFromManifest,
 } from "./proxy/manifest-builder"
+export type { BzzManifestNodeResult } from "./proxy/manifest-builder"
 export { saveMantarayTreeRecursively } from "./proxy/mantaray"
 export type { UploadCallback } from "./proxy/mantaray"
 
@@ -106,7 +130,7 @@ export { hexToUint8Array, uint8ArrayToHex } from "./utils/hex"
 // before, and Bee's status and message where there was a response (#761)
 export { SwarmIdError } from "./errors"
 export type { SwarmIdErrorDetails } from "./errors"
-export type { SwarmIdErrorCode } from "./types"
+export type { SwarmIdErrorCode, WireError } from "./types"
 
 // `withTimeout` and `TimeoutError`: the one way this library bounds a wait,
 // and the discriminator for it anywhere, the chain reads included
@@ -114,4 +138,4 @@ export { withTimeout, TimeoutError } from "./utils/promise"
 
 // Checked JSON-RPC transport — the one contract for "is this an answer?"
 export { jsonRpcCall, jsonRpcBatch } from "./utils/json-rpc"
-export type { JsonRpcOptions } from "./utils/json-rpc"
+export type { JsonRpcOptions, JsonRpcRequest } from "./utils/json-rpc"
