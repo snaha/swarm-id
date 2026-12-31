@@ -20,6 +20,11 @@ sizes (2026-12-10, [#1169](https://github.com/snaha/swarm-id/issues/1169)):
 from, and `BusLeaseLive.tla` a liveness property. See "The state pointer on
 Swarm" and "Liveness".
 
+`BusLeasePubSub.tla` is about a design that is not built yet: the room kept by
+a Bee pub-sub broker in place of the signaling server
+([#1117](https://github.com/snaha/swarm-id/issues/1117)). See "The room on Bee
+pub-sub".
+
 `LeaderTabs.tla` is about a design that is not built yet: one tab per browser
 claims the lane and assigns the slots of all its tabs
 ([#1178](https://github.com/snaha/swarm-id/issues/1178)). See "One tab leads".
@@ -327,6 +332,49 @@ A claimant that gives up and a holder that keeps its lane both satisfy
 a context that gave a lane back (its state could not be read) writes on its
 next attempt is the coordinator's, and a test of
 `batch-write-coordinator.test.ts` covers it.
+
+## The room on Bee pub-sub
+
+`BusLeasePubSub.tla` is about a design that is not built yet: the room is kept
+by a Bee pub-sub broker in place of the signaling server
+([#1117](https://github.com/snaha/swarm-id/issues/1117)). The lease protocol is
+the same; what differs is where the room comes from:
+
+- `room` is the roster the broker holds, `Join` a device writing itself onto
+  it, and `view` the roster as last delivered to a device.
+- `Heartbeat` is a device hearing one of its own messages come back from the
+  broker. A device that is off the roster hears none.
+- The broker removes nobody by itself. A device is removed by another one
+  writing the roster without it (`Evict`), whether or not its connection works,
+  and the broker then closes its streams.
+
+`Evict` is `LinkDown` followed by `ServerNotices` in one step, so it adds no
+reachable state: `Exclusion` and `AckedExclusive` carry over, with their proof,
+and whoever removes a device need not be right about it. `PubSub.cfg` runs the
+search with it all the same.
+
+What is new is liveness. No server notices a device that stopped, and
+`BusLeaseLive.tla` has no such device: every one of its devices goes on
+answering. So this module adds one (`Stop`: a closed or frozen tab, which takes
+no step of its own from then on) and asks, in place of a server that notices,
+only that a claimant removes a peer that has not answered its claim.
+
+| Config                  | What it changes         | Result                                                                          |
+| ----------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `PubSub.cfg`            | `Safe.cfg` with `Evict` | `Exclusion` and `AckedExclusive` hold: 40,838,088 states, depth 43 (28 minutes) |
+| `PubSubLive.cfg`        | `Live.cfg` with `Stop`  | `LaneTakenPS` holds: 507,080 states (under two minutes)                         |
+| `PubSubLiveNoEvict.cfg` | nobody removes anybody  | `LaneTakenPS` violated: a claimant waits for a stopped device                   |
+
+`LaneTakenPS` is `LaneTaken` among the devices that still run. One assumption
+is added for it: what a stopped device sent before it was removed is not heard
+after. `BusLease.tla` delivers a message any number of times, and one old claim
+delivered for ever would restart the wait for its sender for ever; a broker
+delivers nothing of a removed device.
+
+Not modelled: the broker itself (that it orders the roster and the messages the
+same for everyone, and that two writers of one roster index cannot both win,
+are taken from its code and a test against a local one), and a broker that
+restarts, which is every device's `LinkDown` and `ServerNotices` at once.
 
 ## One tab leads
 
