@@ -9,7 +9,7 @@
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
   import { Popover } from '$lib/components/ui/popover'
-  import InfoButton from '$lib/components/ui/tooltip/info-button.svelte'
+  import { InfoButton } from '$lib/components/ui/tooltip'
   import { clientStore } from '$lib/stores/client.svelte'
 
   let popoverOpen = $state(false)
