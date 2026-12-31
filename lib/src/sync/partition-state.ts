@@ -203,8 +203,6 @@ export const PartitionStateSchemaV1 = z.object({
   }),
 })
 
-export type PartitionState = z.infer<typeof PartitionStateSchemaV1>
-
 /**
  * Build the per-partition state feed topic.
  *

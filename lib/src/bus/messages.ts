@@ -184,7 +184,6 @@ export const BusMessageSchema = z.discriminatedUnion("type", [
   PresenceMessageSchema,
 ])
 
-export type AccountDeltaMessage = z.infer<typeof AccountDeltaMessageSchema>
 /** The wire form of a delta: hex strings, not revived `BatchId`/`PrivateKey`. */
 export type AccountDeltaInput = z.input<typeof AccountDeltaMessageSchema>
 export type BusMessage = z.infer<typeof BusMessageSchema>

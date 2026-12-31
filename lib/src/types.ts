@@ -31,9 +31,7 @@ import type {
 } from "./schemas"
 export type {
   Reference,
-  BatchId,
   Address,
-  PrivateKey,
   Identifier,
   Signature,
   Timestamp,
@@ -318,7 +316,6 @@ export const CollectionFileSchema = z.object({
   data: z.union([z.instanceof(Uint8Array), PulledSourceSchema]),
   contentType: z.string().optional(),
 })
-export type CollectionFile = z.infer<typeof CollectionFileSchema>
 
 /** One file of a listed folder. `reference` is readable with `client.data.download` */
 export const CollectionEntrySchema = z.object({
@@ -1001,8 +998,6 @@ export const UploadModeSchema = z.enum([
   "unavailable",
 ])
 
-export type UploadMode = z.infer<typeof UploadModeSchema>
-
 /**
  * Why a session cannot upload, when `uploadMode` is `"unavailable"`.
  *
@@ -1084,8 +1079,6 @@ export const ConnectionIdentitySchema = z.object({
   /** Ready-to-render account avatar — every identity has one. */
   avatar: AvatarSchema,
 })
-
-export type ConnectionIdentity = z.infer<typeof ConnectionIdentitySchema>
 
 export const ConnectionInfoSchema = z.object({
   /** Whether uploads are available (postage batch + signer key + a built stamper, or a subsidised gateway configured) */
@@ -1753,8 +1746,6 @@ export const ParentToIframeMessageSchema = z.discriminatedUnion("type", [
 ])
 
 export type ParentIdentifyMessage = z.infer<typeof ParentIdentifyMessageSchema>
-export type CheckAuthMessage = z.infer<typeof CheckAuthMessageSchema>
-export type DisconnectMessage = z.infer<typeof DisconnectMessageSchema>
 export type UploadDataMessage = z.infer<typeof UploadDataMessageSchema>
 export type DownloadDataMessage = z.infer<typeof DownloadDataMessageSchema>
 export type DownloadDataStreamMessage = z.infer<
@@ -1834,7 +1825,6 @@ export type FitProbabilityMessage = z.infer<typeof FitProbabilityMessageSchema>
 export type GetDriveCapacityMessage = z.infer<
   typeof GetDriveCapacityMessageSchema
 >
-export type ConnectMessage = z.infer<typeof ConnectMessageSchema>
 export type RequestPermissionsMessage = z.infer<
   typeof RequestPermissionsMessageSchema
 >
@@ -2441,62 +2431,6 @@ export const IframeToParentMessageSchema = z.discriminatedUnion("type", [
   RequestPermissionsResponseMessageSchema,
 ])
 
-export type ProxyReadyMessage = z.infer<typeof ProxyReadyMessageSchema>
-export type InitErrorMessage = z.infer<typeof InitErrorMessageSchema>
-export type AuthStatusResponseMessage = z.infer<
-  typeof AuthStatusResponseMessageSchema
->
-export type DisconnectResponseMessage = z.infer<
-  typeof DisconnectResponseMessageSchema
->
-export type AuthSuccessMessage = z.infer<typeof AuthSuccessMessageSchema>
-export type UploadDataResponseMessage = z.infer<
-  typeof UploadDataResponseMessageSchema
->
-export type DownloadDataResponseMessage = z.infer<
-  typeof DownloadDataResponseMessageSchema
->
-export type DeriveAppSecretResponseMessage = z.infer<
-  typeof DeriveAppSecretResponseMessageSchema
->
-export type UploadFileResponseMessage = z.infer<
-  typeof UploadFileResponseMessageSchema
->
-export type DownloadFileResponseMessage = z.infer<
-  typeof DownloadFileResponseMessageSchema
->
-export type UploadFilesResponseMessage = z.infer<
-  typeof UploadFilesResponseMessageSchema
->
-export type ListFilesResponseMessage = z.infer<
-  typeof ListFilesResponseMessageSchema
->
-export type UploadChunkResponseMessage = z.infer<
-  typeof UploadChunkResponseMessageSchema
->
-export type DownloadChunkResponseMessage = z.infer<
-  typeof DownloadChunkResponseMessageSchema
->
-export type UploadProgressMessage = z.infer<typeof UploadProgressMessageSchema>
-export type ErrorMessage = z.infer<typeof ErrorMessageSchema>
-export type ConnectionInfoChangedMessage = z.infer<
-  typeof ConnectionInfoChangedMessageSchema
->
-export type ConnectResponseMessage = z.infer<
-  typeof ConnectResponseMessageSchema
->
-export type IsConnectedResponseMessage = z.infer<
-  typeof IsConnectedResponseMessageSchema
->
-export type GetNodeInfoResponseMessage = z.infer<
-  typeof GetNodeInfoResponseMessageSchema
->
-export type GsocMineResponseMessage = z.infer<
-  typeof GsocMineResponseMessageSchema
->
-export type GsocSendResponseMessage = z.infer<
-  typeof GsocSendResponseMessageSchema
->
 export type SocUploadResponseMessage = z.infer<
   typeof SocUploadResponseMessageSchema
 >
@@ -2544,27 +2478,6 @@ export type SequentialFeedUploadReferenceResponseMessage = z.infer<
 >
 export type CreateFeedManifestResponseMessage = z.infer<
   typeof CreateFeedManifestResponseMessageSchema
->
-export type ActUploadDataResponseMessage = z.infer<
-  typeof ActUploadDataResponseMessageSchema
->
-export type ActDownloadDataResponseMessage = z.infer<
-  typeof ActDownloadDataResponseMessageSchema
->
-export type ActAddGranteesResponseMessage = z.infer<
-  typeof ActAddGranteesResponseMessageSchema
->
-export type ActRevokeGranteesResponseMessage = z.infer<
-  typeof ActRevokeGranteesResponseMessageSchema
->
-export type ActGetGranteesResponseMessage = z.infer<
-  typeof ActGetGranteesResponseMessageSchema
->
-export type GetPostageBatchResponseMessage = z.infer<
-  typeof GetPostageBatchResponseMessageSchema
->
-export type GetDrivesResponseMessage = z.infer<
-  typeof GetDrivesResponseMessageSchema
 >
 export type IframeToParentMessage = z.infer<typeof IframeToParentMessageSchema>
 
@@ -2653,7 +2566,6 @@ export const PopupToIframeMessageSchema = z.discriminatedUnion("type", [
   GrantUpdatedMessageSchema,
 ])
 
-export type SetSecretMessage = z.infer<typeof SetSecretMessageSchema>
 export type PopupToIframeMessage = z.infer<typeof PopupToIframeMessageSchema>
 
 // ============================================================================
@@ -2696,10 +2608,6 @@ export interface ClientOptions {
   permissions?: Permissions
   /** URL of a subsidised gateway for users without postage stamps. Gateway handles stamping server-side. */
   subsidisedGatewayUrl?: string
-}
-
-export interface AuthOptions {
-  masterKeyStorageKey?: string
 }
 
 /**

@@ -327,19 +327,6 @@ export async function saveHistoryTreeRecursively(
 }
 
 /**
- * Serialize history manifest root to Mantaray binary format
- *
- * @deprecated Use serializeHistoryTree for proper Mantaray serialization
- * @param manifest - History manifest (MantarayNode)
- * @returns Serialized root manifest as Uint8Array
- */
-export async function serializeHistory(
-  manifest: MantarayNode,
-): Promise<Uint8Array> {
-  return marshalManifestNode(manifest)
-}
-
-/**
  * Deserialize history manifest from Mantaray binary format
  *
  * NOTE: After deserialization, call loadRecursively() or manually load

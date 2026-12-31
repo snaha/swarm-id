@@ -85,8 +85,7 @@ Before committing, you MUST pass `pnpm check:all`. It runs the repo-wide `format
 `check:versions`, `check:dependencies` and `test:audit`, then each package's own `check:all` in order:
 
 - **`@swarm-id/eslint-rules`**: `typecheck`, `knip`
-- **`@snaha/swarm-id`**: `format:check`, `lint`, `typecheck`, `test`
-- **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `knip`, `test`
+- **`@snaha/swarm-id`**, **`@swarm-id/multichain`**, **`@swarm-id/signaling`**: `format:check`, `lint`, `typecheck`, `knip`, `test`
 - **`@swarm-id/ui`**, **`@swarm-id/demo`**: `lint` (includes license headers), `check`, `knip`, `test`
 
 Chain-backed suites are NOT in `check:all` — they need a chain running. `pnpm test:fork` (needs

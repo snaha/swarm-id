@@ -44,10 +44,5 @@ export default defineConfig({
     // `globalThis.gc`, for the tests that prove an upload lets go of what it
     // has sent (`upload.memory.test.ts`): only a collection shows retention.
     execArgv: ["--expose-gc"],
-    coverage: {
-      provider: "v8",
-      reporter: ["text", "json", "html"],
-      exclude: ["node_modules/", "dist/", "**/*.test.ts"],
-    },
   },
 })

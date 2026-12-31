@@ -60,7 +60,10 @@ export const BUCKET_DEPTH = 16
  */
 export const PARTITION_COUNT = 2
 
-/** First data slot index; reserved slots `[0, PARTITION_COUNT)` precede it. */
+/**
+ * First data slot index; reserved slots `[0, PARTITION_COUNT)` precede it.
+ * @alias
+ */
 export const DATA_COUNTER_START = PARTITION_COUNT
 
 /** Size of each chunk in bytes */

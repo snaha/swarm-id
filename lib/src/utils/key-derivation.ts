@@ -171,7 +171,3 @@ export function deriveSharingKey(derivationKey: string): {
 }
 
 // Export utility functions for testing
-export const utils = {
-  hexToUint8Array,
-  uint8ArrayToHex,
-}
