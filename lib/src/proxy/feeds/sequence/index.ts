@@ -1,3 +1,13 @@
+import { AsyncSequentialFinder } from "./async-finder"
+import { SyncSequentialFinder } from "./finder"
+import type {
+  SequentialFeedOptions,
+  SequentialFeedWriterOptions,
+  SequentialFinder,
+  SequentialUpdater,
+} from "./types"
+import { BasicSequentialUpdater } from "./updater"
+
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -19,16 +29,6 @@ export { SyncSequentialFinder } from "./finder"
 export { AsyncSequentialFinder } from "./async-finder"
 export { BasicSequentialUpdater } from "./updater"
 export { sequentialFeedIdentifier } from "./identifier"
-
-import { SyncSequentialFinder } from "./finder"
-import { AsyncSequentialFinder } from "./async-finder"
-import { BasicSequentialUpdater } from "./updater"
-import type {
-  SequentialFeedOptions,
-  SequentialFeedWriterOptions,
-  SequentialFinder,
-  SequentialUpdater,
-} from "./types"
 
 /**
  * Create a synchronous sequential feed finder

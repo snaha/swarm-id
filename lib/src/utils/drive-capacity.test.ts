@@ -1,14 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
 import { RedundancyLevel, Utils } from "@ethersphere/bee-js"
 import { getMaxShards, getParities } from "@ethersphere/core-sdk"
+import { describe, expect, it } from "vitest"
+
 import { CHUNK_SIZE, NUM_BUCKETS, partitionCapacity } from "./batch-utilization"
 import {
   DEFAULT_FIT_CONFIDENCE,
-  SAVE_OVERHEAD_CHUNKS,
   SAVE_MANIFEST_NODES,
+  SAVE_OVERHEAD_CHUNKS,
   bytesForChunks,
   chunksForBytes,
   chunksThatFit,

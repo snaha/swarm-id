@@ -1,12 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { fileURLToPath } from 'node:url'
-
-import tailwindcss from '@tailwindcss/vite'
 import staticAdapter from '@sveltejs/adapter-static'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte'
+import tailwindcss from '@tailwindcss/vite'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 import { stampWorkerDev } from '../lib/dev/vite-stamp-worker.js'

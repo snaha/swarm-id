@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The stamp worker's message protocol and handler, kept free of any Worker
  * global so the main thread's tests can drive it in-process. `stamp-worker.ts`
@@ -8,7 +7,6 @@
  *
  * Imports only from core-sdk and the hex helpers — no DOM dependencies, fully worker-compatible.
  */
-
 import {
   Bytes,
   keccak256,
@@ -18,6 +16,7 @@ import {
   signMessage,
   uint256ToNumber,
 } from "@ethersphere/core-sdk"
+
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 
 const ENCODER = new TextEncoder()

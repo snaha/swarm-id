@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The roster's one accepted loss (see `device-roster.ts`): two devices that
  * pick the same fresh index race, and the later SOC write wins the slot. The
@@ -18,13 +17,20 @@
  * keccak(identifier ‖ owner), `soc.makeReader`), so a change to how either
  * probes fails here for reasons that have nothing to do with the race.
  */
-
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import { EthAddress, PrivateKey, Reference } from "@ethersphere/bee-js"
 import { keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
-import { uint8ArrayToHex } from "../utils/hex"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
 import type { Device } from "../schemas"
+import { uint8ArrayToHex } from "../utils/hex"
 import { withTimeout } from "../utils/promise"
+import {
+  ensureInRoster,
+  readRoster,
+  resetRosterScanCache,
+  rosterIdentifier,
+  rosterTopic,
+} from "./device-roster"
 
 /** Roster slot index → the reference its SOC carries. Later writes clobber. */
 const slots = new Map<number, string>()
@@ -87,14 +93,6 @@ vi.mock("../proxy/upload", async (importActual) => {
     ),
   }
 })
-
-import {
-  readRoster,
-  ensureInRoster,
-  resetRosterScanCache,
-  rosterTopic,
-  rosterIdentifier,
-} from "./device-roster"
 
 const OWNER = new EthAddress("a".repeat(40))
 const ACCOUNT_ID = "b".repeat(40)

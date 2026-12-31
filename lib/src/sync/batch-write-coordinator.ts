@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * `BatchWriteCoordinator` — the write path for one account+batch.
  *
@@ -42,38 +41,38 @@
  * (`known-holds.ts`): it asks which slots were used and starts above them.
  * Otherwise the upload fails.
  */
-
-import { Bee, BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { BatchId, Bee, PrivateKey } from "@ethersphere/bee-js"
 import { keccak256 } from "@ethersphere/core-sdk"
+
+import { abortedError } from "../errors"
+import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
+import type { UploadTarget } from "../proxy/upload"
 import {
   PartitionLeaseLostError,
   UtilizationAwareStamper,
   toBucket,
 } from "../utils/batch-utilization"
-import { abortedError } from "../errors"
 import { TimeoutError, sleep, withTimeout } from "../utils/promise"
-import {
-  LEASE_STOP_MS,
-  LEASE_WAIT_MS,
-  type BusLane,
-  type BusLanes,
-} from "./bus-lease"
 import { BatchFollower, type FollowedUpload } from "./batch-follower"
 import { BatchLeadership, type BrowserLocks } from "./batch-leadership"
+import {
+  type BusLane,
+  type BusLanes,
+  LEASE_STOP_MS,
+  LEASE_WAIT_MS,
+} from "./bus-lease"
+import type { HoldQuestion } from "./known-holds"
 import { LaneState } from "./lane-state"
 import { SlotGrants } from "./slot-grants"
 import {
-  SlotMessageSchema,
-  openSlotChannel,
   type FailureReason,
   type SlotChannel,
   type SlotMessage,
+  SlotMessageSchema,
   type SlotReport,
+  openSlotChannel,
 } from "./slot-messages"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
-import type { HoldQuestion } from "./known-holds"
-import type { UploadTarget } from "../proxy/upload"
-import type { StampWorkerPool } from "../proxy/stamp-worker-pool"
 
 /** Hard cap on getting a lane: the wait for one, then `LANE_RESUME_TIMEOUT_MS`. */
 export const LANE_ACQUIRE_TIMEOUT_MS = 120000

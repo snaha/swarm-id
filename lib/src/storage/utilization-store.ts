@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * IndexedDB Cache for Batch Utilization Chunks
  *
@@ -8,7 +7,6 @@
  * uint32 counters each, whatever the batch's depth. The rows stay in this
  * browser; what another device resumes from is the published partition state.
  */
-
 import type { StatePointer } from "../sync/partition-state"
 
 // ============================================================================

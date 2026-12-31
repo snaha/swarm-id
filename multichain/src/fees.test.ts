@@ -9,6 +9,7 @@
  * ever include it. The node answered `FeeTooLow` and the retry loop gave up.
  */
 import { describe, expect, it } from "vitest"
+
 import { MIN_PRIORITY_FEE_WEI, bundleFeeFields, legacyGasPrice } from "./fees"
 
 /** What `eth_gasPrice` answered on the endpoint that produced the 13-wei tx. */

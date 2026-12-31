@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Regression tests for SOC (Single Owner Chunk) uploads.
  *
@@ -17,19 +16,19 @@
  *
  * If signature was computed over different data than body, the node rejects it.
  */
-
-import { describe, it, expect, beforeEach, afterEach } from "vitest"
 import { Identifier, PrivateKey } from "@ethersphere/bee-js"
 import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
-import { uploadSOC, type UploadTarget } from "./upload"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
 import {
-  makeContentAddressedChunk,
-  makeEncryptedContentAddressedChunk,
   calculateChunkAddress,
   decryptEncryptedChunk,
+  makeContentAddressedChunk,
+  makeEncryptedContentAddressedChunk,
   socChunkKey,
 } from "../chunk"
 import { createTestSigner } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadSOC } from "./upload"
 
 /** The key the SOC's chunk is encrypted with, from the key the caller holds. */
 function chunkKeyOf(

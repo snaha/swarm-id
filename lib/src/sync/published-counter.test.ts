@@ -1,9 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
-import { NUM_BUCKETS } from "../utils/batch-utilization"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
   MockBee,
   MockChunkStore,
@@ -11,7 +10,8 @@ import {
   createTestSigner,
   mockFetch,
 } from "../proxy/feeds/epochs/test-utils"
-import { writePartitionState, type StatePointer } from "./partition-state"
+import { NUM_BUCKETS } from "../utils/batch-utilization"
+import { type StatePointer, writePartitionState } from "./partition-state"
 import { readPublishedCounter } from "./published-counter"
 
 const BATCH_ID = new BatchId("ab".repeat(32))

@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+
 // Node's type stripping resolves no extensionless import.
 import { isExact, isExactOverride, lockfileOverrides, manifestRanges } from './exact-versions.ts'
 

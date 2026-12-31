@@ -1,26 +1,25 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Folder upload and listing (#750): one manifest with a fork per file, the
  * shape a gateway serves at `/bzz/<reference>/<path>`. Proxy-side, so the
  * caller never touches a Mantaray node.
  */
-
 import { NULL_ADDRESS } from "@ethersphere/bee-js"
 import type { Bee, BeeRequestOptions } from "@ethersphere/bee-js"
 import { MantarayNode } from "@ethersphere/core-sdk"
+
+import type { CollectionEntry, RedundancyLevel, UploadProgress } from "../types"
+import { LANE_YIELD_AFTER_MS } from "../utils/constants"
+import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
+import { loadMantarayTreeWithChunkAPI, saveMantarayTree } from "./mantaray"
 import {
+  type UploadTarget,
+  uploadChunk,
   uploadData,
   uploadDataStream,
-  uploadChunk,
   uploadReplicas,
-  type UploadTarget,
 } from "./upload"
-import { saveMantarayTree, loadMantarayTreeWithChunkAPI } from "./mantaray"
-import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import { LANE_YIELD_AFTER_MS } from "../utils/constants"
-import type { UploadProgress, CollectionEntry, RedundancyLevel } from "../types"
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream"
 

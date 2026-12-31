@@ -5,16 +5,17 @@
 
 <script lang="ts">
   import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card'
-  import { Textarea } from '$lib/components/ui/textarea'
-  import AsyncButton from './async-button.svelte'
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { Label } from '$lib/components/ui/label'
-  import ResultDisplay from './result-display.svelte'
-  import type { ResultData } from './result-types'
+  import { Textarea } from '$lib/components/ui/textarea'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
   import { describeUpload, watchBridgeTraffic } from '$lib/utils/bridge-traffic'
   import { resolveProxyOrigin } from '$lib/utils/environment'
+
+  import AsyncButton from './async-button.svelte'
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   interface Props {
     onUploadResult?: (reference: string) => void

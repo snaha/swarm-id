@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { RollingValueProvider } from "./rolling-value-provider"
-import { jsonRpc, jsonRpcOrUndefined } from "./fetch"
 import { legacyGasPrice } from "./fees"
+import { jsonRpc, jsonRpcOrUndefined } from "./fetch"
+import { RollingValueProvider } from "./rolling-value-provider"
 import type { MultichainSettings } from "./settings"
 
 export interface TransactionReceipt {

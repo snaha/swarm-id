@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { afterEach, describe, expect, it, vi } from "vitest"
+
 import { isAppStorageApart, markAppStorageApart } from "./storage-probe"
 
 describe("the mark that apps keep their storage apart", () => {

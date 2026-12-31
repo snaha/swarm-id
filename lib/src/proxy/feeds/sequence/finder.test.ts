@@ -1,14 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
+import { EthAddress, Topic } from "@ethersphere/bee-js"
 import {
   Bytes,
   keccak256,
   makeSOCAddress,
   numberToUint64,
 } from "@ethersphere/core-sdk"
-import { EthAddress, Topic } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
+
 import { SyncSequentialFinder } from "./finder"
 
 const OWNER = new EthAddress("a".repeat(40))

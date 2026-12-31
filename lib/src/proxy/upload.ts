@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unified upload API for Swarm data uploads.
  *
@@ -13,59 +12,59 @@
  *   const target: UploadTarget = { mode: "stamper", bee, stamper }
  *   const result = await uploadData(target, data, { encryptionKey: true })
  */
-
-import { SwarmIdError, abortedError } from "../errors"
-import { refusedPath } from "./errors"
 import {
-  PrivateKey,
-  Identifier,
   EthAddress,
+  Identifier,
+  PrivateKey,
   Signature,
 } from "@ethersphere/bee-js"
 import type {
   Bee,
   BeeRequestOptions,
-  UploadOptions,
   EnvelopeWithBatchId,
+  UploadOptions,
 } from "@ethersphere/bee-js"
 import {
-  makeContentAddressedChunk,
-  makeEncryptedContentAddressedChunk,
-  generateRandomKey,
-  socChunkKey,
-  calculateChunkAddress,
+  Bytes,
+  ChunkBuilder,
+  ChunkSplitter,
+  REPLICAS_OWNER,
+  Reference,
+  Uint8ArrayReader,
+  convertEnvelopeToMarshaledStamp,
+  makeReplicasOfEncryptedChunk,
+  makeSOCAddress,
+} from "@ethersphere/core-sdk"
+import type { SplitChunk } from "@ethersphere/core-sdk"
+
+import {
   DEFAULT_UPLOAD_CONCURRENCY,
-  SPAN_SIZE,
   IDENTIFIER_SIZE,
   SOC_HEADER_SIZE,
+  SPAN_SIZE,
+  calculateChunkAddress,
+  generateRandomKey,
+  makeContentAddressedChunk,
+  makeEncryptedContentAddressedChunk,
+  socChunkKey,
 } from "../chunk"
+import { SwarmIdError, abortedError } from "../errors"
+import type { RedundancyLevel } from "../types"
+import type { SlotAssigner } from "../utils/batch-utilization"
+import { uint8ArrayToHex, webBytes } from "../utils/hex"
+import { CPU_SLICE_MS, yieldToEventLoop } from "../utils/promise"
+import { tryCreateTag } from "../utils/tag"
+import { normalizeUrl } from "../utils/url"
+import { openChunkUploadStream } from "./chunk-upload-stream"
 import {
   CHUNK_SIZE,
   estimateTotalChunks,
   rechunk,
   replicaCount,
 } from "./chunking"
-import { openChunkUploadStream } from "./chunk-upload-stream"
-import {
-  ChunkBuilder,
-  ChunkSplitter,
-  convertEnvelopeToMarshaledStamp,
-  makeReplicasOfEncryptedChunk,
-  makeSOCAddress,
-  Bytes,
-  Reference,
-  REPLICAS_OWNER,
-  Uint8ArrayReader,
-} from "@ethersphere/core-sdk"
-import type { SplitChunk } from "@ethersphere/core-sdk"
-import type { RedundancyLevel } from "../types"
-import type { UploadProgress } from "./types"
+import { refusedPath } from "./errors"
 import type { StampWorkerPool } from "./stamp-worker-pool"
-import type { SlotAssigner } from "../utils/batch-utilization"
-import { CPU_SLICE_MS, yieldToEventLoop } from "../utils/promise"
-import { tryCreateTag } from "../utils/tag"
-import { uint8ArrayToHex, webBytes } from "../utils/hex"
-import { normalizeUrl } from "../utils/url"
+import type { UploadProgress } from "./types"
 
 // ============================================================================
 // Errors

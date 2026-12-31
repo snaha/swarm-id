@@ -1,16 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-
+import type { ConnectedApp } from "../schemas"
+import { mergeConnectedApps } from "../sync/merge-snapshot"
+import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import {
   accountDeltaFromSnapshot,
   restoreLocalSessionFields,
 } from "./account-delta"
 import { AccountDeltaMessageSchema } from "./messages"
-import { mergeConnectedApps } from "../sync/merge-snapshot"
-import type { ConnectedApp } from "../schemas"
-import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 
 const APP_URL = "https://app.example"
 const ACCOUNT_ID = "aa".repeat(20)

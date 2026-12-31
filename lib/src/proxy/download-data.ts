@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import {
   EthAddress,
   Identifier,
@@ -13,9 +12,14 @@ import type {
   DownloadOptions,
 } from "@ethersphere/bee-js"
 import {
-  calculateChunkAddress,
-  decryptChunkData as decryptChunk,
-  socChunkKey,
+  Bytes,
+  decodeRedundancyLevel,
+  equals,
+  makeSOCAddress,
+  referenceCount,
+} from "@ethersphere/core-sdk"
+
+import {
   DEFAULT_DOWNLOAD_CONCURRENCY,
   ENCRYPTED_REF_SIZE,
   IDENTIFIER_SIZE,
@@ -23,24 +27,20 @@ import {
   SOC_HEADER_SIZE,
   SPAN_SIZE,
   UNENCRYPTED_REF_SIZE,
+  calculateChunkAddress,
+  decryptChunkData as decryptChunk,
+  socChunkKey,
 } from "../chunk"
+import { abortedError } from "../errors"
 import {
-  Bytes,
-  decodeRedundancyLevel,
-  equals,
-  makeSOCAddress,
-  referenceCount,
-} from "@ethersphere/core-sdk"
-import { estimateTotalChunks } from "./chunking"
-import type { UploadProgress } from "./types"
-import {
-  RedundancyLevelSchema,
   type RedundancyLevel,
+  RedundancyLevelSchema,
   type SingleOwnerChunk,
 } from "../types"
 import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import { abortedError } from "../errors"
 import { inCpuSlices } from "../utils/promise"
+import { estimateTotalChunks } from "./chunking"
+import type { UploadProgress } from "./types"
 
 /**
  * The slice of a Bee client that reading chunks needs.

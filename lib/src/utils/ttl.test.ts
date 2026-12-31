@@ -1,13 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import {
   calculateStampAmountForDays,
   calculateTTLSeconds,
-  fetchChainState,
   fetchBatchDetails,
   fetchBatchTTL,
+  fetchChainState,
 } from "./ttl"
 
 const BATCH_ID =

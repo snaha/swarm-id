@@ -1,12 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi } from "vitest"
-
+import type { BusMessage } from "../bus/messages"
 import { BusLane, BusLanes, LEASE_STOP_MS, LEASE_WAIT_MS } from "./bus-lease"
 import type { LaneMessage } from "./bus-lease"
 import { FakeLiveness, makeRoom } from "./bus-lease-test-utils"
-import type { BusMessage } from "../bus/messages"
 
 interface Device {
   lane: BusLane

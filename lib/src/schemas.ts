@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Entity Schemas with Zod
  *
@@ -8,13 +7,13 @@
  * serialized primitives to bee-js runtime types. Types are derived using
  * z.infer to guarantee schema/type consistency.
  */
-
-import { z } from "zod"
 import {
-  EthAddress,
   BatchId as BeeBatchId,
   PrivateKey as BeePrivateKey,
+  EthAddress,
 } from "@ethersphere/bee-js"
+import { z } from "zod"
+
 import { isHttpUrl } from "./utils/url"
 
 // ============================================================================

@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * One upload's hold on bee-js's chunk stream (`bee.chunk.openStream`, Bee's
  * `/chunks/stream`). bee-js speaks the protocol; this adds what an upload
  * needs around it: an abort that takes effect at once, also while connecting,
  * a deadline on each reply, and an end that does not wait for the node.
  */
-
 import { Reference } from "@ethersphere/bee-js"
 import type { Bee, EnvelopeWithBatchId } from "@ethersphere/bee-js"
+
 import { abortedError } from "../errors"
 import { withTimeout } from "../utils/promise"
 

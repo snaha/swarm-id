@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { encodeFunctionData, encodePacked, parseAbi } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
+
 import { publicClientFor, walletClientFor } from "./chain"
+import { withGasMargin } from "./gas"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { getTransactionCount, legacyGasPricer } from "./rpc"
 import type { MultichainSettings } from "./settings"
 import { withFeeTooLowRetry } from "./write-retry"
-import { withGasMargin } from "./gas"
 
 const QUOTER_ABI = parseAbi([
   "function quoteExactInputSingle((address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96)) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)",

@@ -1,9 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-import { deriveBusContext } from "./bus-context"
 import { deriveSecret } from "../utils/key-derivation"
+import { deriveBusContext } from "./bus-context"
 
 const DERIVATION_KEY = "f".repeat(64)
 

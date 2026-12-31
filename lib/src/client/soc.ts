@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import type { EthAddress, PrivateKey } from "@ethersphere/bee-js"
 
 import type { SwarmIdClient } from "../swarm-id-client"
-import type { EthAddress, PrivateKey } from "@ethersphere/bee-js"
 import type { RequestOptions, SOCReader, SOCWriter } from "../types"
 
 /** The client methods `Soc` delegates to */

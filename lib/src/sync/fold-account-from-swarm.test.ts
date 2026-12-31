@@ -1,9 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
 import type { Device } from "../schemas"
+import { foldAccountFromSwarm } from "./fold-account-from-swarm"
 import { ROSTER_EMPTY_CONFIRM_TIMEOUT_MS } from "./timing-constants"
 
 // Mock the Swarm-touching reads so the fold runs without a network, and we can
@@ -22,8 +23,6 @@ vi.mock("./device-state", () => ({
     postageStamps: [],
   }),
 }))
-
-import { foldAccountFromSwarm } from "./fold-account-from-swarm"
 
 const ACCOUNT_ID = "b".repeat(40)
 // A real-shaped derivation key (hex) — the fold derives a key from it.

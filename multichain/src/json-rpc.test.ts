@@ -1,12 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The vendored twin of `lib/src/utils/json-rpc.test.ts`. It pins the same
  * contract, plus the null-tolerant variant this package needs and lib does not.
  */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { jsonRpcCall, jsonRpcCallOrUndefined } from "./json-rpc"
 
 const RPC_URL = "https://rpc.example"

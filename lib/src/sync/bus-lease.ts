@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Who may write on one lane — a (batch, partition) — decided between the
  * contexts of an account over the account bus. The core is the protocol of
@@ -53,10 +52,9 @@
  * knows the lane's newest entry, and stays alone in it: it has only Swarm to
  * ask.
  */
-
 import type { BusMessage, BusMessageInput } from "../bus/messages"
 import { uint8ArrayToHex } from "../utils/hex"
-import { KnownHolds, type HoldQuestion } from "./known-holds"
+import { type HoldQuestion, KnownHolds } from "./known-holds"
 import { LEASE_STOP_MS, LEASE_WAIT_MS } from "./timing-constants"
 
 export { LEASE_STOP_MS, LEASE_WAIT_MS }

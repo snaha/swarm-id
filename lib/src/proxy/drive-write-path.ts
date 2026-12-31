@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { BatchWriteCoordinator } from "../sync/batch-write-coordinator"
 import type { UtilizationAwareStamper } from "../utils/batch-utilization"
 import type { StampLifetimeFields } from "../utils/stamp-lifespan"

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Two ways to end up with a manifest that will not load.
  *
@@ -22,22 +21,22 @@
  * error that replaces both failures, and pin that every other failure is left
  * alone.
  */
-
-import { describe, it, expect, vi, afterEach } from "vitest"
 import { NULL_ADDRESS } from "@ethersphere/bee-js"
 import { MantarayNode } from "@ethersphere/core-sdk"
-import {
-  saveMantarayTree,
-  saveMantarayTreeRecursively,
-  loadMantarayTreeWithChunkAPI,
-} from "./mantaray"
-import { uploadData, type UploadTarget } from "./upload"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
 import { hexToUint8Array } from "../utils/hex"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import {
+  loadMantarayTreeWithChunkAPI,
+  saveMantarayTree,
+  saveMantarayTreeRecursively,
+} from "./mantaray"
+import { type UploadTarget, uploadData } from "./upload"
 
 const FILENAME = "index.bin"
 const CONTENT_REFERENCE = "cd".repeat(32)

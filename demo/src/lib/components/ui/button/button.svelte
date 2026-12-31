@@ -4,9 +4,10 @@
 -->
 
 <script lang="ts">
-  import { cn } from '$lib/utils'
   import type { Snippet } from 'svelte'
   import type { HTMLButtonAttributes } from 'svelte/elements'
+
+  import { cn } from '$lib/utils'
 
   type Variant = 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
   type Size = 'default' | 'sm' | 'lg' | 'icon'

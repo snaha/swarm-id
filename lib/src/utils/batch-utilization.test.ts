@@ -1,34 +1,34 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
-import {
-  CHUNK_SIZE,
-  DATA_COUNTER_START,
-  NUM_BUCKETS,
-  PARTITION_COUNT,
-  PartitionLeaseLostError,
-  UtilizationAwareStamper,
-  dataSlot,
-  partitionCapacity,
-  deserializeUint32Array,
-  extractChunk,
-  getChunkIndexForBucket,
-  getChunkLayout,
-  calculateUtilization,
-  initializeBatchUtilization,
-  MIN_USABLE_BATCH_DEPTH,
-  MIN_USABLE_PARTITION_CAPACITY,
-  mergeChunk,
-  serializeUint32Array,
-  utilizationAtDepth,
-} from "./batch-utilization"
+import { describe, expect, it } from "vitest"
+
 import type {
   BatchMetadata,
   ChunkCacheEntry,
   UtilizationStoreDB,
 } from "../storage/utilization-store"
+import {
+  CHUNK_SIZE,
+  DATA_COUNTER_START,
+  MIN_USABLE_BATCH_DEPTH,
+  MIN_USABLE_PARTITION_CAPACITY,
+  NUM_BUCKETS,
+  PARTITION_COUNT,
+  PartitionLeaseLostError,
+  UtilizationAwareStamper,
+  calculateUtilization,
+  dataSlot,
+  deserializeUint32Array,
+  extractChunk,
+  getChunkIndexForBucket,
+  getChunkLayout,
+  initializeBatchUtilization,
+  mergeChunk,
+  partitionCapacity,
+  serializeUint32Array,
+  utilizationAtDepth,
+} from "./batch-utilization"
 
 const TEST_BATCH_ID = new BatchId("00".repeat(32))
 

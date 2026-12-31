@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * LOCAL DEV / TEST ONLY — helpers for bee-compose's chain.
  *
@@ -9,14 +8,14 @@
  * the Sushi swap, approve, createBatch — is the production path against a real
  * BZZ market. Production code must never import this module.
  */
+import { toHex } from "viem"
+import { privateKeyToAccount } from "viem/accounts"
 
-import { RollingValueProvider } from "./rolling-value-provider"
 import { SIMPLE_7702_ACCOUNT_RUNTIME_BYTECODE } from "./delegate-bytecode"
 import { devRpc } from "./dev-rpc"
 import { jsonRpc, jsonRpcOrUndefined } from "./fetch"
-import { toHex } from "viem"
-import { privateKeyToAccount } from "viem/accounts"
-import { createBatch, type CreateBatchResult } from "./postage-write"
+import { type CreateBatchResult, createBatch } from "./postage-write"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { getNativeBalance } from "./rpc"
 import type { MultichainSettings } from "./settings"
 import { swapXdaiToBzz } from "./sushi"

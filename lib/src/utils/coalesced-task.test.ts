@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { afterEach, describe, expect, it, vi } from "vitest"
+
 import { runCoalescedAcrossTabs } from "./coalesced-task"
 
 const LOCK = "test-lock"

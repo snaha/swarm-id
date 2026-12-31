@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * ACT (Access Control Tries) - Bee-Compatible Implementation
  *
@@ -10,21 +9,43 @@
  * - Encrypted grantee list (stored separately)
  * - History manifest (tracks ACT versions over time)
  */
-
 import type { Bee, BeeRequestOptions, UploadOptions } from "@ethersphere/bee-js"
-import type { UploadProgress } from "../types"
-import { uploadData, type UploadTarget } from "../upload"
-import { downloadDataWithChunkAPI } from "../download-data"
+
 import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
+import { downloadDataWithChunkAPI } from "../download-data"
+import type { UploadProgress } from "../types"
+import { type UploadTarget, uploadData } from "../upload"
 import {
-  deriveKeys,
-  counterModeEncrypt,
+  type ActEntry,
+  deserializeAct,
+  findEntryByLookupKey,
+  publicKeysEqual,
+  serializeAct,
+} from "./act"
+import {
+  compressPublicKey,
   counterModeDecrypt,
-  publicKeyFromPrivate,
+  counterModeEncrypt,
+  deriveKeys,
   generateRandomKey,
   publicKeyFromCompressed,
-  compressPublicKey,
+  publicKeyFromPrivate,
 } from "./crypto"
+import {
+  type UncompressedPublicKey,
+  decryptAndDeserializeGranteeList,
+  serializeAndEncryptGranteeList,
+} from "./grantee-list"
+import {
+  addHistoryEntry,
+  createHistoryManifest,
+  deserializeHistory,
+  getCurrentTimestamp,
+  getEntryAtTimestamp,
+  getLatestEntry,
+  loadHistoryEntries,
+  saveHistoryTreeRecursively,
+} from "./history"
 
 type ActUploadOptions = UploadOptions & { beeCompatible?: boolean }
 
@@ -75,29 +96,6 @@ function findPublisherKey(
   }
   throw new Error("Cannot find publisher entry in ACT")
 }
-
-import {
-  serializeAct,
-  deserializeAct,
-  findEntryByLookupKey,
-  publicKeysEqual,
-  type ActEntry,
-} from "./act"
-import {
-  serializeAndEncryptGranteeList,
-  decryptAndDeserializeGranteeList,
-  type UncompressedPublicKey,
-} from "./grantee-list"
-import {
-  createHistoryManifest,
-  addHistoryEntry,
-  getLatestEntry,
-  getEntryAtTimestamp,
-  saveHistoryTreeRecursively,
-  deserializeHistory,
-  loadHistoryEntries,
-  getCurrentTimestamp,
-} from "./history"
 
 // Reference size constants
 const REFERENCE_SIZE = 32

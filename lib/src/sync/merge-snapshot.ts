@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Merge a locally-built account snapshot with the most recent on-Swarm
  * snapshot before publishing.
@@ -31,16 +30,15 @@
  * per-collection primitives are exported so the read/refresh path can reuse the
  * exact same rules instead of redefining them.
  */
-
-import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
-import type {
-  AccountSettings,
-  Device,
-  ConnectedApp,
-  PostageStamp,
-  AccountMetadata,
-} from "../schemas"
 import { GRANT_CLOCKS, overlayNewer } from "../permissions"
+import type {
+  AccountMetadata,
+  AccountSettings,
+  ConnectedApp,
+  Device,
+  PostageStamp,
+} from "../schemas"
+import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import { utilizationAtDepth } from "../utils/batch-utilization"
 
 export function mergeSnapshotWithRemote(

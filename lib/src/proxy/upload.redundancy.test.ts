@@ -1,29 +1,28 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Erasure-coded uploads (#307): parity chunks go out beside the data, the
  * level is written into the intermediates' spans, and the tree still reads
  * back through the chunk API.
  */
-
-import { describe, it, expect, vi, afterEach } from "vitest"
 import {
+  REPLICAS_OWNER,
   decodeRedundancyLevel,
   getMaxShards,
-  REPLICAS_OWNER,
   rsDecode,
 } from "@ethersphere/core-sdk"
-import { uploadData, uploadDataStream, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI, openDataStream } from "./download-data"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { SPAN_SIZE, decryptChunkData } from "../chunk"
+import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
 import { CHUNK_SIZE, estimateTotalChunks, replicaCount } from "./chunking"
+import { downloadDataWithChunkAPI, openDataStream } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
-import { hexToUint8Array, uint8ArrayToHex } from "../utils/hex"
-import { SPAN_SIZE, decryptChunkData } from "../chunk"
+import { type UploadTarget, uploadData, uploadDataStream } from "./upload"
 
 const LEVELS = [1, 2, 3, 4] as const
 // Enough leaves for more than one batch at every level, so the tree has two

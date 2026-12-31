@@ -4,9 +4,10 @@
 -->
 
 <script lang="ts">
+  import { sidebarStore } from '$lib/stores/sidebar.svelte'
   import { cn } from '$lib/utils'
   import { resolveProxyOrigin } from '$lib/utils/environment'
-  import { sidebarStore } from '$lib/stores/sidebar.svelte'
+
   import NavLink from './nav-link.svelte'
   import SidebarAuth from './sidebar-auth.svelte'
   import SidebarStamp from './sidebar-stamp.svelte'

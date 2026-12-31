@@ -1,23 +1,22 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What crosses the bridge for each kind of failure (#761): a stable `code`,
  * and where Bee or the gateway answered, its status and message. The message
  * text is untouched, so `error.message` reads as before.
  */
-
-import { describe, it, expect } from "vitest"
 import { BeeResponseError } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
 import { z } from "zod"
-import { toWireError } from "./errors"
+
 import { SwarmIdError } from "../errors"
-import { TimeoutError } from "../utils/promise"
 import {
   AccountBusUnavailableError,
   PartitionContendedError,
 } from "../sync/batch-write-coordinator"
 import { PartitionLeaseLostError } from "../utils/batch-utilization"
+import { TimeoutError } from "../utils/promise"
+import { toWireError } from "./errors"
 import { SocUploadError } from "./upload"
 
 describe("toWireError", () => {

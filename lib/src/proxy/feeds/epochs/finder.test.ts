@@ -1,22 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * How both epoch finders read one entry off the plain (unencrypted) path: the
  * payload layouts they accept, and the ones they reject. The SOCs are signed
  * for real, as Bee would serve them.
  */
-
-import { describe, it, expect, vi } from "vitest"
 import { PrivateKey, Topic } from "@ethersphere/bee-js"
 import { makeContentAddressedChunk } from "@ethersphere/core-sdk"
+import { describe, expect, it, vi } from "vitest"
+
+import { uint8ArrayToHex } from "../../../utils/hex"
+import type { ChunkDownloader } from "../../download-data"
 import { AsyncEpochFinder } from "./async-finder"
 import { EpochIndex, makeEpochIdentifier } from "./epoch"
 import { SyncEpochFinder } from "./finder"
 import type { EpochFinder } from "./types"
-import type { ChunkDownloader } from "../../download-data"
 import { epochSocAddress } from "./updater"
-import { uint8ArrayToHex } from "../../../utils/hex"
 
 const TOPIC = Topic.fromString("epoch-finder-payload")
 const SIGNER = new PrivateKey("11".repeat(32))

@@ -1,9 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
+import swarmIdRules from "@swarm-id/eslint-rules"
 import typescriptEslint from "@typescript-eslint/eslint-plugin"
 import tsParser from "@typescript-eslint/parser"
-import swarmIdRules from "@swarm-id/eslint-rules"
 
 export default [
   {

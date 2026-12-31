@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 // Keeps one GitHub issue in step with the dependency audit of `main` (`audit-drift.yml`):
 // opens it when something is reported and not on `auditConfig.ignoreGhsas`, or listed
 // there and not reported; rewrites it with a comment when that changes; closes it when
@@ -12,11 +11,11 @@
 //   node .github/scripts/report-audit-drift.ts --dry-run [--ref <git-ref>]
 //
 // The state is the working tree's, or that of `--ref`.
-
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 // Node's type stripping resolves no extensionless import.
 import { TRACKING_ISSUE_TITLE, discordMessage, trackingIssueUpdate } from './dependency-audit.ts'
 import { postToDiscord } from './post-to-discord.ts'

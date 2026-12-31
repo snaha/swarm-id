@@ -1,30 +1,29 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Test utilities for epoch feeds
  *
  * Provides mock storage and helpers for testing epoch feed operations
  */
-
-import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
-import { hexToUint8Array, uint8ArrayToHex } from "../../../utils/hex"
 import {
-  Bee,
-  PrivateKey,
-  Topic,
-  EthAddress,
   BatchId,
+  Bee,
+  EthAddress,
   Optional,
+  PrivateKey,
   Reference,
   Signature,
+  Topic,
 } from "@ethersphere/bee-js"
 import type { Stamper, Tag, UploadResult } from "@ethersphere/bee-js"
+import { Bytes, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
+
 import { calculateChunkAddress } from "../../../chunk"
 import {
   NUM_BUCKETS,
   calculateMaxSlotsPerBucket,
 } from "../../../utils/batch-utilization"
+import { hexToUint8Array, uint8ArrayToHex } from "../../../utils/hex"
 
 /**
  * In-memory chunk storage for testing

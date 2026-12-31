@@ -1,16 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
+
+import { ConnectedAppSchemaV1 } from "../schemas"
+import type { ConnectedApp, Device, PostageStamp } from "../schemas"
+import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
 import {
   mergeAccountSettings,
   mergeSnapshotWithRemote,
   snapshotContainsContribution,
 } from "./merge-snapshot"
-import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
-import { ConnectedAppSchemaV1 } from "../schemas"
-import type { Device, ConnectedApp, PostageStamp } from "../schemas"
 
 const SELF_DEVICE_ID = "device-self-111"
 const OTHER_DEVICE_ID = "device-other-222"

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Multi-device, 3 devices — the interesting case (K = PARTITION_COUNT = 2, so a
  * 3rd device stresses the append-only roster). A writes a stamp, B connects app
@@ -11,24 +10,24 @@
  *
  * Opt-in — skips unless a `.env` configures BATCH_ID/SIGNER_KEY (see README).
  */
+import { beforeAll, describe, expect, it } from "vitest"
 
-import { describe, it, expect, beforeAll } from "vitest"
-import { publishDeviceState } from "../../src/sync/device-state"
 import { ensureInRoster } from "../../src/sync/device-roster"
+import { publishDeviceState } from "../../src/sync/device-state"
 import { foldAccountFromSwarm } from "../../src/sync/fold-account-from-swarm"
 import {
-  liveEnv,
+  type FoldedAccount,
+  type LiveContext,
   createContext,
+  delay,
   deriveAgentKeys,
   deviceId,
+  foldUntil,
+  liveEnv,
+  makeApp,
   makeDevice,
   makeStamp,
   makeView,
-  makeApp,
-  foldUntil,
-  delay,
-  type FoldedAccount,
-  type LiveContext,
 } from "./env"
 
 const APP_B = "https://app-b.example"

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Web Worker pool for parallel stamp signing.
  *
@@ -12,19 +11,18 @@
  * `SlotAssigner`'s `assignSlot()`, or a plain core-sdk `Stamper`'s `buckets` —
  * so a pooled stamp lands where `stamper.stamp()` would have put it.
  */
-
-import type { Stamper, EnvelopeWithBatchId, BatchId } from "@ethersphere/bee-js"
+import type { BatchId, EnvelopeWithBatchId, Stamper } from "@ethersphere/bee-js"
 import { EthAddress, Signature } from "@ethersphere/bee-js"
 import { Bytes } from "@ethersphere/core-sdk"
-import { hexToUint8Array } from "../utils/hex"
+// Imported at build time via virtual module (see rollup.config.js)
+import stampWorkerCode from "virtual:stamp-worker-code"
+
 import type { SlotAssigner } from "../utils/batch-utilization"
+import { hexToUint8Array } from "../utils/hex"
 import type {
   StampWorkerReadyResponse,
   StampWorkerSignedResponse,
 } from "./stamp-worker-handler"
-
-// Imported at build time via virtual module (see rollup.config.js)
-import stampWorkerCode from "virtual:stamp-worker-code"
 
 interface PendingSign {
   resolve: (signatureHex: string) => void

@@ -9,7 +9,7 @@
   iframe the account's upload credentials, so a reconnect usually fixes this.
 -->
 <script lang="ts">
-  import { Alert, AlertTitle, AlertDescription } from '$lib/components/ui/alert'
+  import { Alert, AlertDescription, AlertTitle } from '$lib/components/ui/alert'
 
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
   const isIOS = /iPad|iPhone|iPod/.test(ua)

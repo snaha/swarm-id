@@ -1,27 +1,26 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration tests for sequential feeds
  *
  * Based on the Go implementation tests from bee/pkg/feeds/sequence
  */
-
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { PrivateKey } from "@ethersphere/bee-js"
 import type { Identifier, UploadResult } from "@ethersphere/bee-js"
-import { SyncSequentialFinder } from "./finder"
-import { AsyncSequentialFinder } from "./async-finder"
-import { BasicSequentialUpdater } from "./updater"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
   MockBee,
   MockChunkStore,
+  createMockStamper,
+  createTestReference,
   createTestSigner,
   createTestTopic,
-  createTestReference,
-  createMockStamper,
   mockFetch,
 } from "../epochs/test-utils"
+import { AsyncSequentialFinder } from "./async-finder"
+import { SyncSequentialFinder } from "./finder"
+import { BasicSequentialUpdater } from "./updater"
 
 const SPAN_SIZE = 8
 

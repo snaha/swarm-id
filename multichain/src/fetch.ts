@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { withRetries } from "./poll"
-import { RollingValueProvider } from "./rolling-value-provider"
 import {
+  type JsonRpcEnvelope,
   checkStatus,
   checkedResult,
   defaultLabel,
-  type JsonRpcEnvelope,
   jsonRpcPayload,
   requireValue,
 } from "./json-rpc"
+import { withRetries } from "./poll"
+import { RollingValueProvider } from "./rolling-value-provider"
 import type { MultichainSettings } from "./settings"
 
 const RETRY_ATTEMPTS = 5

@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 // The audit state of a commit or of the working tree: the one place the dependency audit
 // touches git, pnpm and the filesystem. `pnpm audit` reads only the lockfile, the workspace
 // file and the root manifest, so it runs in a scratch directory holding those three, with
 // `auditConfig` taken out so that it reports every advisory, accepted or not.
-
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 // Node's type stripping resolves no extensionless import.
 import {
   type AuditState,

@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Synchronous Epoch Feed Finder
  *
  * Recursive implementation for finding feed updates at specific timestamps
  * using epoch-based indexing.
  */
-
 import type { BeeRequestOptions } from "@ethersphere/bee-js"
 import { EthAddress, Topic } from "@ethersphere/bee-js"
-import { downloadSOC, type ChunkDownloader } from "../../download-data"
-import { EpochIndex, lca, MAX_LEVEL, makeEpochIdentifier } from "./epoch"
+
+import { type ChunkDownloader, downloadSOC } from "../../download-data"
+import { EpochIndex, MAX_LEVEL, lca, makeEpochIdentifier } from "./epoch"
 import type { EpochFinder } from "./types"
 import { findPreviousLeaf } from "./utils"
 

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 // Fails when a dependency or override names a range instead of an exact version
 // (AGENTS.md, "Dependency versions are exact"): `pnpm check:versions`. Reads every
 // package.json git tracks and the overrides of every tracked pnpm lockfile.
@@ -8,9 +7,9 @@
 // fail `check:all`; a new package is checked once it is added, and CI's checkout
 // has nothing untracked. `packageExtensions` are not checked: they extend
 // third-party packages, and the lockfile pins what they resolve to.
-
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+
 // Node's type stripping resolves no extensionless import.
 import {
   type Manifest,

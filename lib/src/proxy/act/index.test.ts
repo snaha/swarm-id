@@ -1,30 +1,34 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for high-level ACT operations (Bee-compatible API)
  */
-
-import { describe, it, expect, vi, beforeEach } from "vitest"
 import type { Bee, Stamper } from "@ethersphere/bee-js"
 import { ChunkSplitter } from "@ethersphere/bee-js"
-import type { UploadTarget } from "../upload"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
 import {
+  type ChunkDownloader,
+  downloadDataWithChunkAPI,
+} from "../download-data"
+import type { UploadTarget } from "../upload"
+import { uploadData } from "../upload"
+import { collectActEntriesFromJson, findActEntryByKey } from "./act"
+import {
+  compressPublicKey,
+  counterModeDecrypt,
+  deriveKeys,
+  publicKeyFromPrivate,
+} from "./crypto"
+import { decryptAndDeserializeGranteeList } from "./grantee-list"
+import {
+  addGranteesToAct,
   createActForContent,
   decryptActReference,
-  addGranteesToAct,
-  revokeGranteesFromAct,
   getGranteesFromAct,
   parseCompressedPublicKey,
+  revokeGranteesFromAct,
 } from "./index"
-import {
-  publicKeyFromPrivate,
-  compressPublicKey,
-  deriveKeys,
-  counterModeDecrypt,
-} from "./crypto"
-import { collectActEntriesFromJson, findActEntryByKey } from "./act"
-import { decryptAndDeserializeGranteeList } from "./grantee-list"
 
 // Mock the upload/download functions
 vi.mock("../upload", () => ({
@@ -34,12 +38,6 @@ vi.mock("../upload", () => ({
 vi.mock("../download-data", () => ({
   downloadDataWithChunkAPI: vi.fn(),
 }))
-
-import { uploadData } from "../upload"
-import {
-  downloadDataWithChunkAPI,
-  type ChunkDownloader,
-} from "../download-data"
 
 // Helper to create a random 32-byte array
 function randomBytes(length: number): Uint8Array {

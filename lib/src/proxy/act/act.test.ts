@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for ACT data structure and serialization (Bee-compatible Simple Manifest JSON format)
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
 import {
-  serializeAct,
+  type ActEntry,
   deserializeAct,
   findEntryByLookupKey,
   publicKeysEqual,
-  type ActEntry,
+  serializeAct,
 } from "./act"
 import { publicKeyFromPrivate } from "./crypto"
 

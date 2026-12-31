@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * A real `SwarmIdClient` wired to a real `SwarmIdProxy` over the two
  * `postMessage` seams, for tests: each message is run through
@@ -10,17 +9,17 @@
  * A test file using it mocks `virtual:stamp-worker-code` itself: `vi.mock` is
  * hoisted per test file.
  */
-
 import { vi } from "vitest"
+
+import { calculateChunkAddress } from "./chunk"
+import { MockBee, MockChunkStore } from "./proxy/feeds/epochs/test-utils"
 import { SwarmIdClient } from "./swarm-id-client"
 import { SwarmIdProxy } from "./swarm-id-proxy"
 import {
-  IframeToParentMessageSchema,
   type IframeToParentMessage,
+  IframeToParentMessageSchema,
 } from "./types"
-import { calculateChunkAddress } from "./chunk"
 import { uint8ArrayToHex } from "./utils/hex"
-import { MockBee, MockChunkStore } from "./proxy/feeds/epochs/test-utils"
 
 export const BRIDGE_GATEWAY_URL = "https://gateway.example.com"
 const PARENT_ORIGIN = "https://dapp.example.com"

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Vitest setupFile for the live suite. Runs in each worker BEFORE the
  * test files are imported, so the env it loads is visible to `env.ts`'s
@@ -11,7 +10,6 @@
  * library's chatty `[module] …` tracing so the scenario output is readable
  * (set VERBOSE=1 to keep it).
  */
-
 import { existsSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 

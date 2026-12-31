@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { describe, expect, it } from "vitest"
+
 import { GNOSIS_CHAIN_ID, gnosisMainnetSettings } from "./settings"
 
 describe("settings presets", () => {

@@ -2082,55 +2082,50 @@ The instance is built on the client side from the fields the proxy sends — an 
 
 ```typescript
 import type {
-  // Client configuration
-  ClientOptions,
+  // ACT types
+  ActUploadOptions,
+  AppMetadata,
   AuthStatus,
-  ConnectionInfo,
   Avatar,
   AvatarSource,
-  PostageBatch,
+  ButtonConfig,
+  ChunkUploadOptions,
+  // Client configuration
+  ClientOptions,
+  ConnectionInfo,
+  DataDownload,
+  DownloadOptions,
   Drive,
   DriveCapacity,
-  PartitionCapacity,
   DriveKind,
   DriveRequest,
   DriveRequirement,
-  Permissions,
   DriveTargetOptions,
-  FitOptions,
-  AppMetadata,
-  ButtonConfig,
-  RequestOptions,
-
-  // Upload/Download
-  UploadOptions,
-  ChunkUploadOptions,
-  UploadInput,
-  DownloadOptions,
-  DataDownload,
-  FileDownload,
-  UploadResult,
-  FileData,
-  Reference,
-
-  // SOC
-  SingleOwnerChunk,
-
   // Feed types
   FeedReader,
   FeedWriter,
-  SequentialFeedReader,
-  SequentialFeedWriter,
+  FileData,
+  FileDownload,
+  FitOptions,
+  PartitionCapacity,
+  Permissions,
+  PostageBatch,
+  Reference,
+  RequestOptions,
   SequentialFeedPayloadResult,
+  SequentialFeedReader,
   SequentialFeedReferenceResult,
   SequentialFeedUploadResult,
-
-  // ACT types
-  ActUploadOptions,
-
+  SequentialFeedWriter,
+  // SOC
+  SingleOwnerChunk,
   // Errors
   SwarmIdErrorCode,
   SwarmIdErrorDetails,
+  UploadInput,
+  // Upload/Download
+  UploadOptions,
+  UploadResult,
 } from '@snaha/swarm-id'
 ```
 

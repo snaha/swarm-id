@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { describe, expect, it } from "vitest"
+
 import { DEFAULT_SESSION_DURATION, appSessionDuration } from "./constants"
 
 // The app's own session length (#885) over the account's over the default:

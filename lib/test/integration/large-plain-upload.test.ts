@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Integration test for plain uploads large enough to need 128-ref
  * intermediate chunks (>512 KiB), read back through Bee's native /bytes
@@ -8,10 +7,10 @@
  * a stock node builds and can traverse (#417): with a 64-ref fanout
  * Bee cannot join these trees.
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
-import { uploadData, type UploadTarget } from "../../src/proxy/upload"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
+import { type UploadTarget, uploadData } from "../../src/proxy/upload"
 import { createClusterContext } from "./cluster"
 
 const MAX_CHUNK = 4096

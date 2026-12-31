@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Reads postage batch state directly from the Swarm PostageStamp contract on
  * Gnosis Chain, by batch ID, over a plain JSON-RPC `eth_call`.
@@ -18,10 +17,9 @@
  *   remainingBlocks          = remainingBalancePerChunk / lastPrice()
  *   ttlSeconds               = remainingBlocks * GNOSIS_BLOCK_TIME
  */
-
-import { fetchBatchTTL, GNOSIS_BLOCK_TIME } from "./ttl"
-import { CHAIN_READ_TIMEOUT_MS, jsonRpcBatch, jsonRpcCall } from "./json-rpc"
 import type { BatchTTLSource } from "../types"
+import { CHAIN_READ_TIMEOUT_MS, jsonRpcBatch, jsonRpcCall } from "./json-rpc"
+import { GNOSIS_BLOCK_TIME, fetchBatchTTL } from "./ttl"
 
 /**
  * PostageStamp contract address on Gnosis Chain. Lowercased — RPC nodes accept

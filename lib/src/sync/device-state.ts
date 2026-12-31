@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Per-device account-state feed (Phase 3a).
  *
@@ -18,43 +17,43 @@
  * concurrent change to a different scalar on another device is not dropped
  * (docs/Account-State.md, "Convergence rules").
  */
-
 import {
-  Bee,
   BatchId,
+  Bee,
   EthAddress,
   PrivateKey,
   Reference,
   Topic,
 } from "@ethersphere/bee-js"
 import { z } from "zod"
+
+import { downloadDataWithChunkAPI } from "../proxy/download-data"
+import { AsyncEpochFinder, BasicEpochUpdater } from "../proxy/feeds/epochs"
+import { type UploadTarget, uploadData } from "../proxy/upload"
 import {
-  AccountSettingsSchemaV1,
   type AccountSettings,
-  ConnectedAppSchemaV1,
-  PartitionCountSchema,
-  PostageStampSchemaV1,
+  AccountSettingsSchemaV1,
   type AccountStateSnapshot,
   type ConnectedApp,
+  ConnectedAppSchemaV1,
   type Device,
+  PartitionCountSchema,
   type PostageStamp,
+  PostageStampSchemaV1,
 } from "../schemas"
+import { hexToUint8Array } from "../utils/hex"
+import { TimeoutError } from "../utils/promise"
 import {
   portableConnectedApp,
   serializeConnectedApp,
   serializePostageStamp,
 } from "../utils/storage-managers"
-import { hexToUint8Array } from "../utils/hex"
-import { TimeoutError } from "../utils/promise"
-import { AsyncEpochFinder, BasicEpochUpdater } from "../proxy/feeds/epochs"
-import { uploadData, type UploadTarget } from "../proxy/upload"
-import { downloadDataWithChunkAPI } from "../proxy/download-data"
+import { ensureInRoster } from "./device-roster"
 import {
   mergeAccountSettings,
   mergeConnectedApps,
   mergePostageStamps,
 } from "./merge-snapshot"
-import { ensureInRoster } from "./device-roster"
 import type { SyncResult } from "./types"
 
 export const DEVICE_STATE_TOPIC_PREFIX = "swarm-id-devstate-v1"

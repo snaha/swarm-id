@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Multi-device regression: a device that NEVER renamed the account must not
  * clobber a peer's genuine rename.
@@ -14,23 +13,23 @@
  *
  * Opt-in — skips unless a `.env` configures BATCH_ID/SIGNER_KEY (see README).
  */
+import { beforeAll, describe, expect, it } from "vitest"
 
-import { describe, it, expect, beforeAll } from "vitest"
+import type { AccountStateSnapshot } from "../../src/schemas"
 import {
   accountStateToDeviceView,
   publishDeviceState,
 } from "../../src/sync/device-state"
-import type { AccountStateSnapshot } from "../../src/schemas"
 import {
-  liveEnv,
+  type LiveContext,
+  TEST_ACCOUNT_PUBLIC_KEY,
   createContext,
+  delay,
   deriveAgentKeys,
   deviceId,
-  makeDevice,
   foldUntil,
-  delay,
-  TEST_ACCOUNT_PUBLIC_KEY,
-  type LiveContext,
+  liveEnv,
+  makeDevice,
 } from "./env"
 
 // A fixed account birth date and a genuine rename clock 5s after it. Both are

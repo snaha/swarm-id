@@ -1,23 +1,23 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { BatchId, type Bee, EthAddress } from "@ethersphere/bee-js"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
-import { EthAddress, BatchId, type Bee } from "@ethersphere/bee-js"
-import { createSyncAccount } from "./sync-account"
-import { deserializeDeviceState } from "./device-state"
-import { ensureInRoster, rosterRetryDelayMs } from "./device-roster"
-import type {
-  AccountsStoreInterface,
-  PostageStampsStoreInterface,
-} from "./store-interfaces"
 import {
-  TEST_ETH_ADDRESS_HEX,
   TEST_BATCH_ID_HEX,
+  TEST_ETH_ADDRESS_HEX,
   createAccount,
   createConnectedApp,
   createPostageStamp,
 } from "../test-fixtures"
 import { PartitionContendedError } from "./batch-write-coordinator"
+import { ensureInRoster, rosterRetryDelayMs } from "./device-roster"
+import { deserializeDeviceState } from "./device-state"
+import type {
+  AccountsStoreInterface,
+  PostageStampsStoreInterface,
+} from "./store-interfaces"
+import { createSyncAccount } from "./sync-account"
 
 // ============================================================================
 // Mock Factories

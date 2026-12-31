@@ -1,17 +1,17 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { NULL_ADDRESS } from "@ethersphere/bee-js"
-import { MantarayNode } from "@ethersphere/core-sdk"
 import type { UploadOptions } from "@ethersphere/bee-js"
+import { MantarayNode } from "@ethersphere/core-sdk"
+
 import {
-  makeEncryptedContentAddressedChunk,
   makeContentAddressedChunk,
+  makeEncryptedContentAddressedChunk,
 } from "../chunk"
 import { uint8ArrayToHex } from "../utils/hex"
-import { uploadChunk, type UploadTarget } from "./upload"
-import { marshalManifestNode } from "./mantaray"
 import { tryCreateTag } from "../utils/tag"
+import { marshalManifestNode } from "./mantaray"
+import { type UploadTarget, uploadChunk } from "./upload"
 
 /**
  * Options for creating a feed manifest

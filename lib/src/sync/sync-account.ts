@@ -1,38 +1,37 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Sync Account
  *
  * Factory function that creates a sync function for syncing account state
  * to Swarm. This integrates store access and key derivation.
  */
+import { Bee, EthAddress, PrivateKey } from "@ethersphere/bee-js"
 
-import { Bee, PrivateKey, EthAddress } from "@ethersphere/bee-js"
-import {
-  deriveSecret,
-  deriveSwarmEncryptionKey,
-  BACKUP_KEY_LABEL,
-} from "../utils/key-derivation"
-import { hexToUint8Array } from "../utils/hex"
-import { UtilizationAwareStamper } from "../utils/batch-utilization"
-import type {
-  AccountsStoreInterface,
-  PostageStampsStoreInterface,
-} from "./store-interfaces"
-import type { SyncResult } from "./types"
+import type { PostageStamp } from "../schemas"
 import { accountToStateSnapshot } from "../utils/account-state-snapshot"
 import type { AccountStateSnapshot } from "../utils/account-state-snapshot"
+import { UtilizationAwareStamper } from "../utils/batch-utilization"
+import { detectDeviceName, getOrCreateDeviceId } from "../utils/device-id"
+import { hexToUint8Array } from "../utils/hex"
+import {
+  BACKUP_KEY_LABEL,
+  deriveSecret,
+  deriveSwarmEncryptionKey,
+} from "../utils/key-derivation"
 import { withTimeout } from "../utils/promise"
-import type { PostageStamp } from "../schemas"
 import {
   BatchWriteCoordinator,
   PartitionContendedError,
 } from "./batch-write-coordinator"
 import type { BusLanes } from "./bus-lease"
-import { accountStateToDeviceView, publishDeviceState } from "./device-state"
 import { rosterRetryDelayMs } from "./device-roster"
-import { getOrCreateDeviceId, detectDeviceName } from "../utils/device-id"
+import { accountStateToDeviceView, publishDeviceState } from "./device-state"
+import type {
+  AccountsStoreInterface,
+  PostageStampsStoreInterface,
+} from "./store-interfaces"
+import type { SyncResult } from "./types"
 
 // Timeout for the full sync (upload + feed update) in milliseconds.
 // Bee client requests use bare fetch with no timeout, so a non-responding

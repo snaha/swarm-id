@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Account avatars. Every account has one generated from its id, which
  * {@link Avatar.source} reports — leaving room for another kind of image
@@ -11,7 +10,6 @@
  * grid of triangles/squares with color pairs. Adapted here with a custom brand
  * color palette.
  */
-
 import type { Avatar } from "../types"
 
 const NEAR_WHITE = "#FCFCFC"

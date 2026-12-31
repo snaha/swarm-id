@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Console hygiene for the download path.
  *
@@ -10,16 +9,16 @@
  * key half never reaches any console method — on success or on chunk-fetch
  * failure.
  */
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, afterEach } from "vitest"
-import { uploadData, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI } from "./download-data"
 import { CHUNK_SIZE } from "./chunking"
+import { downloadDataWithChunkAPI } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "./upload"
 
 const ENCRYPTED_REF_HEX_LEN = 128 // 32-byte address + 32-byte key
 const ADDRESS_HEX_LEN = 64

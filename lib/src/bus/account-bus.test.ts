@@ -1,16 +1,15 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect, vi } from "vitest"
 import { BatchId, PrivateKey } from "@ethersphere/bee-js"
+import { describe, expect, it, vi } from "vitest"
 
+import type { AccountStateSnapshot } from "../schemas"
+import { mergeSnapshotWithRemote } from "../sync/merge-snapshot"
+import { serializeAccountStateSnapshot } from "../utils/account-state-snapshot"
 import { AccountBus, BroadcastChannelTransport } from "./account-bus"
 import type { BusTransport } from "./account-bus"
 import { deriveBusContext } from "./bus-context"
 import type { BusMessage, BusMessageInput } from "./messages"
-import { serializeAccountStateSnapshot } from "../utils/account-state-snapshot"
-import { mergeSnapshotWithRemote } from "../sync/merge-snapshot"
-import type { AccountStateSnapshot } from "../schemas"
 
 const TOPIC = "test-topic"
 

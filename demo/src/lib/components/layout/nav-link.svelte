@@ -4,11 +4,12 @@
 -->
 
 <script lang="ts">
-  import { page } from '$app/state'
   import { resolve } from '$app/paths'
+  import { page } from '$app/state'
   import type { RouteId } from '$app/types'
-  import { cn } from '$lib/utils'
+
   import { sidebarStore } from '$lib/stores/sidebar.svelte'
+  import { cn } from '$lib/utils'
 
   interface Props {
     href: RouteId

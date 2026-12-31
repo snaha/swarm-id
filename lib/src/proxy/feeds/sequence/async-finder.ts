@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Async Sequential Feed Finder
  *
  * Currently delegates to the sync finder to match Go behavior
  * while keeping an async interface.
  */
+import type { BeeRequestOptions, EthAddress, Topic } from "@ethersphere/bee-js"
 
-import type { EthAddress, Topic, BeeRequestOptions } from "@ethersphere/bee-js"
 import type { ChunkDownloader } from "../../download-data"
-import type { SequentialFinder, SequentialLookupResult } from "./types"
 import { SyncSequentialFinder } from "./finder"
+import type { SequentialFinder, SequentialLookupResult } from "./types"
 
 export class AsyncSequentialFinder implements SequentialFinder {
   private readonly syncFinder: SyncSequentialFinder

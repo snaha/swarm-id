@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Does `bus-lease.ts` keep the promise `models/bus-lease` proves for the
  * protocol: never two writers on a lane at once?
@@ -25,16 +24,16 @@
  * A failure prints its seed; `BUS_LEASE_SEED=<seed>` runs that schedule
  * alone, and `BUS_LEASE_RUNS=<n>` runs more of them.
  */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { AccountBus, type BusTransport } from "../bus/account-bus"
 import type { BusMessageInput } from "../bus/messages"
 import { SignalingTransport } from "../bus/signaling-transport"
 import {
+  type BusLane,
   BusLanes,
   LEASE_STOP_MS,
   LEASE_WAIT_MS,
-  type BusLane,
 } from "./bus-lease"
 
 // What is under test is who may write, not the cipher: the identity envelope

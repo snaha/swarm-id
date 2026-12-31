@@ -1,27 +1,17 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * What the bridge says while a write is under way, between a real client and
  * a real proxy: that it is still queued for its drive, and how far it has got.
  */
-
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-
-// Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
-vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   BRIDGE_GATEWAY_URL,
-  openBridge,
   type Bridge,
+  openBridge,
 } from "./bridge-test-utils"
 import { CHUNK_SIZE } from "./proxy/chunking"
-import {
-  PROGRESS_INTERVAL_MS,
-  REQUEST_QUEUED_ANNOUNCE_DELAY_MS,
-  REQUEST_QUEUED_INTERVAL_MS,
-} from "./utils/constants"
 import { DriveWritePath } from "./proxy/drive-write-path"
 import type { UploadTarget } from "./proxy/upload"
 import type {
@@ -29,7 +19,15 @@ import type {
   WithWriteOptions,
 } from "./sync/batch-write-coordinator"
 import type { UtilizationAwareStamper } from "./utils/batch-utilization"
+import {
+  PROGRESS_INTERVAL_MS,
+  REQUEST_QUEUED_ANNOUNCE_DELAY_MS,
+  REQUEST_QUEUED_INTERVAL_MS,
+} from "./utils/constants"
 import { FakeWriteQueue } from "./utils/fake-write-queue"
+
+// Rollup-only virtual module (see rollup.config.js) — not resolvable in vitest
+vi.mock("virtual:stamp-worker-code", () => ({ default: "" }))
 
 const SETTLE_MS = 20
 

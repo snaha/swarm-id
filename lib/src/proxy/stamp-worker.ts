@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Web Worker entry point for parallel ECDSA stamp signing.
  *
@@ -12,11 +11,10 @@
  * only binds the handler to the Worker global, so it must never be imported
  * from the main thread — rollup bundles it into `dist/stamp-worker.iife.js`.
  */
-
 import {
-  handleMessage,
   type StampWorkerMessage,
   type StampWorkerResponse,
+  handleMessage,
 } from "./stamp-worker-handler"
 
 interface WorkerGlobalScopeMinimal {

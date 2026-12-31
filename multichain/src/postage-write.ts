@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
-import { sleepMillis } from "./poll"
-import { RollingValueProvider } from "./rolling-value-provider"
 import { privateKeyToAccount } from "viem/accounts"
+
 import { POSTAGE_STAMP_ABI } from "./abi"
 import { chainFromSettings, publicClientFor, walletClientFor } from "./chain"
+import { withGasMargin } from "./gas"
+import { sleepMillis } from "./poll"
+import { RollingValueProvider } from "./rolling-value-provider"
 import {
   getTransactionCount,
   getTransactionReceipt,
@@ -15,7 +16,6 @@ import {
 } from "./rpc"
 import type { MultichainSettings } from "./settings"
 import { withFeeTooLowRetry } from "./write-retry"
-import { withGasMargin } from "./gas"
 
 /**
  * Estimated per call, with the same quarter margin the swap uses. The widget's

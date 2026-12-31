@@ -4,7 +4,7 @@
 -->
 
 <script lang="ts">
-  import { Card, CardHeader, CardTitle, CardDescription } from '$lib/components/ui/card'
+  import { Card, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card'
   import { clientStore } from '$lib/stores/client.svelte'
 
   const COPY_RESET_MS = 2000

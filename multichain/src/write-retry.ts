@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Adapted from @upcoming/multichain-library (ISC)
 // https://github.com/ethersphere/multichain-library
-
 import { sleepMillis } from "./poll"
 
 const ATTEMPTS = 4

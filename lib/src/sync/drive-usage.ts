@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { type Bee, PrivateKey } from "@ethersphere/bee-js"
+
 import type { PostageStamp, SyncedAccount } from "../schemas"
 import type { UtilizationStoreDB } from "../storage/utilization-store"
 import {
@@ -19,8 +19,8 @@ import { withTimeout } from "../utils/promise"
 import type { StatePointer } from "./partition-state"
 import {
   PUBLISHED_COUNTER_READ_TIMEOUT_MS,
-  readPublishedCounter,
   type PublishedCounter,
+  readPublishedCounter,
 } from "./published-counter"
 
 /** The newest entry of a lane, as its holder announced it (`lane-seq`) */

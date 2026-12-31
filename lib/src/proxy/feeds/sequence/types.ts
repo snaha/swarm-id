@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Types for Sequential Feeds
  */
-
 import type {
   Bee,
-  EthAddress,
-  Topic,
-  PrivateKey,
   BeeRequestOptions,
+  EthAddress,
+  PrivateKey,
+  Topic,
 } from "@ethersphere/bee-js"
+
 import type { ChunkDownloader } from "../../download-data"
 import type { ChunkStamper } from "../../upload"
 

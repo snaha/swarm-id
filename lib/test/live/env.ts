@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Shared setup for the live test suite.
  *
@@ -16,23 +15,23 @@
  * Mirrors `test/integration/cluster.ts`, but the backend + stamp come from env
  * (a funded on-chain batch + its signer key) instead of a local dev cluster.
  */
-
+import { BatchId, Bee, PrivateKey, Stamper } from "@ethersphere/bee-js"
 import { randomBytes } from "node:crypto"
-import { Bee, BatchId, PrivateKey, Stamper } from "@ethersphere/bee-js"
+
 import type { UploadTarget } from "../../src/proxy/upload"
-import {
-  deriveAccountDerivationKey,
-  deriveSwarmEncryptionKey,
-  deriveSecret,
-} from "../../src/utils/key-derivation"
-import { foldAccountFromSwarm } from "../../src/sync/fold-account-from-swarm"
-import type { DeviceStateView } from "../../src/sync/device-state"
 import type { ConnectedApp, Device, PostageStamp } from "../../src/schemas"
 import type {
   BatchMetadata,
   ChunkCacheEntry,
   UtilizationStoreDB,
 } from "../../src/storage/utilization-store"
+import type { DeviceStateView } from "../../src/sync/device-state"
+import { foldAccountFromSwarm } from "../../src/sync/fold-account-from-swarm"
+import {
+  deriveAccountDerivationKey,
+  deriveSecret,
+  deriveSwarmEncryptionKey,
+} from "../../src/utils/key-derivation"
 
 const DEFAULT_BEE_URL = "https://api.gateway.ethswarm.org/"
 const KEY_BYTES = 32

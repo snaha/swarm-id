@@ -1,24 +1,23 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for Grantee List Management
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
+import { publicKeyFromPrivate } from "./crypto"
 import {
-  serializeGranteeList,
+  type UncompressedPublicKey,
+  addToGranteeList,
+  decryptAndDeserializeGranteeList,
+  decryptGranteeList,
+  deriveGranteeListEncryptionKey,
   deserializeGranteeList,
   encryptGranteeList,
-  decryptGranteeList,
-  serializeAndEncryptGranteeList,
-  decryptAndDeserializeGranteeList,
-  addToGranteeList,
   removeFromGranteeList,
-  deriveGranteeListEncryptionKey,
-  type UncompressedPublicKey,
+  serializeAndEncryptGranteeList,
+  serializeGranteeList,
 } from "./grantee-list"
-import { publicKeyFromPrivate } from "./crypto"
 
 // Constants
 const UNCOMPRESSED_PUBLIC_KEY_SIZE = 65

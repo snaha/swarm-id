@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Helpers for the baked local chain: a real BZZ token and real SushiSwap pools
  * taken from a Gnosis mainnet fork, with the Swarm contracts deployed on top.
@@ -9,7 +8,6 @@
  * FORK_RPC_URL at :9545 to run against the Bee cluster's copy — either is fine
  * since nothing here rewinds the chain.
  */
-
 import { jsonRpcCall, jsonRpcCallOrUndefined } from "../../src/json-rpc"
 
 const PROBE_TIMEOUT_MILLIS = 2000

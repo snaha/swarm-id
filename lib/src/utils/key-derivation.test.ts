@@ -1,21 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { describe, expect, it } from "vitest"
+
+import { compressPublicKey, publicKeyFromPrivate } from "../proxy/act/crypto"
+import { uint8ArrayToHex } from "./hex"
 import {
   ACT_SHARING_LABEL,
   BACKUP_KEY_LABEL,
   DERIVATION_KEY_LABEL,
   POSTAGE_SIGNER_LABEL,
   SWARM_ENCRYPTION_LABEL,
+  derivePostageSignerKey,
+  derivePostageSignerKeySync,
   deriveSecret,
   deriveSecretSync,
   deriveSharingKey,
-  derivePostageSignerKey,
-  derivePostageSignerKeySync,
 } from "./key-derivation"
-import { publicKeyFromPrivate, compressPublicKey } from "../proxy/act/crypto"
-import { uint8ArrayToHex } from "./hex"
 
 const PARENT_KEY = "ab".repeat(32)
 

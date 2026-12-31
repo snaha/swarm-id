@@ -1,14 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { afterEach, describe, it, expect, vi } from "vitest"
+import { TEST_DEVICE_ID, createDevice } from "../test-fixtures"
 import {
   detectDeviceName,
   deviceRegistryChanged,
   mergeDevices,
   partitionDeviceName,
 } from "./device-id"
-import { createDevice, TEST_DEVICE_ID } from "../test-fixtures"
 
 describe("mergeDevices", () => {
   it("should add a new device to an empty list", () => {

@@ -1,26 +1,25 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Erasure-coded uploads against a live Bee (#307): the tree the library builds
  * at a redundancy level is the one Bee builds, so the two agree on a plain
  * upload's reference, and each reads back what the other wrote.
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
 import {
   ChunkBuilder,
+  MantarayNode,
   getMaxShards,
   makeReplicas,
-  MantarayNode,
 } from "@ethersphere/core-sdk"
-import { uploadCollection } from "../../src/proxy/collection"
-import { hexToUint8Array, uint8ArrayToHex } from "../../src/utils/hex"
-import { uploadData, type UploadTarget } from "../../src/proxy/upload"
-import { downloadDataWithChunkAPI } from "../../src/proxy/download-data"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
 import { CHUNK_SIZE, replicaCount } from "../../src/proxy/chunking"
+import { uploadCollection } from "../../src/proxy/collection"
+import { downloadDataWithChunkAPI } from "../../src/proxy/download-data"
+import { type UploadTarget, uploadData } from "../../src/proxy/upload"
 import type { RedundancyLevel } from "../../src/types"
+import { hexToUint8Array, uint8ArrayToHex } from "../../src/utils/hex"
 import { createClusterContext } from "./cluster"
 
 const LEVELS: RedundancyLevel[] = [1, 2, 3, 4]

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Batch Utilization Tracking for Swarm Storage
  *
@@ -11,16 +10,16 @@
  * `partitionCount` slots of every bucket are reserved, one per partition, for
  * that partition's published state (its chunks and its state-pointer SOC).
  */
-
-import type { StatePointer } from "../sync/partition-state"
 import {
-  type Stamper,
   BatchId,
-  PrivateKey,
   type EnvelopeWithBatchId,
+  PrivateKey,
+  type Stamper,
 } from "@ethersphere/bee-js"
 import { stamp as stampAtSlot } from "@ethersphere/core-sdk"
+
 import type { UtilizationStoreDB } from "../storage/utilization-store"
+import type { StatePointer } from "../sync/partition-state"
 import { uint8ArrayToHex } from "./hex"
 
 // ============================================================================

@@ -1,9 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { POSTAGE_STAMP_ABI } from "./abi"
 import { publicClientFor } from "./chain"
+import { RollingValueProvider } from "./rolling-value-provider"
 import type { MultichainSettings } from "./settings"
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"

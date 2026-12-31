@@ -1,13 +1,13 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import svelteParser from 'svelte-eslint-parser'
 
 import js from '@eslint/js'
+import swarmIdRules from '@swarm-id/eslint-rules'
 import eslintConfigPrettier from 'eslint-config-prettier'
 import eslintPluginSvelte from 'eslint-plugin-svelte'
 import globals from 'globals'
-import svelteParser from 'svelte-eslint-parser'
 import typescriptEslint from 'typescript-eslint'
-import swarmIdRules from '@swarm-id/eslint-rules'
 
 export default typescriptEslint.config(
   js.configs.recommended,

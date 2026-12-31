@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
+import { type AbiFunction, toFunctionSelector } from "viem"
 import { describe, expect, it } from "vitest"
-import { toFunctionSelector, type AbiFunction } from "viem"
+
 import { ACCOUNT_7702_ABI, ERC20_ABI, POSTAGE_STAMP_ABI } from "./abi"
 import { SIMPLE_7702_ACCOUNT_RUNTIME_BYTECODE } from "./delegate-bytecode"
 

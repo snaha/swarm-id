@@ -1,26 +1,25 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for ACT History Management
  */
+import { describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi } from "vitest"
+import { hexToUint8Array, uint8ArrayToHex } from "../../utils/hex"
 import {
-  calculateReversedTimestamp,
-  calculateOriginalTimestamp,
-  createHistoryManifest,
   addHistoryEntry,
-  getLatestEntry,
-  getEntryAtTimestamp,
-  getAllEntries,
-  serializeHistoryTree,
-  saveHistoryTreeRecursively,
+  calculateOriginalTimestamp,
+  calculateReversedTimestamp,
+  createHistoryManifest,
   deserializeHistory,
-  loadHistoryEntries,
+  getAllEntries,
   getCurrentTimestamp,
+  getEntryAtTimestamp,
+  getLatestEntry,
+  loadHistoryEntries,
+  saveHistoryTreeRecursively,
+  serializeHistoryTree,
 } from "./history"
-import { uint8ArrayToHex, hexToUint8Array } from "../../utils/hex"
 
 // Helper to create a random 32-byte hex string
 function randomHexRef(): string {

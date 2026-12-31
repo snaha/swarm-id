@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Partition-state pointer for multi-device postage-batch sharing.
  *
@@ -27,33 +26,33 @@
  * Topic = keccak256("swarm-id-partition-state-v2" ‖ batchId ‖ uint32(partition))
  * Owner = backup signer (`deriveSecret(swarmEncryptionKey, BACKUP_KEY_LABEL)`)
  */
-
 import {
-  Bee,
   BatchId,
+  Bee,
   EthAddress,
   Identifier,
   PrivateKey,
   Reference,
-  Topic,
   type Stamper,
+  Topic,
 } from "@ethersphere/bee-js"
-import { uint8ArrayToHex } from "../utils/hex"
-import { makeSOCAddress, Bytes, equals, keccak256 } from "@ethersphere/core-sdk"
+import { Bytes, equals, keccak256, makeSOCAddress } from "@ethersphere/core-sdk"
 import { z } from "zod"
+
+import { makeEncryptedContentAddressedChunk } from "../chunk"
 import {
   downloadDataWithChunkAPI,
   downloadEncryptedSOC,
   isChunkAbsent,
 } from "../proxy/download-data"
-import { uploadChunk, uploadSOC, type UploadTarget } from "../proxy/upload"
-import { withTimeout } from "../utils/promise"
-import { makeEncryptedContentAddressedChunk } from "../chunk"
+import { type UploadTarget, uploadChunk, uploadSOC } from "../proxy/upload"
 import {
   NUM_BUCKETS,
   UtilizationAwareStamper,
   toBucket,
 } from "../utils/batch-utilization"
+import { uint8ArrayToHex } from "../utils/hex"
+import { withTimeout } from "../utils/promise"
 import {
   type CounterException,
   type CounterFrame,
@@ -67,10 +66,10 @@ import {
   leafCount,
 } from "./counter-codec"
 import {
+  type Probe,
   entrySalt,
   findLatestSeq,
   searchPath,
-  type Probe,
 } from "./state-pointer-search"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 

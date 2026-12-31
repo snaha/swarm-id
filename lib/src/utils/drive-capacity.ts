@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Drive capacity: used, left and size, from a partition's per-bucket counters.
  *
@@ -21,19 +20,18 @@
  * chunk tree's intermediate chunks, the level's parity and replicas, and a
  * save's own extra chunks are already taken off.
  */
-
-import {
-  CHUNK_SIZE,
-  NUM_BUCKETS,
-  PARTITION_COUNT,
-  partitionCapacity,
-} from "./batch-utilization"
 import { estimateTotalChunks, replicaCount } from "../proxy/chunking"
 import type {
   DriveCapacity,
   PartitionCapacity,
   RedundancyLevel,
 } from "../types"
+import {
+  CHUNK_SIZE,
+  NUM_BUCKETS,
+  PARTITION_COUNT,
+  partitionCapacity,
+} from "./batch-utilization"
 
 /**
  * The fit probability `leftBytes` and `sizeBytes` are reported at. The

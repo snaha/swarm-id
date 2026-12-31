@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Single-device timing scenario (concern A — the demo's hot path).
  *
@@ -25,24 +24,24 @@
  * `UtilizationStoreDB` (no IndexedDB), the cross-tab lock no-ops without
  * `navigator.locks`. Opt-in; skips without a `.env` (see README).
  */
-
-import { randomBytes } from "node:crypto"
-import { describe, it, expect, beforeAll } from "vitest"
 import { Identifier, PrivateKey } from "@ethersphere/bee-js"
+import { randomBytes } from "node:crypto"
+import { beforeAll, describe, expect, it } from "vitest"
+
+import { type UploadTarget, uploadSOC } from "../../src/proxy/upload"
 import { BatchWriteCoordinator } from "../../src/sync/batch-write-coordinator"
-import {
-  UtilizationAwareStamper,
-  PARTITION_COUNT,
-} from "../../src/utils/batch-utilization"
 import { soloLanes } from "../../src/sync/bus-lease-test-utils"
-import { uploadSOC, type UploadTarget } from "../../src/proxy/upload"
+import {
+  PARTITION_COUNT,
+  UtilizationAwareStamper,
+} from "../../src/utils/batch-utilization"
 import { hexToUint8Array } from "../../src/utils/hex"
 import {
-  liveEnv,
+  type LiveContext,
   createContext,
   deriveAgentKeys,
   deviceId,
-  type LiveContext,
+  liveEnv,
   makeInMemoryCache,
 } from "./env"
 

@@ -1,17 +1,16 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Synchronous Sequential Feed Finder
  *
  * Linear scan implementation for finding the latest update index.
  * Mirrors the Go sequential finder behavior.
  */
-
-import { uint8ArrayToHex } from "../../../utils/hex"
-import type { EthAddress, Topic, BeeRequestOptions } from "@ethersphere/bee-js"
+import type { BeeRequestOptions, EthAddress, Topic } from "@ethersphere/bee-js"
 import { makeSOCAddress } from "@ethersphere/core-sdk"
+
 import { abortedError } from "../../../errors"
+import { uint8ArrayToHex } from "../../../utils/hex"
 import type { ChunkDownloader } from "../../download-data"
 import { sequentialFeedIdentifier } from "./identifier"
 import type { SequentialFinder, SequentialLookupResult } from "./types"

@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The subsidised-gateway half of the integration harness.
  *
@@ -17,9 +16,9 @@
  * that will not come up is a real breakage, and the setup fails the run instead
  * of skipping. Nothing in this suite skips.
  */
-
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
+
 import type { UploadTarget } from "../../src/proxy/upload"
 
 const run = promisify(execFile)

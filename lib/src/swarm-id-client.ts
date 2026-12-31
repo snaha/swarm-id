@@ -1,143 +1,144 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { EthAddress, Identifier, PrivateKey, Topic } from "@ethersphere/bee-js"
 
+import { ChunkNamespace } from "./client/chunk"
+import { Collection } from "./client/collection"
+import { Connectivity } from "./client/connectivity"
+import { Data } from "./client/data"
+import { DriveNamespace } from "./client/drive"
+import { Feed } from "./client/feed"
+import { FileNamespace } from "./client/file"
+import { Grantee } from "./client/grantee"
+import { Messaging } from "./client/messaging"
+import { Soc } from "./client/soc"
+import { Stamp } from "./client/stamp"
+import { Status } from "./client/status"
 import { SwarmIdError, abortedError } from "./errors"
 import type {
-  ClientOptions,
-  ConnectOptions,
+  ActAddGranteesResult,
+  ActRevokeGranteesResult,
+  ActUploadOptions,
+  ActUploadResult,
+  AppMetadata,
+  AppPermissions,
   AuthStatus,
   Avatar,
-  ConnectionInfo,
-  UploadResult,
-  FileData,
-  UploadOptions,
+  ButtonConfig,
+  CapacityReadOptions,
   ChunkUploadOptions,
-  UploadFilesOptions,
-  CollectionFileInput,
+  ClientOptions,
   CollectionEntry,
-  UploadProgress,
-  ActUploadOptions,
-  DownloadOptions,
+  CollectionFileInput,
+  ConnectOptions,
+  ConnectionInfo,
+  CreateFeedManifestMessage,
+  CreateFeedManifestResponseMessage,
   DataDownload,
-  NodeInfo,
-  FileDownload,
-  PulledSource,
-  UploadInput,
-  RequestOptions,
-  Reference,
-  SOCReader,
-  SOCWriter,
-  SingleOwnerChunk,
-  SocRawUploadResult,
-  SocRawUploadResponseMessage,
-  SocRawUploadMessage,
-  SocGetOwnerMessage,
-  SocGetOwnerResponseMessage,
-  FeedReaderOptions,
-  FeedWriterOptions,
-  FeedReader,
-  FeedWriter,
-  EpochFeedDownloadReferenceMessage,
-  EpochFeedDownloadReferenceResponseMessage,
-  EpochFeedUploadReferenceMessage,
-  EpochFeedUploadReferenceResponseMessage,
-  FeedGetOwnerMessage,
-  FeedGetOwnerResponseMessage,
+  DownloadOptions,
+  Drive,
+  DriveCapacity,
+  DriveRequest,
+  DriveTargetOptions,
   EpochFeedDownloadOptions,
   EpochFeedDownloadPayloadResult,
+  EpochFeedDownloadReferenceMessage,
+  EpochFeedDownloadReferenceResponseMessage,
   EpochFeedDownloadReferenceResult,
   EpochFeedUploadOptions,
+  EpochFeedUploadReferenceMessage,
+  EpochFeedUploadReferenceResponseMessage,
   EpochFeedUploadResult,
-  SequentialFeedReaderOptions,
-  SequentialFeedWriterOptions,
-  SequentialFeedUpdateOptions,
-  SequentialFeedUploadOptions,
-  SequentialFeedDownloadRawOptions,
-  SequentialFeedUploadRawOptions,
-  SequentialFeedPayloadResult,
-  SequentialFeedReferenceResult,
-  SequentialFeedUploadResult,
-  SequentialFeedReader,
-  SequentialFeedWriter,
-  SequentialFeedGetOwnerMessage,
-  SequentialFeedGetOwnerResponseMessage,
+  FeedGetOwnerMessage,
+  FeedGetOwnerResponseMessage,
+  FeedManifestOptions,
+  FeedReader,
+  FeedReaderOptions,
+  FeedWriter,
+  FeedWriterOptions,
+  FileData,
+  FileDownload,
+  FitOptions,
+  IframeToParentMessage,
+  NodeInfo,
+  ParentToIframeMessage,
+  Permissions,
+  PostageBatch,
+  PulledSource,
+  Reference,
+  RequestOptions,
+  SOCReader,
+  SOCWriter,
   SequentialFeedDownloadPayloadMessage,
   SequentialFeedDownloadPayloadResponseMessage,
+  SequentialFeedDownloadRawOptions,
   SequentialFeedDownloadRawPayloadMessage,
   SequentialFeedDownloadRawPayloadResponseMessage,
   SequentialFeedDownloadReferenceMessage,
   SequentialFeedDownloadReferenceResponseMessage,
+  SequentialFeedGetOwnerMessage,
+  SequentialFeedGetOwnerResponseMessage,
+  SequentialFeedPayloadResult,
+  SequentialFeedReader,
+  SequentialFeedReaderOptions,
+  SequentialFeedReferenceResult,
+  SequentialFeedUpdateOptions,
+  SequentialFeedUploadOptions,
   SequentialFeedUploadPayloadMessage,
   SequentialFeedUploadPayloadResponseMessage,
+  SequentialFeedUploadRawOptions,
   SequentialFeedUploadRawPayloadMessage,
   SequentialFeedUploadRawPayloadResponseMessage,
   SequentialFeedUploadReferenceMessage,
   SequentialFeedUploadReferenceResponseMessage,
-  CreateFeedManifestMessage,
-  CreateFeedManifestResponseMessage,
+  SequentialFeedUploadResult,
+  SequentialFeedWriter,
+  SequentialFeedWriterOptions,
+  SingleOwnerChunk,
   SocDownloadMessage,
   SocDownloadResponseMessage,
+  SocGetOwnerMessage,
+  SocGetOwnerResponseMessage,
   SocRawDownloadMessage,
   SocRawDownloadResponseMessage,
-  SocUploadResult,
-  SocUploadResponseMessage,
+  SocRawUploadMessage,
+  SocRawUploadResponseMessage,
+  SocRawUploadResult,
   SocUploadMessage,
-  ParentToIframeMessage,
-  IframeToParentMessage,
-  AppMetadata,
-  ButtonConfig,
-  PostageBatch,
-  Drive,
-  DriveRequest,
-  Permissions,
-  AppPermissions,
-  DriveTargetOptions,
-  DriveCapacity,
-  FitOptions,
-  CapacityReadOptions,
-  FeedManifestOptions,
-  ActUploadResult,
-  ActAddGranteesResult,
-  ActRevokeGranteesResult,
+  SocUploadResponseMessage,
+  SocUploadResult,
+  UploadFilesOptions,
+  UploadInput,
+  UploadOptions,
+  UploadProgress,
+  UploadResult,
 } from "./types"
 import {
+  AppMetadataSchema,
   IframeToParentMessageSchema,
   ParentToIframeMessageSchema,
-  AppMetadataSchema,
   PermissionsSchema,
 } from "./types"
-import { EthAddress, Identifier, PrivateKey, Topic } from "@ethersphere/bee-js"
 import { generatedAvatar } from "./utils/avatar"
-import { uint8ArrayToHex, webBytes } from "./utils/hex"
 import { collectionPath } from "./utils/collection"
-import { PERMISSIONS_POPUP_MAX_MS, untilPopupClosed } from "./utils/popup"
-import { buildAuthUrl } from "./utils/url"
-import { MAX_TIMER_DELAY_MS, TimeoutError, withTimeout } from "./utils/promise"
-import { uploadSourceIdleTimeout } from "./utils/stream-deadline"
-import {
-  folderFileSource,
-  openBlobSource,
-  openPieceSource,
-  type PieceSource,
-} from "./utils/piece-source"
-import { Data } from "./client/data"
-import { FileNamespace } from "./client/file"
-import { Collection } from "./client/collection"
-import { ChunkNamespace } from "./client/chunk"
-import { Soc } from "./client/soc"
-import { Messaging } from "./client/messaging"
-import { Feed } from "./client/feed"
-import { Grantee } from "./client/grantee"
-import { Stamp } from "./client/stamp"
-import { DriveNamespace } from "./client/drive"
-import { Connectivity } from "./client/connectivity"
-import { Status } from "./client/status"
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   QUEUED_SILENCE_TIMEOUT_MS,
   STREAM_IDLE_TIMEOUT_MS,
   STREAM_SOURCE_DEADLINE_SLACK_MS,
 } from "./utils/constants"
+import { uint8ArrayToHex, webBytes } from "./utils/hex"
+import {
+  type PieceSource,
+  folderFileSource,
+  openBlobSource,
+  openPieceSource,
+} from "./utils/piece-source"
+import { PERMISSIONS_POPUP_MAX_MS, untilPopupClosed } from "./utils/popup"
+import { MAX_TIMER_DELAY_MS, TimeoutError, withTimeout } from "./utils/promise"
+import { uploadSourceIdleTimeout } from "./utils/stream-deadline"
+import { buildAuthUrl } from "./utils/url"
+
 const DEFAULT_INITIALIZATION_TIMEOUT_MS = 30000
 /** How many pieces a streaming download asks the proxy for ahead of its reader */
 const DOWNLOAD_READ_AHEAD_PIECES = 1

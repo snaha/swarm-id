@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The JSON-RPC-over-HTTP contract for this repo. A response is an answer only
  * if all three hold: a 2xx status, no JSON-RPC `error` member (which arrives
@@ -20,7 +19,6 @@
  * providers, and only this one maps the deadline onto {@link TimeoutError},
  * which is the published library's discriminator.
  */
-
 import { TimeoutError } from "./promise"
 
 /** A workable deadline for a chain read over a public RPC. */

@@ -1,21 +1,20 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The streaming upload and download paths against a real node: what Bee stores
  * from a stream must be what it serves through its own `/bytes` API, and a
  * stream read back must be the bytes that went in.
  */
-
-import { describe, it, expect, beforeAll, inject } from "vitest"
 import type { Bee } from "@ethersphere/bee-js"
+import { beforeAll, describe, expect, inject, it } from "vitest"
+
+import { STREAM_PIECE_SIZE, rechunk } from "../../src/proxy/chunking"
+import { openDataStream } from "../../src/proxy/download-data"
 import {
+  type UploadTarget,
   uploadData,
   uploadDataStream,
-  type UploadTarget,
 } from "../../src/proxy/upload"
-import { openDataStream } from "../../src/proxy/download-data"
-import { rechunk, STREAM_PIECE_SIZE } from "../../src/proxy/chunking"
 import { createClusterContext } from "./cluster"
 
 const MAX_CHUNK = 4096

@@ -1,10 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
+import type { ConnectionInfo } from "../types"
 import { generatedAvatar } from "./avatar"
 import { connectionInfoEqual } from "./connection-info"
-import type { ConnectionInfo } from "../types"
 
 const IDENTITY = {
   id: "0x1111111111111111111111111111111111111111",

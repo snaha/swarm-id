@@ -1,12 +1,10 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The leader's side of the uploads that other contexts of its browser run on
  * its slots (#1178): who has one open, and until when a slot granted to it
  * can still be stamped on.
  */
-
 import { LEASE_STOP_MS } from "./bus-lease"
 import type { FailureReason, SlotMessage } from "./slot-messages"
 

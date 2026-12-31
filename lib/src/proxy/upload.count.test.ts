@@ -1,23 +1,22 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Every chunk an upload sends is counted on the target's counter (#932), so
  * the proxy can tell the dApp what a write cost. The count is checked against
  * what actually left: the chunks handed to Bee in stamper mode, the requests
  * the gateway saw in subsidised mode.
  */
+import { Identifier, PrivateKey } from "@ethersphere/bee-js"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi, afterEach } from "vitest"
-import { PrivateKey, Identifier } from "@ethersphere/bee-js"
+import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
 import {
+  type ChunkCounter,
+  type UploadTarget,
   uploadChunk,
   uploadData,
   uploadSOC,
-  type ChunkCounter,
-  type UploadTarget,
 } from "./upload"
-import { MockBee, createMockStamper } from "./feeds/epochs/test-utils"
 
 const GATEWAY = "https://gateway.example"
 const REFERENCE = "ab".repeat(32)

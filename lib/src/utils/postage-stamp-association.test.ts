@@ -1,17 +1,17 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, it, expect } from "vitest"
 import { BatchId } from "@ethersphere/bee-js"
+import { describe, expect, it } from "vitest"
+
+import {
+  TEST_BATCH_ID_2_HEX,
+  TEST_BATCH_ID_HEX,
+  createPostageStamp,
+} from "../test-fixtures"
 import {
   resolveStampForApp,
   stampsReachableByApp,
 } from "./postage-stamp-association"
-import {
-  TEST_BATCH_ID_HEX,
-  TEST_BATCH_ID_2_HEX,
-  createPostageStamp,
-} from "../test-fixtures"
 
 const accountBatch = new BatchId(TEST_BATCH_ID_HEX)
 const appBatch = new BatchId(TEST_BATCH_ID_2_HEX)

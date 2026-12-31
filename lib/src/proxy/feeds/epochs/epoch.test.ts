@@ -1,12 +1,11 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Unit tests for epoch structure and tree navigation
  */
+import { describe, expect, it } from "vitest"
 
-import { describe, it, expect } from "vitest"
-import { EpochIndex, lca, next, MAX_LEVEL } from "./epoch"
+import { EpochIndex, MAX_LEVEL, lca, next } from "./epoch"
 
 describe("EpochIndex", () => {
   describe("constructor", () => {

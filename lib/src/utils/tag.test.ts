@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, expect, it, vi } from "vitest"
 import type { Tag } from "@ethersphere/bee-js"
+import { describe, expect, it, vi } from "vitest"
+
 import { MockBee } from "../proxy/feeds/epochs/test-utils"
 import { createTagIfSupported, tryCreateTag } from "./tag"
 

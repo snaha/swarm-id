@@ -1,13 +1,12 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * The client's namespaces, shaped like bee-js 13 (#946): each namespace
  * method hands its arguments, every optional one included, to the flat method
  * it stands in for, and returns what that returns.
  */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { SwarmIdClient } from "../swarm-id-client"
 
 /** The client's namespace properties. */

@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { LEASE_WAIT_MS } from "./bus-lease"
 import { FakeLiveness } from "./bus-lease-test-utils"
 import { KnownHolds } from "./known-holds"

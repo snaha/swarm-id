@@ -21,9 +21,9 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import {
+    DEFAULT_SWITCH_DESCRIPTIONS,
     DRIVE_REQUEST_PRESETS,
     type DriveRequestPreset,
-    DEFAULT_SWITCH_DESCRIPTIONS,
     clientStore,
     switchRequest,
   } from '$lib/stores/client.svelte'

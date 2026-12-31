@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Pre-configured Storage Managers for Entity Types
  *
@@ -8,26 +7,26 @@
  * apps and postage stamps inline (no separate per-collection storage keys).
  * Only the accounts document and the network-settings singleton are persisted.
  */
-
 import { z } from "zod"
+
 import {
-  VersionedStorageManager,
-  createLocalStorageManager,
-  type VersionParser,
-} from "./versioned-storage"
+  LocalAccountSchemaV1,
+  type NetworkSettings,
+  NetworkSettingsSchemaV1,
+  isSignedOutAccount,
+} from "../schemas"
 import type {
   Account,
-  SyncedAccount,
   ConnectedApp,
   PostageStamp,
+  SyncedAccount,
 } from "../types"
 import { STORAGE_KEY_ACCOUNTS, STORAGE_KEY_NETWORK_SETTINGS } from "../types"
 import {
-  LocalAccountSchemaV1,
-  NetworkSettingsSchemaV1,
-  isSignedOutAccount,
-  type NetworkSettings,
-} from "../schemas"
+  type VersionParser,
+  VersionedStorageManager,
+  createLocalStorageManager,
+} from "./versioned-storage"
 
 // ============================================================================
 // Parsers (Zod transforms handle primitive → bee-js conversion)

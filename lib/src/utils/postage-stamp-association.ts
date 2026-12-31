@@ -1,7 +1,7 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { BatchId } from "@ethersphere/bee-js"
+
 import type { ConnectedApp, PostageStamp, SignedInAccount } from "../schemas"
 
 type AppGrant = Pick<ConnectedApp, "drives">

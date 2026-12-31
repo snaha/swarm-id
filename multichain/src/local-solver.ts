@@ -22,9 +22,8 @@
  *
  * Never import this from production code.
  */
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { encodeFunctionData } from "viem"
+
 import { ERC20_ABI } from "./abi"
 import { ensureBundlingDelegate, fundLocalAccount } from "./dev"
 import { devRpc } from "./dev-rpc"
@@ -35,6 +34,7 @@ import {
   decodeDeliveryInstruction,
 } from "./local-solver-protocol"
 import { MOCK_USDC_RUNTIME_BYTECODE } from "./mock-usdc-bytecode"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { getChainId } from "./rpc"
 import { type MultichainSettings, gnosisMainnetSettings } from "./settings"
 

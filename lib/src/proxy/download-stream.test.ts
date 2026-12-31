@@ -1,22 +1,21 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * `openDataStream` walks the tree depth-first and fetches no further ahead of
  * the reader than the next batch of each level, so a large file is never held
  * whole.
  */
+import { describe, expect, it, vi } from "vitest"
 
-import { describe, it, expect, vi } from "vitest"
-import { uploadData, type UploadTarget } from "./upload"
-import { downloadDataWithChunkAPI, openDataStream } from "./download-data"
-import { CHUNK_SIZE } from "./chunking"
 import { DEFAULT_DOWNLOAD_CONCURRENCY } from "../chunk"
+import { CHUNK_SIZE } from "./chunking"
+import { downloadDataWithChunkAPI, openDataStream } from "./download-data"
 import {
   MockBee,
   MockChunkStore,
   createMockStamper,
 } from "./feeds/epochs/test-utils"
+import { type UploadTarget, uploadData } from "./upload"
 
 // References an intermediate chunk holds: 32-byte plain, 64-byte encrypted
 const PLAIN_REFS_PER_CHUNK = 128

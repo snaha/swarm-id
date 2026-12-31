@@ -1,9 +1,9 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { BatchId, Bee, PrivateKey } from "@ethersphere/bee-js"
+
 import { NUM_BUCKETS } from "../utils/batch-utilization"
-import { readPartitionState, type StatePointer } from "./partition-state"
+import { type StatePointer, readPartitionState } from "./partition-state"
 import { SYNC_READ_TIMEOUT_MS } from "./timing-constants"
 
 /**

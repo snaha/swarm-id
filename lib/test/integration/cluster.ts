@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Helpers for integration tests that run against a live local Bee cluster
  * started with `@snaha/bee-compose` (see `pnpm dev:cluster:start`).
@@ -10,8 +9,7 @@
  * instead build a plain bee-js `Stamper` from the queen node's well-known
  * dev key, which is enough to exercise the library's real Swarm operations.
  */
-
-import { Bee, BatchId, Stamper } from "@ethersphere/bee-js"
+import { BatchId, Bee, Stamper } from "@ethersphere/bee-js"
 
 /** Queen Bee API exposed by bee-compose. */
 export const QUEEN_URL = "http://localhost:1633"

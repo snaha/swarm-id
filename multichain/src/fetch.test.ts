@@ -1,15 +1,14 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Where the retry boundary sits. The rotation is the package's answer to a
  * flaky public endpoint, so what does and does not cross it is the whole
  * behaviour of this module.
  */
-
-import { RollingValueProvider } from "./rolling-value-provider"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 import { jsonRpc, jsonRpcOrUndefined } from "./fetch"
+import { RollingValueProvider } from "./rolling-value-provider"
 import { gnosisMainnetSettings } from "./settings"
 
 const FIRST = "https://first.example"

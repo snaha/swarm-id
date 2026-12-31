@@ -17,6 +17,9 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { clientStore } from './client.svelte'
+import { logStore } from './log.svelte'
+
 const SUBSIDISED_GATEWAY_STORAGE_KEY = 'swarm-id-demo-subsidised-gateway'
 
 const hoisted = vi.hoisted(() => {
@@ -91,9 +94,6 @@ vi.mock('@snaha/swarm-id', () => ({
 vi.mock('$lib/utils/environment', () => ({
   resolveProxyOrigin: () => 'https://id.example',
 }))
-
-import { clientStore } from './client.svelte'
-import { logStore } from './log.svelte'
 
 const { GATEWAY_URL, instances, control, storage } = hoisted
 

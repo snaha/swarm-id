@@ -1,6 +1,5 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 /**
  * Account-bus signaling and relay server (docs/Account-Bus.md, phase 2).
  *
@@ -23,16 +22,16 @@
  * The same process answers one plain HTTP request that has nothing to do with
  * the bus: the payment rail's keyed quote (`relay-quote.ts`).
  */
-
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import { randomUUID } from 'node:crypto'
-import { WebSocketServer, WebSocket } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
+
 import {
   ClientMessageSchema,
+  WS_CLOSE_JOIN_TIMEOUT,
   WS_CLOSE_POLICY_VIOLATION,
   WS_CLOSE_TRY_AGAIN_LATER,
-  WS_CLOSE_JOIN_TIMEOUT,
 } from './protocol'
 import type { ServerMessage } from './protocol'
 import { RELAY_QUOTE_PATH, handleRelayQuote } from './relay-quote'

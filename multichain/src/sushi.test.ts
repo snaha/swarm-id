@@ -1,8 +1,8 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
-import { describe, expect, it } from "vitest"
 import { decodeFunctionData, parseAbi } from "viem"
+import { describe, expect, it } from "vitest"
+
 import { gnosisMainnetSettings } from "./settings"
 import {
   buildExactInputSwapData,

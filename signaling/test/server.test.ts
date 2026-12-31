@@ -1,20 +1,18 @@
 // Copyright 2026 The Swarm Authors. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-
 import type { Server } from 'node:http'
 import { createConnection } from 'node:net'
 import type { Socket } from 'node:net'
-
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket as WS } from 'ws'
 
-import { createSignalingServer } from '../src/server'
-import type { SignalingServer } from '../src/server'
 import {
   WS_CLOSE_JOIN_TIMEOUT,
   WS_CLOSE_POLICY_VIOLATION,
   WS_CLOSE_TRY_AGAIN_LATER,
 } from '../src/protocol'
+import { createSignalingServer } from '../src/server'
+import type { SignalingServer } from '../src/server'
 
 /** Bound on a wait for a message the server should send within a tick or two. */
 const MESSAGE_TIMEOUT_MS = 2000

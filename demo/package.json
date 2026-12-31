@@ -25,6 +25,7 @@
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@swarm-id/eslint-rules": "workspace:*",
     "@tailwindcss/vite": "4.3.0",
+    "@trivago/prettier-plugin-sort-imports": "6.0.2",
     "clsx": "2.1.1",
     "eslint": "10.9.1",
     "eslint-config-prettier": "10.1.8",

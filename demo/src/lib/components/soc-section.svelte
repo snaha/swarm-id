@@ -4,23 +4,25 @@
 -->
 
 <script lang="ts">
+  import { uint8ArrayToHex } from '@snaha/swarm-id'
+
+  import { Button } from '$lib/components/ui/button'
   import {
     Card,
     CardContent,
+    CardDescription,
     CardHeader,
     CardTitle,
-    CardDescription,
   } from '$lib/components/ui/card'
   import { Input } from '$lib/components/ui/input'
-  import { Textarea } from '$lib/components/ui/textarea'
-  import { Button } from '$lib/components/ui/button'
-  import { uint8ArrayToHex } from '@snaha/swarm-id'
-  import AsyncButton from './async-button.svelte'
   import { Separator } from '$lib/components/ui/separator'
-  import ResultDisplay from './result-display.svelte'
-  import type { ResultData } from './result-types'
+  import { Textarea } from '$lib/components/ui/textarea'
   import { clientStore } from '$lib/stores/client.svelte'
   import { logStore } from '$lib/stores/log.svelte'
+
+  import AsyncButton from './async-button.svelte'
+  import ResultDisplay from './result-display.svelte'
+  import type { ResultData } from './result-types'
 
   const IDENTIFIER_LENGTH = 64
   const OWNER_LENGTH = 40
