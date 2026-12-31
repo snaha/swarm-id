@@ -5,13 +5,7 @@
  * Types for Sequential Feeds
  */
 
-import type {
-  Bee,
-  EthAddress,
-  Topic,
-  PrivateKey,
-  BeeRequestOptions,
-} from "@ethersphere/bee-js"
+import type { EthAddress, Topic, BeeRequestOptions } from "@ethersphere/bee-js"
 import type { ChunkDownloader } from "../../download-data"
 import type { ChunkStamper } from "../../upload"
 
@@ -27,17 +21,6 @@ export interface SequentialFeedOptions {
 
   /** Feed owner address */
   owner: EthAddress
-}
-
-/**
- * Options for creating a sequential feed writer
- */
-export interface SequentialFeedWriterOptions extends SequentialFeedOptions {
-  /** The writer uploads as well as reads, so it needs the whole client */
-  bee: Bee
-
-  /** Private key for signing chunks */
-  signer: PrivateKey
 }
 
 /**

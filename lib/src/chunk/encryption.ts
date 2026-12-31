@@ -5,7 +5,6 @@ import { keccak256 } from "@ethersphere/core-sdk"
 import { webBytes } from "../utils/hex"
 
 export const KEY_LENGTH = 32
-export const REFERENCE_SIZE = 64
 
 export type Key = Uint8Array
 

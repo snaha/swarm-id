@@ -117,6 +117,7 @@ export function counterModeEncrypt(
 
 /**
  * Counter-mode decryption (symmetric with encryption)
+ * @alias
  */
 export const counterModeDecrypt = counterModeEncrypt
 

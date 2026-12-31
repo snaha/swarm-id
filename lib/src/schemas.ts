@@ -57,10 +57,7 @@ export const FeedIndexSchema = z.preprocess(
 )
 
 export type Reference = z.infer<typeof ReferenceSchema>
-export type BatchId = z.infer<typeof BatchIdSchema>
 export type Address = z.infer<typeof AddressSchema>
-export type PrivateKey = z.infer<typeof PrivateKeySchema>
-export type CompressedPublicKey = z.infer<typeof CompressedPublicKeySchema>
 export type Identifier = z.infer<typeof IdentifierSchema>
 export type Signature = z.infer<typeof SignatureSchema>
 export type Timestamp = z.infer<typeof TimestampSchema>

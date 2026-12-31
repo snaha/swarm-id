@@ -28,13 +28,13 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:live": "vitest run --config vitest.live.config.ts",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest run --coverage",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
-    "check:all": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+    "knip": "pnpm -C .. exec knip -W lib",
+    "check:all": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test"
   },
   "keywords": [
     "swarm",
@@ -64,7 +64,6 @@
     "@rollup/plugin-commonjs": "29.0.0",
     "@rollup/plugin-json": "6.1.0",
     "@rollup/plugin-node-resolve": "16.0.3",
-    "@rollup/plugin-replace": "6.0.3",
     "@rollup/plugin-terser": "1.0.2",
     "@rollup/plugin-typescript": "12.3.0",
     "@swarm-id/eslint-rules": "workspace:*",

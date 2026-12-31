@@ -27,7 +27,6 @@ export { BasicEpochUpdater, epochSocAddress } from "./updater"
 export { makeEpochIdentifier } from "./epoch"
 
 // Convenience factory functions
-import { SyncEpochFinder } from "./finder"
 import { AsyncEpochFinder } from "./async-finder"
 import { BasicEpochUpdater } from "./updater"
 import type {
@@ -36,15 +35,6 @@ import type {
   EpochFeedOptions,
   EpochFeedWriterOptions,
 } from "./types"
-
-/**
- * Create a synchronous epoch feed finder (non-concurrent)
- *
- * @returns EpochFinder implementation
- */
-export function createSyncEpochFinder(options: EpochFeedOptions): EpochFinder {
-  return new SyncEpochFinder(options.bee, options.topic, options.owner)
-}
 
 /**
  * Create an async epoch feed finder (concurrent)

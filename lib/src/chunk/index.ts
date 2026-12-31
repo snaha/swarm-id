@@ -25,7 +25,6 @@ export {
   type Decrypter,
   type EncryptionInterface,
   KEY_LENGTH,
-  REFERENCE_SIZE,
   newChunkEncrypter,
   decryptChunkData,
   generateRandomKey,
