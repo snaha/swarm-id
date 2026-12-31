@@ -38,7 +38,7 @@
     "test:fork": "pnpm --filter @swarm-id/multichain test:fork",
     "test:devices": "pnpm --filter @swarm-id/ui test:devices",
     "test:streaming": "pnpm --filter @swarm-id/ui test:streaming",
-    "check:all": "pnpm format:check && pnpm check:versions && pnpm check:dependencies && pnpm test:audit && pnpm --filter @swarm-id/eslint-rules check:all && pnpm --filter @snaha/swarm-id check:all && pnpm --filter @swarm-id/multichain check:all && pnpm --filter @swarm-id/signaling check:all && pnpm --filter @swarm-id/ui check:all && pnpm --filter @swarm-id/demo check:all && pnpm knip",
+    "check:all": "pnpm format:check && pnpm check:versions && pnpm check:dependencies && pnpm test:audit && pnpm --filter @swarm-id/eslint-rules check:all && pnpm --filter @snaha/swarm-id check:all && pnpm --filter @swarm-id/multichain check:all && pnpm --filter @swarm-id/signaling check:all && pnpm --filter @swarm-id/ui check:all && pnpm --filter @swarm-id/demo check:all",
     "check:versions": "node --test .github/scripts/exact-versions.test.ts && node .github/scripts/check-exact-versions.ts",
     "check:dependencies": "knip --production --strict --include dependencies,unlisted,unresolved -W '!ui' -W '!demo'",
     "knip": "knip -W ui -W demo",

@@ -34,7 +34,7 @@ pnpm --filter @swarm-id/ui build    # outputs to ./build
 ## Checks & tests
 
 ```bash
-pnpm --filter @swarm-id/ui check:all   # eslint + svelte-check + vitest
+pnpm --filter @swarm-id/ui check:all   # eslint + svelte-check + knip + vitest
 pnpm --filter @swarm-id/ui test        # vitest unit tests
 pnpm --filter @swarm-id/ui test:e2e    # Playwright end-to-end tests (tests/)
 pnpm --filter @swarm-id/ui format      # prettier --write + eslint --fix
