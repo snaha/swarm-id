@@ -170,7 +170,7 @@ jobs:
         run: pnpm test
 
       # After `svelte-kit sync`, whose output it reads.
-      - name: Check for unused code (ui, demo)
+      - name: Check for unused code (all but lib)
         run: pnpm knip
 
   # On-chain tests against the baked snapshot. Its own job so it can start a

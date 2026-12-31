@@ -9,7 +9,7 @@ const SVELTE_KIT_PATHS = {
 
 /**
  * For two checks, each over its own packages (`package.json`):
- * - `pnpm knip`: `ui/` and `demo/` have no unused file, export or dependency.
+ * - `pnpm knip`: no unused file, export or dependency, in all but `lib/`.
  * - `pnpm check:dependencies`: what the shipped code of the packages others
  *   load imports is in their `dependencies`, and nothing else is.
  */

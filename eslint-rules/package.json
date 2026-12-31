@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "check:all": "pnpm typecheck"
+    "knip": "pnpm -C .. exec knip -W eslint-rules",
+    "check:all": "pnpm typecheck && pnpm knip"
   },
   "dependencies": {
     "@eslint/js": "10.0.1",
