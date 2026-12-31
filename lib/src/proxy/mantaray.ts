@@ -26,6 +26,10 @@ export function marshalManifestNode(node: MantarayNode): Promise<Uint8Array> {
   return node.marshal()
 }
 
+/**
+ * Stores one node of the tree and resolves to the reference it is stored under.
+ * `isRoot` is `true` for the last one.
+ */
 export type UploadCallback = (
   data: Uint8Array,
   isRoot: boolean,

@@ -21,6 +21,7 @@ import { isHttpUrl } from "./utils/url"
 // Network Settings Constants
 // ============================================================================
 
+/** The public gateway, used when the user has set no Bee node */
 export const DEFAULT_BEE_NODE_URL = "https://api.gateway.ethswarm.org/"
 export const DEFAULT_GNOSIS_RPC_URL = "https://xdai.fairdatasociety.org/"
 
@@ -56,14 +57,23 @@ export const FeedIndexSchema = z.preprocess(
   z.union([z.number(), z.string()]),
 )
 
+/**
+ * A Swarm reference in hex: 64 characters, or 128 when it carries the key of
+ * encrypted content
+ */
 export type Reference = z.infer<typeof ReferenceSchema>
 export type BatchId = z.infer<typeof BatchIdSchema>
+/** An Ethereum address in hex, 40 characters without `0x` */
 export type Address = z.infer<typeof AddressSchema>
 export type PrivateKey = z.infer<typeof PrivateKeySchema>
 export type CompressedPublicKey = z.infer<typeof CompressedPublicKeySchema>
+/** The identifier of a single-owner chunk in hex, 64 characters */
 export type Identifier = z.infer<typeof IdentifierSchema>
+/** A signature in hex, 130 characters */
 export type Signature = z.infer<typeof SignatureSchema>
+/** A Unix timestamp in seconds. A string where a number would lose precision */
 export type Timestamp = z.infer<typeof TimestampSchema>
+/** The index of a feed update. A string where a number would lose precision */
 export type FeedIndex = z.infer<typeof FeedIndexSchema>
 
 // ============================================================================
