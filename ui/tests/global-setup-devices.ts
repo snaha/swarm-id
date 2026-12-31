@@ -49,7 +49,12 @@ export const STREAMING_TRANSFER_SEED_FILE = 'streaming-transfer-seed.json'
 /** A cold dev server on a CI runner rendered the home page in ~10 s (#1216). */
 const WARM_UP_TIMEOUT_MS = 60_000
 
-const BROWSER_TYPES: Record<string, BrowserType> = { chromium, firefox, webkit }
+const BROWSER_TYPES: Record<string, BrowserType> = {
+  chromium,
+  firefox,
+  webkit,
+  'webkit-partitioned': webkit,
+}
 
 /**
  * Load the identity UI's home page once before any test does. The first load

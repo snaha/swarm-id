@@ -7,6 +7,21 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-30 The device suite runs in three browsers every night
+
+**Context.** CI ran the device suite in Chromium alone. #1204 had a bug that only a browser with
+apps' storage apart shows, found by running `webkit-partitioned` by hand.
+
+**Decision.** The nightly and manual runs take the whole suite in Chromium, Firefox and WebKit with
+its storage partitioned. Pull requests run Chromium alone. In CI a failed WebKit test runs once more,
+and a pass then is reported as flaky. Real Safari stays a check by hand.
+
+**Why.** Partitioned storage is a path of its own through the code, and Chromium never takes it. One
+WebKit test on every pull request was tried and dropped: it passed while the whole suite failed.
+Playwright's WebKit on Linux at times crashes its network process in the middle of the run, which
+fails whichever test is loading a page. Playwright cannot drive Safari, and the Bee cluster needs
+Docker, which GitHub's Apple silicon runners do not support.
+
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 
 **Context.** The share came from Swarm ID's own account sync: for the default drive alone, and only

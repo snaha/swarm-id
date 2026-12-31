@@ -24,16 +24,23 @@ import { PARTITIONED_ENV } from './tests/webkit-partitioned'
  *   DEVICE_BROWSERS=chromium,firefox,webkit pnpm test:devices
  *   DEVICE_BROWSERS=webkit-partitioned pnpm test:devices   # as Safari partitions
  *
- * `webkit-partitioned` is run by hand: CI does not run it (a full run takes
- * about 20 minutes). `tests/webkit-partitioned.test.ts` checks that the project
- * is partitioned at all, and is skipped in every other one.
+ * CI runs `chromium` on every occasion, `webkit-partitioned` and `firefox`
+ * nightly.
+ * `tests/webkit-partitioned.test.ts` checks that the project is partitioned at
+ * all, and runs in no other one.
  *
  * One worker: every test in a file shares the same devices.
  */
 const BROWSERS = (process.env.DEVICE_BROWSERS ?? 'chromium').split(',')
 
+/** Has a subject only where the two stores are apart. */
+const PARTITION_CHECK = '**/webkit-partitioned.test.ts'
+
 /** The whole cycle, with the protocol's waits inside it. */
 const TEST_TIMEOUT_MS = 6 * 60 * 1000
+
+/** Playwright's WebKit on Linux at times crashes its network process in a run this long. */
+const WEBKIT_CI_RETRIES = 1
 
 export default defineConfig({
   testDir: './tests',
@@ -43,7 +50,7 @@ export default defineConfig({
     '**/delete-account.test.ts',
     '**/drive-dilute-upload.test.ts',
     '**/drive-usage.test.ts',
-    '**/webkit-partitioned.test.ts',
+    PARTITION_CHECK,
   ],
   fullyParallel: false,
   workers: 1,
@@ -61,7 +68,11 @@ export default defineConfig({
   },
   projects: BROWSERS.map((name) => ({
     name,
+    testIgnore: name === 'webkit-partitioned' ? [] : [PARTITION_CHECK],
+    retries: process.env.CI && name.startsWith('webkit') ? WEBKIT_CI_RETRIES : 0,
     use: {
+      // Recording slows a long WebKit run on macOS to a second per action.
+      ...(name.startsWith('webkit') && !process.env.CI ? { trace: 'off' as const } : {}),
       ...devices[
         name === 'firefox'
           ? 'Desktop Firefox'

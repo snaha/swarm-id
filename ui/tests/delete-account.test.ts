@@ -25,6 +25,7 @@ import {
   completeCreateFlow,
   fundPostageSigner,
   gotoAccessStep,
+  installFakePasskey,
   installVirtualAuthenticator,
   postageSignerAddress,
   seedLocalChain,
@@ -135,9 +136,13 @@ test('deletes a local account', async ({ page }) => {
 
 // A passkey or wallet unlock raises its own prompt screen; once it is answered
 // the dialog has to move on to the deletion and its outcome.
-test('deletes a passkey-protected local account and shows the outcome', async ({ page }) => {
+test('deletes a passkey-protected local account and shows the outcome', async ({
+  page,
+  browserName,
+}) => {
   await seedNoChain(page)
-  await installVirtualAuthenticator(page)
+  if (browserName === 'chromium') await installVirtualAuthenticator(page)
+  else await installFakePasskey(page)
   await gotoAccessStep(page)
   await page.getByRole('button', { name: 'Confirm with passkey' }).click()
   await page.getByRole('button', { name: 'Stay local for now' }).click()

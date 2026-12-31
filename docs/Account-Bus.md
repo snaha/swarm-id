@@ -504,7 +504,7 @@ Done:
   with a written record.
 - What a device is in Safari (2026-12-18): the measurement under "What one device is" above.
   The device scenarios also run in WebKit with its storage partitioned as Safari's is
-  (`DEVICE_BROWSERS=webkit-partitioned`, `ui/tests/webkit-partitioned.ts`), by hand and not in CI.
+  (`DEVICE_BROWSERS=webkit-partitioned`, `ui/tests/webkit-partitioned.ts`), nightly in CI.
 
 Not yet written:
 
