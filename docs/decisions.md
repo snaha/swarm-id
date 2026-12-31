@@ -7,6 +7,25 @@ present and may point at an issue or PR; the reasons live here.
 
 A PR that makes or changes a decision adds the entry in the same PR.
 
+## 2026-12-31 knip checks `dependencies` against what the shipped code imports
+
+**Context.** `@swarm-id/eslint-rules` had the plugins its configs load in `devDependencies`. Inside
+the workspace everything is installed, so nothing failed and only a review noticed. In `lib` the same
+mistake would reach npm.
+
+**Decision.** `pnpm check:dependencies` runs knip in strict production mode, in CI and in
+`check:all`, over the packages others load: `lib`, `multichain`, `signaling`, `eslint-rules`. It
+fails both on an import missing from `dependencies` and on a dependency the shipped code does not
+import. `@swarm-id/signaling` is exempt in `lib`.
+
+One `knip.ts` in the root serves this and `pnpm knip`, which looks for unused code in every
+package but `lib/`.
+
+**Why.** `ui/`, `demo/` and the docs are built into static files, so where they list a package changes
+nothing. From the root knip resolves the workspace's own packages; from inside `ui/` and `demo/` it
+did not, and needed them ignored. `lib` inlines `@swarm-id/signaling`, which is
+private: as a dependency it could not be installed from npm.
+
 ## 2026-12-27 Swarm ID works out a drive's used share itself, and writes nothing for it
 
 **Context.** The share came from Swarm ID's own account sync: for the default drive alone, and only

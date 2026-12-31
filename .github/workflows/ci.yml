@@ -35,6 +35,9 @@ jobs:
       - name: Check dependency versions are exact
         run: pnpm check:versions
 
+      - name: Check shipped code imports only dependencies
+        run: pnpm check:dependencies
+
       - name: Test the dependency audit scripts
         run: pnpm test:audit
 
@@ -146,10 +149,6 @@ jobs:
         working-directory: ./ui
         run: pnpm run lint
 
-      - name: Check dependencies and unused files (ui)
-        working-directory: ./ui
-        run: pnpm knip
-
       - name: Run ui unit tests
         working-directory: ./ui
         run: pnpm test
@@ -166,13 +165,13 @@ jobs:
         working-directory: ./demo
         run: pnpm run lint
 
-      - name: Check dependencies and unused files (demo)
-        working-directory: ./demo
-        run: pnpm knip
-
       - name: Run demo unit tests
         working-directory: ./demo
         run: pnpm test
+
+      # After `svelte-kit sync`, whose output it reads.
+      - name: Check for unused code (all but lib)
+        run: pnpm knip
 
   # On-chain tests against the baked snapshot. Its own job so it can start a
   # chain without slowing the checks above, and because a failure here means
