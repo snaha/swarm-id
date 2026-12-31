@@ -105,10 +105,6 @@ export const DriveTargetSchema = z
   )
   .optional()
 
-/**
- * Erasure-coding level of an upload, Bee's `swarm-redundancy-level` (#307):
- * 0 none, 1 medium, 2 strong, 3 insane, 4 paranoid.
- */
 export const RedundancyLevelSchema = z.union([
   z.literal(0),
   z.literal(1),
@@ -117,6 +113,10 @@ export const RedundancyLevelSchema = z.union([
   z.literal(4),
 ])
 
+/**
+ * Erasure-coding level of an upload, Bee's `swarm-redundancy-level` (#307):
+ * 0 none, 1 medium, 2 strong, 3 insane, 4 paranoid.
+ */
 export type RedundancyLevel = z.infer<typeof RedundancyLevelSchema>
 
 const UploadOptionsObjectSchema = z.object({
@@ -133,6 +133,7 @@ export const UploadOptionsSchema = UploadOptionsObjectSchema.optional()
 
 export const ActPublisherSchema = z.enum(["app", "identity"])
 
+/** The key an ACT is published with: the app's own, or the account-wide sharing key */
 export type ActPublisher = z.infer<typeof ActPublisherSchema>
 
 export const ActUploadOptionsSchema = UploadOptionsObjectSchema.extend({
@@ -163,11 +164,15 @@ export const DownloadOptionsSchema = z
   })
   .optional()
 
+/** How far an upload has come, in chunks */
 export interface UploadProgress {
+  /** Chunks to send. An estimate, which can grow while the upload runs */
   total: number
+  /** Chunks sent so far */
   processed: number
 }
 
+/** How an upload is written. Every field is optional */
 export interface UploadOptions {
   /**
    * The drive to write to, by batch id, from `client.drive.list()`. Without it the
@@ -177,10 +182,20 @@ export interface UploadOptions {
   batchID?: string
   /** Pin on the user's own node. Ignored on a subsidised gateway (#752). */
   pin?: boolean
+  /**
+   * Encrypt the content. The reference is then 128 hex characters and carries the
+   * key, so whoever has it can read. Defaults to `false` for `client.data.upload`,
+   * to `true` for files, folders and `client.grantee.upload`.
+   */
   encrypt?: boolean
+  /**
+   * Encrypt the manifest of a file or folder too, so that its reference carries
+   * the key. With `encrypt: false` it is not encrypted either.
+   * @defaultValue `true`
+   */
   encryptManifest?: boolean
   /**
-   * Erasure coding (#307), Bee's `swarm-redundancy-level`: 0 none (default),
+   * Erasure coding (#307), Bee's `swarm-redundancy-level`: 0 none,
    * 1 medium, 2 strong, 3 insane, 4 paranoid. Each level adds Reed-Solomon
    * parity chunks to every batch of the content's chunks and replicas of its
    * root, so the content can be read with some chunks gone. The parity takes
@@ -189,10 +204,18 @@ export interface UploadOptions {
    * An ACT upload erasure-codes its content only. SOC and feed writes,
    * `client.chunk.upload`, `client.messaging.gsocSend` and `client.feed.createManifest` take no level: they
    * accept the option and ignore it.
+   * @defaultValue `0`
    */
   redundancyLevel?: RedundancyLevel
+  /** The Bee tag that counts this upload. Ignored on a subsidised gateway */
   tag?: number
+  /**
+   * Let the node answer once it has the chunks, and send them to the network
+   * afterwards. Without it the upload waits for the network.
+   * @defaultValue `false`
+   */
   deferred?: boolean
+  /** Called as chunks are sent */
   onProgress?: (progress: UploadProgress) => void
   /**
    * Use WebSocket for chunk upload instead of HTTP. Per-chunk stamping is used.
@@ -229,6 +252,7 @@ export type RequestOptions =
       signal?: AbortSignal
     })
   | undefined
+/** How a download is read: Bee's redundancy and ACT options */
 export type DownloadOptions = z.infer<typeof DownloadOptionsSchema>
 
 /**
@@ -242,7 +266,9 @@ export type UploadInput = Uint8Array | Blob | ReadableStream<Uint8Array>
 export interface NodeInfo {
   /** The operating mode: "dev", "light", "full" or "ultra-light" */
   beeMode: string
+  /** Whether the node has a chequebook */
   chequebookEnabled: boolean
+  /** Whether the node settles with its peers over SWAP */
   swapEnabled: boolean
 }
 
@@ -252,6 +278,7 @@ export interface NodeInfo {
  * stream has gone unread for the idle deadline.
  */
 export interface DataDownload {
+  /** The bytes, in order */
   stream: ReadableStream<Uint8Array>
   /** The content's length in bytes */
   size: number
@@ -291,6 +318,7 @@ export interface UploadFilesOptions extends Pick<
 export interface CollectionFileInput {
   /** Path inside the folder, `/`-separated, no leading slash */
   path: string
+  /** The file's content */
   file: Blob
 }
 
@@ -320,44 +348,63 @@ export const CollectionFileSchema = z.object({
 })
 export type CollectionFile = z.infer<typeof CollectionFileSchema>
 
-/** One file of a listed folder. `reference` is readable with `client.data.download` */
 export const CollectionEntrySchema = z.object({
   path: z.string(),
   reference: ReferenceSchema,
   contentType: z.string().optional(),
 })
+/** One file of a listed folder. `reference` is readable with `client.data.download` */
 export type CollectionEntry = z.infer<typeof CollectionEntrySchema>
+/** How `client.grantee.upload` writes */
 export interface ActUploadOptions extends UploadOptions {
+  /**
+   * Store the ACT and its history unencrypted, so that a Bee node can read them.
+   * Their references are then 64 hex characters.
+   * @defaultValue `false`
+   */
   beeCompatible?: boolean
   /**
-   * Which of the user's keys publishes the ACT (default `"app"`, the
-   * origin-bound app key). `"identity"` publishes with the account-wide
+   * Which of the user's keys publishes the ACT: `"app"` is the
+   * origin-bound app key. `"identity"` publishes with the account-wide
    * sharing key, so any of the user's apps can manage the grantees later.
+   * @defaultValue `"app"`
    */
   publisher?: ActPublisher
 }
 
 /** What `client.feed.createManifest` takes besides the topic. */
 export interface FeedManifestOptions {
+  /** The feed's owner. Defaults to the app's own key */
   owner?: string
+  /** How the manifest is written. It is encrypted unless `encrypt` is `false` */
   uploadOptions?: ChunkUploadOptions & Pick<UploadOptions, "encrypt">
 }
 
 /** What `client.grantee.upload` resolves to. */
 export interface ActUploadResult {
+  /** The encrypted content, to pass to `client.grantee.download` */
   encryptedReference: string
+  /** The history of the ACT, to pass to `download`, `add` and `revoke` */
   historyReference: string
+  /** The encrypted list of grantees */
   granteeListReference: string
+  /** The publisher's compressed public key, to pass to `client.grantee.download` */
   publisherPubKey: string
+  /** The newest ACT in the history */
   actReference: string
+  /** The tag of the upload, when it has one */
   tagUid?: number
+  /** Chunks this write sent (#932), those of the ACT included */
   stampedChunks?: number
 }
 
 /** What `client.grantee.add` resolves to. */
 export interface ActAddGranteesResult {
+  /** The history reference, to pass to the next `add` or `revoke` */
   historyReference: string
+  /** The encrypted list of grantees */
   granteeListReference: string
+  /** The newest ACT in the history */
   actReference: string
   /** Chunks this write sent (#932) */
   stampedChunks?: number
@@ -365,6 +412,10 @@ export interface ActAddGranteesResult {
 
 /** What `client.grantee.revoke` resolves to. */
 export interface ActRevokeGranteesResult extends ActAddGranteesResult {
+  /**
+   * The same reference that was passed in. A former grantee can still read what
+   * was published before (#496)
+   */
   encryptedReference: string
 }
 
@@ -404,13 +455,13 @@ export const FileDataSchema = z.object({
   data: z.instanceof(Uint8Array),
 })
 
-/** Where a `batchTTL` came from: exact from the chain or Bee, a guess otherwise */
 export const BatchTTLSourceSchema = z.enum([
   "chain",
   "bee",
   "stored",
   "estimate",
 ])
+/** Where a `batchTTL` came from: exact from the chain or Bee, a guess otherwise */
 export type BatchTTLSource = z.infer<typeof BatchTTLSourceSchema>
 
 export const PostageBatchSchema = z.object({
@@ -447,19 +498,24 @@ export const PostageBatchSchema = z.object({
   batchTTLMeasuredAt: z.number().optional(),
 })
 
+/** What an upload resolves to */
 export type UploadResult = z.infer<typeof UploadResultSchema>
+/** What `upload` of a `SOCWriter` resolves to */
 export type SocUploadResult = z.infer<typeof SocUploadResultSchema>
+/** What `rawUpload` of a `SOCWriter` resolves to */
 export type SocRawUploadResult = z.infer<typeof SocRawUploadResultSchema>
+/** A downloaded file: its name and its bytes */
 export type FileData = z.infer<typeof FileDataSchema>
+/** A postage batch, the prepaid storage behind a drive */
 export type PostageBatch = z.infer<typeof PostageBatchSchema>
 
 export const DriveKindSchema = z.enum(["regular", "scratch"])
+/**
+ * `regular` keeps what is written and refuses more once full. `scratch` overwrites
+ * its oldest data instead.
+ */
 export type DriveKind = z.infer<typeof DriveKindSchema>
 
-/**
- * One partition's share of a drive (#772, #334). Every figure is in payload
- * bytes of encrypted saves at the asked erasure-coding level
- */
 export const PartitionCapacitySchema = z.object({
   partition: z.number().int().min(0),
   /** What the partition holds when empty */
@@ -476,8 +532,15 @@ export const PartitionCapacitySchema = z.object({
    */
   leftBytes: z.number(),
 })
+/**
+ * One partition's share of a drive (#772, #334). Every figure is in payload
+ * bytes of encrypted saves at the asked erasure-coding level
+ */
 export type PartitionCapacity = z.infer<typeof PartitionCapacitySchema>
 
+export const DriveCapacitySchema = PartitionCapacitySchema.extend({
+  partitions: z.array(PartitionCapacitySchema),
+})
 /**
  * How much a drive holds and has left for this device (#772, #334): the
  * figures of the partition it writes to, the one it holds or else the one it
@@ -485,12 +548,8 @@ export type PartitionCapacity = z.infer<typeof PartitionCapacitySchema>
  * not this device's. `partitions` lists every partition whose counter could
  * be read, this one included.
  */
-export const DriveCapacitySchema = PartitionCapacitySchema.extend({
-  partitions: z.array(PartitionCapacitySchema),
-})
 export type DriveCapacity = z.infer<typeof DriveCapacitySchema>
 
-/** One drive the app was granted (#862), as `client.drive.list()` reports it */
 export const DriveSchema = PostageBatchSchema.extend({
   // An identity site newer than this client may report a kind it does not
   // know. Read it as scratch, the kind that promises nothing, rather than
@@ -512,6 +571,7 @@ export const DriveSchema = PostageBatchSchema.extend({
    */
   partition: z.number().int().min(0).optional(),
 })
+/** One drive the app was granted (#862), as `client.drive.list()` reports it */
 export type Drive = z.infer<typeof DriveSchema>
 
 /** Which drive a call that takes no upload options writes to */
@@ -532,41 +592,41 @@ export type CapacityReadOptions = Pick<
 const DESCRIPTION_MAX_LENGTH = 120
 const DRIVE_REQUEST_MAX_ROWS = 8
 
-/**
- * One drive an app suggests at connect (#862, #1009), shown as a row of the
- * picker. The user may leave any row empty, or change the drive later: the
- * app finds out from `client.drive.list()` and asks again with `requestPermissions()`.
- */
 export const DriveRequirementSchema = z.object({
   kind: DriveKindSchema,
   /** Helper text under the row, e.g. "Used to store your messages" */
   description: z.string().trim().max(DESCRIPTION_MAX_LENGTH).optional(),
 })
+/**
+ * One drive an app suggests at connect (#862, #1009), shown as a row of the
+ * picker. The user may leave any row empty, or change the drive later: the
+ * app finds out from `client.drive.list()` and asks again with `requestPermissions()`.
+ */
 export type DriveRequirement = z.infer<typeof DriveRequirementSchema>
 
+export const DriveRequestSchema = z.union([
+  z.literal("all"),
+  z.array(DriveRequirementSchema).max(DRIVE_REQUEST_MAX_ROWS),
+])
 /**
  * What an app asks for at connect: `"all"` for every drive the account has
  * and will add, or the drives it needs, one row each — regular ones first,
  * then scratch. The user may leave any row empty. An empty list opts out of
  * drives. Absent, the app gets the account default.
  */
-export const DriveRequestSchema = z.union([
-  z.literal("all"),
-  z.array(DriveRequirementSchema).max(DRIVE_REQUEST_MAX_ROWS),
-])
 export type DriveRequest = z.infer<typeof DriveRequestSchema>
 
-/**
- * A sharing switch an app asks for: `true`, or with the text shown under the
- * switch, saying what the app does with it (#1031), e.g. "To show contacts
- * saved by other apps."
- */
 const SwitchRequestSchema = z.union([
   z.literal(true),
   z.object({
     description: z.string().trim().max(DESCRIPTION_MAX_LENGTH).optional(),
   }),
 ])
+/**
+ * A sharing switch an app asks for: `true`, or with the text shown under the
+ * switch, saying what the app does with it (#1031), e.g. "To show contacts
+ * saved by other apps."
+ */
 export type SwitchRequest = z.infer<typeof SwitchRequestSchema>
 
 /**
@@ -587,28 +647,36 @@ export type Permissions = z.infer<typeof PermissionsSchema>
 export const PermissionNameSchema = z.enum(["dataSharing", "writeAccess"])
 export type PermissionName = z.infer<typeof PermissionNameSchema>
 
+export const AppPermissionsSchema = z.object({
+  dataSharing: z.boolean(),
+  writeAccess: z.boolean(),
+})
 /**
  * What the app holds of the account-wide sharing key right now (#885): each
  * switch is off until turned on for the app (#998). `writeAccess` is never on
  * without `dataSharing`.
  */
-export const AppPermissionsSchema = z.object({
-  dataSharing: z.boolean(),
-  writeAccess: z.boolean(),
-})
 export type AppPermissions = z.infer<typeof AppPermissionsSchema>
 
 // ============================================================================
 // SOC Types
 // ============================================================================
 
+/** A single-owner chunk, checked against its owner and address */
 export interface SingleOwnerChunk {
+  /** The whole chunk: identifier, signature, span and payload */
   data: Uint8Array
+  /** What names the chunk among its owner's */
   identifier: Identifier
+  /** The owner's signature */
   signature: Signature
+  /** The length of the payload in bytes */
   span: number
+  /** The content */
   payload: Uint8Array
+  /** Where the chunk is stored, from its owner and identifier */
   address: Reference
+  /** The address that signed it */
   owner: Address
 }
 
@@ -714,6 +782,7 @@ export interface EpochFeedDownloadOptions {
   encryptionKey?: Uint8Array | string
 }
 
+/** How a `FeedWriter` writes an update */
 export interface EpochFeedUploadOptions {
   /** Unix timestamp (seconds). */
   at?: bigint | number | string
@@ -724,7 +793,10 @@ export interface EpochFeedUploadOptions {
   batchID?: string
   /** Optional upload options for the payload upload. */
   uploadOptions?: UploadOptions
-  /** Whether to encrypt payload uploads (defaults to true). */
+  /**
+   * Whether to encrypt payload uploads.
+   * @defaultValue `true`
+   */
   encrypt?: boolean
   /** Optional encryption key for encrypted feed updates. */
   encryptionKey?: Uint8Array | string
@@ -735,6 +807,10 @@ export interface EpochFeedUploadOptions {
   }
 }
 
+/**
+ * What a `FeedReader` finds when it reads the content. Without an update, every
+ * field is absent.
+ */
 export interface EpochFeedDownloadPayloadResult {
   /** Downloaded payload, if available. */
   payload?: Uint8Array
@@ -744,6 +820,10 @@ export interface EpochFeedDownloadPayloadResult {
   encryptionKey?: string
 }
 
+/**
+ * What a `FeedReader` finds when it reads the reference. Without an update, every
+ * field is absent.
+ */
 export interface EpochFeedDownloadReferenceResult {
   /** Swarm reference (hex), if found. */
   reference?: Reference
@@ -751,6 +831,7 @@ export interface EpochFeedDownloadReferenceResult {
   encryptionKey?: string
 }
 
+/** What a `FeedWriter` resolves to after an update */
 export interface EpochFeedUploadResult {
   /** Chunks this write sent (#932); absent from an identity site older than the field */
   stampedChunks?: number
@@ -848,9 +929,15 @@ export interface SequentialFeedUpdateOptions {
   index?: FeedIndex | bigint
   /** Timestamp (seconds) used for lookup or payload timestamp. */
   at?: Timestamp | bigint
-  /** Whether payload is prefixed with timestamp (default true). */
+  /**
+   * Whether payload is prefixed with timestamp.
+   * @defaultValue `true`
+   */
   hasTimestamp?: boolean
-  /** Timeout (ms) for sequential index lookups (default 2000). */
+  /**
+   * Timeout (ms) for sequential index lookups.
+   * @defaultValue `2000`
+   */
   lookupTimeoutMs?: number
 }
 
@@ -989,6 +1076,7 @@ export const AuthStatusSchema = z.object({
   origin: z.string().optional(),
 })
 
+/** Whether this app has a session */
 export type AuthStatus = z.infer<typeof AuthStatusSchema>
 
 // ============================================================================
@@ -1002,6 +1090,15 @@ export const UploadModeSchema = z.enum([
 ])
 
 export type UploadMode = z.infer<typeof UploadModeSchema>
+
+export const UploadUnavailableReasonSchema = z.enum([
+  "no-stamp",
+  "stamper-failed",
+  "stamp-expired",
+  "stamp-not-usable",
+  "stamp-warming-up",
+  "no-account-bus",
+])
 
 /**
  * Why a session cannot upload, when `uploadMode` is `"unavailable"`.
@@ -1019,33 +1116,25 @@ export type UploadMode = z.infer<typeof UploadModeSchema>
  *   stored record says the node does not have the batch (`exists: false`) or
  *   cannot use it (`usable: false`). Opening the drive in the identity UI
  *   refreshes the record from the chain (#765).
+ * - `stamp-warming-up` — the batch is younger than the ten blocks Bee waits
+ *   before stamping with one (#924)
  * - `no-account-bus` — the drive is shared between the account's devices, and
  *   this session cannot reach them: the identity site was built with no
  *   signaling server. Who writes where is agreed over that connection, so
  *   without it nothing is written. A server that cannot be reached is not
  *   reported here in advance: the upload itself fails with this reason.
  */
-export const UploadUnavailableReasonSchema = z.enum([
-  "no-stamp",
-  "stamper-failed",
-  "stamp-expired",
-  "stamp-not-usable",
-  /** The batch is younger than the ten blocks Bee waits before stamping with one (#924) */
-  "stamp-warming-up",
-  "no-account-bus",
-])
-
 export type UploadUnavailableReason = z.infer<
   typeof UploadUnavailableReasonSchema
 >
+
+export const AvatarSourceSchema = z.enum(["generated"])
 
 /**
  * Where an avatar image came from. Only `generated` — derived from the
  * identity id — exists today; a union so another kind of image could be
  * added without reshaping the value.
  */
-export const AvatarSourceSchema = z.enum(["generated"])
-
 export type AvatarSource = z.infer<typeof AvatarSourceSchema>
 
 export const AvatarSchema = z.object({
@@ -1058,6 +1147,7 @@ export const AvatarSchema = z.object({
   url: z.string(),
 })
 
+/** An identity's image */
 export type Avatar = z.infer<typeof AvatarSchema>
 
 /** The dApp-visible identity, shared by the snapshot and the wire message. */
@@ -1151,6 +1241,7 @@ export const ConnectionInfoSchema = z.object({
   ownBeeNode: z.literal(true).optional(),
 })
 
+/** What the app knows of its session: who is connected and what it may do */
 export type ConnectionInfo = z.infer<typeof ConnectionInfoSchema>
 
 // ============================================================================
@@ -1180,6 +1271,10 @@ export const AppMetadataSchema = z.object({
     ),
 })
 
+/**
+ * How the app introduces itself on the connect screen. The icon is an SVG or PNG
+ * `data:` URL of at most 4 KB.
+ */
 export type AppMetadata = z.infer<typeof AppMetadataSchema>
 
 // ============================================================================
@@ -1200,24 +1295,57 @@ export const ButtonConfigSchema = z
   })
   .optional()
 
+/**
+ * How the connect button looks. The button is painted inside the cross-origin
+ * iframe, where the page's own CSS cannot reach it.
+ */
 export interface ButtonConfig {
-  connectText?: string // Default: "🔐 Login with Swarm ID"
-  disconnectText?: string // Default: "🔓 Disconnect from Swarm ID"
-  loadingText?: string // Default: "⏳ Loading..."
-  backgroundColor?: string // Default: "#dd7200" (connect), "#666" (disconnect)
-  color?: string // Default: "white"
-  borderRadius?: string // Default: "0", applied to iframe
-  // Typography, so the button can match the embedding page: the button is
-  // painted inside the cross-origin iframe, where the page's own CSS cannot
-  // reach it. A font stack falls back the way it always does — the browser
-  // reads it left to right and takes the first family that resolves, which
-  // here means the first one available to the IFRAME, not to the parent page.
-  fontFamily?: string // CSS font-family. Default: the iframe's own font
-  fontSize?: string // CSS font-size. Default: "14px"
+  /**
+   * Text of the connect button
+   * @defaultValue `"🔐 Login with Swarm ID"`
+   */
+  connectText?: string
+  /**
+   * Text of the disconnect button
+   * @defaultValue `"🔓 Disconnect from Swarm ID"`
+   */
+  disconnectText?: string
+  /**
+   * Text while the state is not known yet
+   * @defaultValue `"⏳ Loading..."`
+   */
+  loadingText?: string
+  /** CSS background color. Default: "#dd7200" to connect, "#666" to disconnect */
+  backgroundColor?: string
+  /**
+   * CSS text color
+   * @defaultValue `"white"`
+   */
+  color?: string
+  /**
+   * CSS border-radius of the button and the iframe
+   * @defaultValue `"0"`
+   */
+  borderRadius?: string
+  /**
+   * CSS font-family. The iframe resolves it, so a font only the page loads is
+   * not available. Default: the iframe's own font
+   */
+  fontFamily?: string
+  /**
+   * CSS font-size. Without `containerId` the iframe is 300×50 px and clips a
+   * larger button.
+   * @defaultValue `"14px"`
+   */
+  fontSize?: string
   // A number too, since that is how a CSS weight is usually written. Without
   // it a plain-JS caller's `fontWeight: 500` fails outgoing validation at
   // `initialize()` as a bare "Invalid message format".
-  fontWeight?: string | number // CSS font-weight. Default: "600"
+  /**
+   * CSS font-weight
+   * @defaultValue `"600"`
+   */
+  fontWeight?: string | number
 }
 
 // ============================================================================
@@ -2000,6 +2128,23 @@ export const UploadProgressMessageSchema = z.object({
   processed: z.number(),
 })
 
+export const SwarmIdErrorCodeSchema = z.enum([
+  "not-authenticated",
+  "upload-unavailable",
+  "drive-not-granted",
+  "permission-denied",
+  "partition-contended",
+  "lease-lost",
+  "bee-rejected",
+  "network",
+  "timeout",
+  "aborted",
+  "invalid-request",
+  "invalid-state",
+  "init-failed",
+  "popup-blocked",
+  "internal",
+])
 /**
  * Why a request failed, as a dApp can branch on it (#761). `error.message`
  * carries the text as before; the code is the stable part.
@@ -2021,6 +2166,7 @@ export const UploadProgressMessageSchema = z.object({
  * - `network` — the request never got a response (a CORS preflight refusal
  *   shows as this)
  * - `timeout` — a deadline: the proxy's, or the client's round trip
+ * - `aborted` — the call's own `signal` aborted it
  * - `invalid-request` — the message or an argument failed validation
  * - `invalid-state` — the client cannot take the call in its current state:
  *   `initialize()` has not resolved, was already called, or `destroy()` ran;
@@ -2033,26 +2179,8 @@ export const UploadProgressMessageSchema = z.object({
  *   opens (not called from a user gesture, or a blocker)
  * - `internal` — anything else, message preserved
  */
-export const SwarmIdErrorCodeSchema = z.enum([
-  "not-authenticated",
-  "upload-unavailable",
-  "drive-not-granted",
-  "permission-denied",
-  "partition-contended",
-  "lease-lost",
-  "bee-rejected",
-  "network",
-  "timeout",
-  "aborted",
-  "invalid-request",
-  "invalid-state",
-  "init-failed",
-  "popup-blocked",
-  "internal",
-])
 export type SwarmIdErrorCode = z.infer<typeof SwarmIdErrorCodeSchema>
 
-/** The fields of a `SwarmIdError` as they cross the bridge */
 export const WireErrorSchema = z.object({
   error: z.string(),
   // Degrade, never drop: the client ships in dApps and meets whatever the
@@ -2066,6 +2194,7 @@ export const WireErrorSchema = z.object({
   beeMessage: z.string().optional(),
   url: z.string().optional(),
 })
+/** The fields of a `SwarmIdError` as they cross the bridge */
 export type WireError = z.infer<typeof WireErrorSchema>
 
 export const ErrorMessageSchema = WireErrorSchema.extend({
@@ -2660,10 +2789,25 @@ export type PopupToIframeMessage = z.infer<typeof PopupToIframeMessageSchema>
 // Client Configuration
 // ============================================================================
 
+/** What `new SwarmIdClient()` takes */
 export interface ClientOptions {
+  /** The origin of the Swarm ID site, e.g. `https://swarm-id.snaha.net` */
   iframeOrigin: string
+  /**
+   * The path of the proxy page there
+   * @defaultValue `"/proxy"`
+   */
   iframePath?: string
+  /**
+   * How long a call may take, in milliseconds. A call's own
+   * `requestOptions.timeout` replaces it.
+   * @defaultValue `30000`
+   */
   timeout?: number
+  /**
+   * How long `initialize()` may take, in milliseconds
+   * @defaultValue `30000`
+   */
   initializationTimeout?: number
   /**
    * Invoked whenever the dApp-visible ConnectionInfo changes (identity rename,
@@ -2682,10 +2826,20 @@ export interface ClientOptions {
    * changes alone, without sifting them out of every connection change.
    */
   onDrivesChange?: () => void
-  popupMode?: "popup" | "window" // Default: 'window'
+  /**
+   * `"popup"` opens a sized window to connect in, `"window"` a full browser tab.
+   * @defaultValue `"window"`
+   */
+  popupMode?: "popup" | "window"
+  /** How the app introduces itself on the connect screen */
   metadata: AppMetadata
+  /** How the connect button looks */
   buttonConfig?: ButtonConfig
-  containerId?: string // ID of container element to place iframe in (optional)
+  /**
+   * The id of the element to put the iframe in. Without it the iframe floats over
+   * the page.
+   */
+  containerId?: string
   /**
    * What the app asks the user for on the connect screen (#862): `drives` is
    * `"all"`, or one row per drive. Without it the app writes to the account

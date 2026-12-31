@@ -20,6 +20,7 @@ export interface SwarmIdErrorDetails {
   beeMessage?: string
   /** With `bee-rejected`: the path of the request that was refused (no host) */
   url?: string
+  /** The error behind this one */
   cause?: unknown
 }
 
@@ -35,11 +36,17 @@ export interface SwarmIdErrorDetails {
  * package.
  */
 export class SwarmIdError extends Error {
+  /** Why the call failed, to branch on */
   readonly code: SwarmIdErrorCode
+  /** With `upload-unavailable`: why the session refuses to stamp */
   readonly reason?: UploadUnavailableReason
+  /** With `permission-denied`: the switch the user has to turn on */
   readonly permission?: PermissionName
+  /** With `bee-rejected`: the HTTP status Bee or the gateway answered */
   readonly status?: number
+  /** With `bee-rejected`: Bee's own message */
   readonly beeMessage?: string
+  /** With `bee-rejected`: the path of the request, without the host */
   readonly url?: string
 
   constructor(
@@ -73,6 +80,12 @@ export class SwarmIdError extends Error {
     }
   }
 
+  /**
+   * Rebuilds the error on the client side
+   *
+   * @param wire - The fields that crossed the bridge
+   * @returns The error they describe
+   */
   static fromWire(wire: WireError): SwarmIdError {
     const { error, code, ...details } = wire
     return new SwarmIdError(code, error, details)

@@ -197,6 +197,36 @@ function initDeadline(
 }
 
 /**
+ * The chunks of a client call made of two writes (#932), or `undefined` when
+ * either is unknown: a total missing a part would read as the whole cost.
+ */
+function sumChunkCounts(
+  first: number | undefined,
+  second: number | undefined,
+): number | undefined {
+  return first === undefined || second === undefined
+    ? undefined
+    : first + second
+}
+
+/** The options of a single-chunk write, as the wire carries them. */
+type ChunkWireOptions = ChunkUploadOptions & Pick<UploadOptions, "encrypt">
+
+/**
+ * A single-chunk write's options as they cross the bridge: only the fields
+ * the wire knows. Wider options assign to `ChunkUploadOptions` through a
+ * variable, and a function among them, such as `onProgress`, would make
+ * `postMessage` throw `DataCloneError`.
+ */
+function chunkWireOptions(
+  options: ChunkWireOptions | undefined,
+): ChunkWireOptions | undefined {
+  if (!options) return undefined
+  const { batchID, pin, tag, deferred, encrypt } = options
+  return { batchID, pin, tag, deferred, encrypt }
+}
+
+/**
  * Main client library for integrating Swarm ID authentication and storage capabilities
  * into web applications.
  *
@@ -227,36 +257,6 @@ function initDeadline(
  * }
  * ```
  */
-/**
- * The chunks of a client call made of two writes (#932), or `undefined` when
- * either is unknown: a total missing a part would read as the whole cost.
- */
-function sumChunkCounts(
-  first: number | undefined,
-  second: number | undefined,
-): number | undefined {
-  return first === undefined || second === undefined
-    ? undefined
-    : first + second
-}
-
-/** The options of a single-chunk write, as the wire carries them. */
-type ChunkWireOptions = ChunkUploadOptions & Pick<UploadOptions, "encrypt">
-
-/**
- * A single-chunk write's options as they cross the bridge: only the fields
- * the wire knows. Wider options assign to `ChunkUploadOptions` through a
- * variable, and a function among them, such as `onProgress`, would make
- * `postMessage` throw `DataCloneError`.
- */
-function chunkWireOptions(
-  options: ChunkWireOptions | undefined,
-): ChunkWireOptions | undefined {
-  if (!options) return undefined
-  const { batchID, pin, tag, deferred, encrypt } = options
-  return { batchID, pin, tag, deferred, encrypt }
-}
-
 export class SwarmIdClient {
   // Bee operations, in namespaces shaped like bee-js 13's (#946)
   /** Raw bytes, with no manifest: `upload`, `download`, `downloadReadable` */

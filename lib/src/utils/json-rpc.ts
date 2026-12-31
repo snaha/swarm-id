@@ -26,6 +26,7 @@ import { TimeoutError } from "./promise"
 /** A workable deadline for a chain read over a public RPC. */
 export const CHAIN_READ_TIMEOUT_MS = 10_000
 
+/** How a JSON-RPC request is bounded and named */
 export interface JsonRpcOptions {
   /** Deadline for the whole request, including the response body. */
   timeoutMs: number
@@ -38,7 +39,9 @@ export interface JsonRpcOptions {
 
 /** One call in a batch. Ids are assigned by {@link jsonRpcBatch}. */
 export interface JsonRpcRequest {
+  /** The method, e.g. `eth_call` */
   method: string
+  /** Its parameters, in order */
   params: unknown[]
 }
 

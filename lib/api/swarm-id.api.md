@@ -12,16 +12,13 @@ import { z } from 'zod';
 
 // @public
 export interface ActAddGranteesResult {
-    // (undocumented)
     actReference: string;
-    // (undocumented)
     granteeListReference: string;
-    // (undocumented)
     historyReference: string;
     stampedChunks?: number;
 }
 
-// @public (undocumented)
+// @public
 export type ActPublisher = z.infer<typeof ActPublisherSchema>;
 
 // @public (undocumented)
@@ -32,42 +29,33 @@ const ActPublisherSchema: z.ZodEnum<{
 
 // @public
 export interface ActRevokeGranteesResult extends ActAddGranteesResult {
-    // (undocumented)
     encryptedReference: string;
 }
 
-// @public (undocumented)
+// @public
 export interface ActUploadOptions extends UploadOptions {
-    // (undocumented)
     beeCompatible?: boolean;
     publisher?: ActPublisher;
 }
 
 // @public
 export interface ActUploadResult {
-    // (undocumented)
     actReference: string;
-    // (undocumented)
     encryptedReference: string;
-    // (undocumented)
     granteeListReference: string;
-    // (undocumented)
     historyReference: string;
-    // (undocumented)
     publisherPubKey: string;
-    // (undocumented)
     stampedChunks?: number;
-    // (undocumented)
     tagUid?: number;
 }
 
-// @public (undocumented)
+// @public
 export type Address = z.infer<typeof AddressSchema>;
 
 // @public (undocumented)
 const AddressSchema: z.ZodString;
 
-// @public (undocumented)
+// @public
 export type AppMetadata = z.infer<typeof AppMetadataSchema>;
 
 // @public (undocumented)
@@ -77,16 +65,16 @@ const AppMetadataSchema: z.ZodObject<{
     icon: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type AppPermissions = z.infer<typeof AppPermissionsSchema>;
 
-// @public
+// @public (undocumented)
 const AppPermissionsSchema: z.ZodObject<{
     dataSharing: z.ZodBoolean;
     writeAccess: z.ZodBoolean;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type AuthStatus = z.infer<typeof AuthStatusSchema>;
 
 // @public (undocumented)
@@ -95,7 +83,7 @@ const AuthStatusSchema: z.ZodObject<{
     origin: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type Avatar = z.infer<typeof AvatarSchema>;
 
 // @public (undocumented)
@@ -106,18 +94,18 @@ const AvatarSchema: z.ZodObject<{
     url: z.ZodString;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type AvatarSource = z.infer<typeof AvatarSourceSchema>;
 
-// @public
+// @public (undocumented)
 const AvatarSourceSchema: z.ZodEnum<{
     generated: "generated";
 }>;
 
-// @public (undocumented)
+// @public
 export type BatchTTLSource = z.infer<typeof BatchTTLSourceSchema>;
 
-// @public
+// @public (undocumented)
 const BatchTTLSourceSchema: z.ZodEnum<{
     chain: "chain";
     bee: "bee";
@@ -128,25 +116,16 @@ const BatchTTLSourceSchema: z.ZodEnum<{
 // @public
 export function buildBzzManifestNode(contentReference: string | Uint8Array): BzzManifestNodeResult;
 
-// @public (undocumented)
+// @public
 export interface ButtonConfig {
-    // (undocumented)
     backgroundColor?: string;
-    // (undocumented)
     borderRadius?: string;
-    // (undocumented)
     color?: string;
-    // (undocumented)
     connectText?: string;
-    // (undocumented)
     disconnectText?: string;
-    // (undocumented)
     fontFamily?: string;
-    // (undocumented)
     fontSize?: string;
-    // (undocumented)
     fontWeight?: string | number;
-    // (undocumented)
     loadingText?: string;
 }
 
@@ -168,27 +147,19 @@ class ChunkNamespace {
 // @public
 export type ChunkUploadOptions = Pick<UploadOptions, "batchID" | "pin" | "tag" | "deferred">;
 
-// @public (undocumented)
+// @public
 export interface ClientOptions {
-    // (undocumented)
     buttonConfig?: ButtonConfig;
-    // (undocumented)
     containerId?: string;
-    // (undocumented)
     iframeOrigin: string;
-    // (undocumented)
     iframePath?: string;
-    // (undocumented)
     initializationTimeout?: number;
-    // (undocumented)
     metadata: AppMetadata;
     onConnectionChange?: (info: ConnectionInfo) => void;
     onDrivesChange?: () => void;
     permissions?: Permissions_2;
-    // (undocumented)
     popupMode?: "popup" | "window";
     subsidisedGatewayUrl?: string;
-    // (undocumented)
     timeout?: number;
 }
 
@@ -235,10 +206,10 @@ class Collection {
     upload(files: FileList | Iterable<File | CollectionFileInput>, options?: UploadFilesOptions, requestOptions?: RequestOptions): Promise<UploadResult>;
 }
 
-// @public (undocumented)
+// @public
 export type CollectionEntry = z.infer<typeof CollectionEntrySchema>;
 
-// @public
+// @public (undocumented)
 const CollectionEntrySchema: z.ZodObject<{
     path: z.ZodString;
     reference: z.ZodString;
@@ -247,7 +218,6 @@ const CollectionEntrySchema: z.ZodObject<{
 
 // @public
 export interface CollectionFileInput {
-    // (undocumented)
     file: Blob;
     path: string;
 }
@@ -255,7 +225,7 @@ export interface CollectionFileInput {
 // @public
 export function collectionPath(file: Pick<File, "name" | "webkitRelativePath">): string;
 
-// @public (undocumented)
+// @public
 export type ConnectionInfo = z.infer<typeof ConnectionInfoSchema>;
 
 // @public (undocumented)
@@ -324,17 +294,16 @@ class Data {
 // @public
 export interface DataDownload {
     size: number;
-    // (undocumented)
     stream: ReadableStream<Uint8Array>;
 }
 
-// @public (undocumented)
+// @public
 export const DEFAULT_BEE_NODE_URL = "https://api.gateway.ethswarm.org/";
 
 // @public
 export const DEFAULT_FIT_CONFIDENCE = 0.999;
 
-// @public (undocumented)
+// @public
 export type DownloadOptions = z.infer<typeof DownloadOptionsSchema>;
 
 // @public (undocumented)
@@ -347,13 +316,13 @@ const DownloadOptionsSchema: z.ZodOptional<z.ZodObject<{
     actTimestamp: z.ZodOptional<z.ZodUnion<readonly [z.ZodNumber, z.ZodString]>>;
 }, z.core.$strip>>;
 
-// @public (undocumented)
+// @public
 export type Drive = z.infer<typeof DriveSchema>;
 
-// @public (undocumented)
+// @public
 export type DriveCapacity = z.infer<typeof DriveCapacitySchema>;
 
-// @public
+// @public (undocumented)
 const DriveCapacitySchema: z.ZodObject<{
     partition: z.ZodNumber;
     sizeBytes: z.ZodNumber;
@@ -367,7 +336,7 @@ const DriveCapacitySchema: z.ZodObject<{
     }, z.core.$strip>>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type DriveKind = z.infer<typeof DriveKindSchema>;
 
 // @public (undocumented)
@@ -384,10 +353,10 @@ class DriveNamespace {
     list(requestOptions?: RequestOptions): Promise<Drive[]>;
 }
 
-// @public (undocumented)
+// @public
 export type DriveRequest = z.infer<typeof DriveRequestSchema>;
 
-// @public
+// @public (undocumented)
 const DriveRequestSchema: z.ZodUnion<readonly [z.ZodLiteral<"all">, z.ZodArray<z.ZodObject<{
     kind: z.ZodEnum<{
         regular: "regular";
@@ -396,10 +365,10 @@ const DriveRequestSchema: z.ZodUnion<readonly [z.ZodLiteral<"all">, z.ZodArray<z
     description: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>>]>;
 
-// @public (undocumented)
+// @public
 export type DriveRequirement = z.infer<typeof DriveRequirementSchema>;
 
-// @public
+// @public (undocumented)
 const DriveRequirementSchema: z.ZodObject<{
     kind: z.ZodEnum<{
         regular: "regular";
@@ -408,7 +377,7 @@ const DriveRequirementSchema: z.ZodObject<{
     description: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 
-// @public
+// @public (undocumented)
 const DriveSchema: z.ZodObject<{
     batchID: z.ZodString;
     utilization: z.ZodNumber;
@@ -446,20 +415,20 @@ export interface EpochFeedDownloadOptions {
     encryptionKey?: Uint8Array | string;
 }
 
-// @public (undocumented)
+// @public
 export interface EpochFeedDownloadPayloadResult {
     encryptionKey?: string;
     payload?: Uint8Array;
     reference?: Reference;
 }
 
-// @public (undocumented)
+// @public
 export interface EpochFeedDownloadReferenceResult {
     encryptionKey?: string;
     reference?: Reference;
 }
 
-// @public (undocumented)
+// @public
 export interface EpochFeedUploadOptions {
     at?: bigint | number | string;
     batchID?: string;
@@ -475,7 +444,7 @@ export interface EpochFeedUploadOptions {
     uploadOptions?: UploadOptions;
 }
 
-// @public (undocumented)
+// @public
 export interface EpochFeedUploadResult {
     encryptionKey?: string;
     epoch: {
@@ -504,7 +473,7 @@ class Feed {
     makeSequentialWriter(options: SequentialFeedWriterOptions, requestOptions?: RequestOptions): SequentialFeedWriter;
 }
 
-// @public (undocumented)
+// @public
 export type FeedIndex = z.infer<typeof FeedIndexSchema>;
 
 // @public (undocumented)
@@ -512,9 +481,7 @@ const FeedIndexSchema: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodNumber, z.ZodSt
 
 // @public
 export interface FeedManifestOptions {
-    // (undocumented)
     owner?: string;
-    // (undocumented)
     uploadOptions?: ChunkUploadOptions & Pick<UploadOptions, "encrypt">;
 }
 
@@ -547,7 +514,7 @@ export interface FeedWriterOptions {
     topic: Identifier | Uint8Array | string | Topic;
 }
 
-// @public (undocumented)
+// @public
 export type FileData = z.infer<typeof FileDataSchema>;
 
 // @public (undocumented)
@@ -595,7 +562,7 @@ class Grantee {
 // @public
 export function hexToUint8Array(hexString: string): Uint8Array<ArrayBuffer>;
 
-// @public (undocumented)
+// @public
 export type Identifier = z.infer<typeof IdentifierSchema>;
 
 // @public (undocumented)
@@ -607,7 +574,7 @@ export function jsonRpcBatch(rpcUrl: string, requests: JsonRpcRequest[], options
 // @public
 export function jsonRpcCall<T>(rpcUrl: string, method: string, params: unknown[], options: JsonRpcOptions): Promise<T>;
 
-// @public (undocumented)
+// @public
 export interface JsonRpcOptions {
     label?: string;
     timeoutMs: number;
@@ -615,9 +582,7 @@ export interface JsonRpcOptions {
 
 // @public
 export interface JsonRpcRequest {
-    // (undocumented)
     method: string;
-    // (undocumented)
     params: unknown[];
 }
 
@@ -631,16 +596,14 @@ class Messaging {
 // @public
 export interface NodeInfo {
     beeMode: string;
-    // (undocumented)
     chequebookEnabled: boolean;
-    // (undocumented)
     swapEnabled: boolean;
 }
 
-// @public (undocumented)
+// @public
 export type PartitionCapacity = z.infer<typeof PartitionCapacitySchema>;
 
-// @public
+// @public (undocumented)
 const PartitionCapacitySchema: z.ZodObject<{
     partition: z.ZodNumber;
     sizeBytes: z.ZodNumber;
@@ -679,7 +642,7 @@ const PermissionsSchema: z.ZodObject<{
     }, z.core.$strip>]>>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type PostageBatch = z.infer<typeof PostageBatchSchema>;
 
 // @public (undocumented)
@@ -704,13 +667,13 @@ const PostageBatchSchema: z.ZodObject<{
     batchTTLMeasuredAt: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type RedundancyLevel = z.infer<typeof RedundancyLevelSchema>;
 
-// @public
+// @public (undocumented)
 const RedundancyLevelSchema: z.ZodUnion<readonly [z.ZodLiteral<0>, z.ZodLiteral<1>, z.ZodLiteral<2>, z.ZodLiteral<3>, z.ZodLiteral<4>]>;
 
-// @public (undocumented)
+// @public
 export type Reference = z.infer<typeof ReferenceSchema>;
 
 // @public (undocumented)
@@ -808,27 +771,20 @@ export interface SequentialFeedWriterOptions {
     topic: Identifier | Uint8Array | string | Topic;
 }
 
-// @public (undocumented)
+// @public
 export type Signature = z.infer<typeof SignatureSchema>;
 
 // @public (undocumented)
 const SignatureSchema: z.ZodString;
 
-// @public (undocumented)
+// @public
 export interface SingleOwnerChunk {
-    // (undocumented)
     address: Reference;
-    // (undocumented)
     data: Uint8Array;
-    // (undocumented)
     identifier: Identifier;
-    // (undocumented)
     owner: Address;
-    // (undocumented)
     payload: Uint8Array;
-    // (undocumented)
     signature: Signature;
-    // (undocumented)
     span: number;
 }
 
@@ -839,7 +795,7 @@ class Soc {
     makeWriter(signer?: PrivateKey | Uint8Array | string, requestOptions?: RequestOptions): SOCWriter;
 }
 
-// @public (undocumented)
+// @public
 export type SocRawUploadResult = z.infer<typeof SocRawUploadResultSchema>;
 
 // @public (undocumented)
@@ -858,7 +814,7 @@ export interface SOCReader {
     rawDownload: (identifier: Identifier | Uint8Array | string, encryptionKey?: Uint8Array | string) => Promise<SingleOwnerChunk>;
 }
 
-// @public (undocumented)
+// @public
 export type SocUploadResult = z.infer<typeof SocUploadResultSchema>;
 
 // @public (undocumented)
@@ -891,7 +847,7 @@ class Status {
 // @public
 export const STREAM_PIECE_SIZE: number;
 
-// @public (undocumented)
+// @public
 export class SwarmIdClient {
     constructor(options: ClientOptions);
     // @deprecated
@@ -987,27 +943,20 @@ export class SwarmIdClient {
 // @public
 export class SwarmIdError extends Error {
     constructor(code: SwarmIdErrorCode, message: string, details?: SwarmIdErrorDetails);
-    // (undocumented)
     readonly beeMessage?: string;
-    // (undocumented)
     readonly code: SwarmIdErrorCode;
-    // (undocumented)
     static fromWire(wire: WireError): SwarmIdError;
-    // (undocumented)
     readonly permission?: PermissionName_2;
-    // (undocumented)
     readonly reason?: UploadUnavailableReason;
-    // (undocumented)
     readonly status?: number;
     toWire(): WireError;
-    // (undocumented)
     readonly url?: string;
 }
 
-// @public (undocumented)
+// @public
 export type SwarmIdErrorCode = z.infer<typeof SwarmIdErrorCodeSchema>;
 
-// @public
+// @public (undocumented)
 const SwarmIdErrorCodeSchema: z.ZodEnum<{
     timeout: "timeout";
     "not-authenticated": "not-authenticated";
@@ -1029,7 +978,6 @@ const SwarmIdErrorCodeSchema: z.ZodEnum<{
 // @public
 export interface SwarmIdErrorDetails {
     beeMessage?: string;
-    // (undocumented)
     cause?: unknown;
     permission?: PermissionName_2;
     reason?: UploadUnavailableReason;
@@ -1037,10 +985,10 @@ export interface SwarmIdErrorDetails {
     url?: string;
 }
 
-// @public (undocumented)
+// @public
 export type SwitchRequest = z.infer<typeof SwitchRequestSchema>;
 
-// @public
+// @public (undocumented)
 const SwitchRequestSchema: z.ZodUnion<readonly [z.ZodLiteral<true>, z.ZodObject<{
     description: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>]>;
@@ -1050,7 +998,7 @@ export class TimeoutError extends Error {
     constructor(message: string);
 }
 
-// @public (undocumented)
+// @public
 export type Timestamp = z.infer<typeof TimestampSchema>;
 
 // @public (undocumented)
@@ -1059,7 +1007,7 @@ const TimestampSchema: z.ZodPreprocess<z.ZodUnion<readonly [z.ZodNumber, z.ZodSt
 // @public
 export function uint8ArrayToHex(bytes: Uint8Array): string;
 
-// @public (undocumented)
+// @public
 export type UploadCallback = (data: Uint8Array, isRoot: boolean) => Promise<{
     reference: string;
     tagUid?: number;
@@ -1074,36 +1022,29 @@ export interface UploadFilesOptions extends Pick<UploadOptions, "batchID" | "pin
 // @public
 export type UploadInput = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
-// @public (undocumented)
+// @public
 export interface UploadOptions {
     batchID?: string;
     concurrency?: number;
-    // (undocumented)
     deferred?: boolean;
-    // (undocumented)
     encrypt?: boolean;
-    // (undocumented)
     encryptManifest?: boolean;
-    // (undocumented)
     onProgress?: (progress: UploadProgress) => void;
     pin?: boolean;
     redundancyLevel?: RedundancyLevel;
-    // (undocumented)
     tag?: number;
     useWebSocket?: boolean;
     useWorkers?: boolean;
     workerCount?: number;
 }
 
-// @public (undocumented)
+// @public
 export interface UploadProgress {
-    // (undocumented)
     processed: number;
-    // (undocumented)
     total: number;
 }
 
-// @public (undocumented)
+// @public
 export type UploadResult = z.infer<typeof UploadResultSchema>;
 
 // @public (undocumented)
@@ -1113,10 +1054,10 @@ const UploadResultSchema: z.ZodObject<{
     stampedChunks: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 
-// @public (undocumented)
+// @public
 export type UploadUnavailableReason = z.infer<typeof UploadUnavailableReasonSchema>;
 
-// @public
+// @public (undocumented)
 const UploadUnavailableReasonSchema: z.ZodEnum<{
     "no-stamp": "no-stamp";
     "stamper-failed": "stamper-failed";
@@ -1126,10 +1067,10 @@ const UploadUnavailableReasonSchema: z.ZodEnum<{
     "no-account-bus": "no-account-bus";
 }>;
 
-// @public (undocumented)
+// @public
 export type WireError = z.infer<typeof WireErrorSchema>;
 
-// @public
+// @public (undocumented)
 const WireErrorSchema: z.ZodObject<{
     error: z.ZodString;
     code: z.ZodCatch<z.ZodEnum<{
