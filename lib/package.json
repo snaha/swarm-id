@@ -34,7 +34,9 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
-    "check:all": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+    "check:api": "tsc --emitDeclarationOnly --declarationMap false --outDir build/api && api-extractor run",
+    "update:api": "pnpm check:api --local",
+    "check:all": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm check:api && pnpm test"
   },
   "keywords": [
     "swarm",
@@ -61,6 +63,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@microsoft/api-extractor": "7.61.2",
     "@rollup/plugin-commonjs": "29.0.0",
     "@rollup/plugin-json": "6.1.0",
     "@rollup/plugin-node-resolve": "16.0.3",

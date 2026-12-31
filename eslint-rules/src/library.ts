@@ -7,7 +7,7 @@ import license from './index.ts'
 /** The lint config of the plain TypeScript packages. */
 export default typescriptEslint.config({
   files: ['**/*.ts'],
-  ignores: ['dist/**', 'node_modules/**'],
+  ignores: ['build/**', 'dist/**', 'node_modules/**'],
   languageOptions: {
     parser: typescriptEslint.parser,
     parserOptions: {

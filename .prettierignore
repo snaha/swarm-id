@@ -5,6 +5,7 @@ build
 .svelte-kit
 pnpm-lock.yaml
 CHANGELOG.md
+*.api.md
 .cache
 playwright-report
 test-results

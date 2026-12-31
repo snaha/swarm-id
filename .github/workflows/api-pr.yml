@@ -1,0 +1,35 @@
+name: API changes (pull request)
+
+# Fails when a pull request removes or changes something in the public API of
+# `@snaha/swarm-id` without saying so (`check-api-breaks.ts`). `edited` because
+# the answer is in the title or the description. The base is the merge commit's
+# first parent, for the reason `audit-pr.yml` gives.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  api-breaks:
+    runs-on: ubuntu-latest
+    steps:
+      # Depth 2: the merge commit and its parents.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Check that a breaking API change is marked
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node .github/scripts/check-api-breaks.ts HEAD^1
