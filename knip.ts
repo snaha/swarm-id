@@ -42,6 +42,7 @@ const config: KnipConfig = {
     demo: {
       entry: ['src/app.html', 'src/env.ts', 'src/routes/**/*'],
       paths: SVELTE_KIT_PATHS,
+      ignore: ['src/lib/components/ui/**'],
     },
   },
   ignoreWorkspaces: ['docs-site'],
